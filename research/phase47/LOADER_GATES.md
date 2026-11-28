@@ -64,7 +64,8 @@ update, as before.
 ## Start state
 
 At the start point both the recorder and the player run the K62 clean
-start (`game_start_reset`): shots, pod shots (0x0044D6C0, 96 × 0x34),
+start (`game_start_reset`): shots, the 0x34-byte shot pool after the pod records (0x0044C9C0, 160
+records, pod shots from 0x0044D6C0),
 bullets, items, the XTC phase and the boss-cancel tracker. The player is
 usually firing as the select screen or opening hands over; the shots in
 flight would otherwise exist only in the recording.
@@ -78,6 +79,13 @@ The header adds, after format 3's cursor and tick:
   number after them was shifted.
 * `pods0[72]`: the six pod records at 0x0044C8A0 (position, heading,
   target). Playback skips the select screen, so the pods are elsewhere.
+* `bg0[168]`: the eight background layer slots at 0x00470A40 (84 bytes
+  each), set up and moved during the opening and the select screen.
+* `camera0`: 0x00338DD4, the horizontal camera. Stage init sets
+  0x01880000 (0x001159D0) and 0x0013BA60 moves it with the player, so it
+  had already moved in the recording. Ground enemies are placed against
+  it: without it the type-76 parts spawned 2.5 pixels apart, and some
+  runs later split when a shot landed an update early.
 
 Formats 2 and 3 still load and play as before.
 
@@ -89,8 +97,11 @@ Per-update checkpoints (score, seed, scene and tick) over the whole run:
 | --- | ---: | --- |
 | Noir | 2,209 | all, end state matches |
 | Noir | 2,257 | all, end state matches |
-| Noir | 1,903 | to update 1,048; an enemy died one hit early in playback (open) |
+| Noir | 1,903 | to update 1,048 (before the shot pool, background and camera were added) |
 | Arcade | 1,871 | all, end state matches |
+| Arrange | 2,593 | end state matches |
+| Noir, final build | 1,923 / 1,881 / 1,923 | all; every pool hash (players, pods, shots, enemies, bullets, effects, background) matches at every update |
+| Arcade, final build | 2,345 | all; every pool hash matches |
 
 Before format 4 the same Noir test split at update 1 or 2, and the
 format 3 build at update 1.
@@ -103,4 +114,8 @@ every gate check (0x01EC0000 / 0x01EC8000). `RPL_RNG_TRACE` with the
 patch `(0x00111050, 0x0C0580C4, "jal", "rpl_rng_entry")` logs every RNG
 advance with its caller (0x01ED0000 / 0x01EE0000). `RPL_HP_TRACE` keeps
 each enemy slot's HP per update while recording and stores the first
-difference found during playback at 0x016F0000.
+difference found during playback at 0x016F0000. `RPL_HASH_TRACE` hashes
+eight pools per update (recording 0x01650000, playback 0x01660000);
+`RPL_POOL_AT=n` copies the enemy pool for updates n..n+3. `RPL_TRACE`
+also copies the player area and the globals 0x00338B00..0x00339600 after
+the start state (0x016E8000.. / 0x016EC000..).

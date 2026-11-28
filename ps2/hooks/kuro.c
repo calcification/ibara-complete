@@ -205,6 +205,10 @@ void kuro_frame(void)
 		mc_test_frame();
 	}
 #endif
+#ifdef LIVES_TEST
+	if (EE_RAM(u32, MAIN_STATE) == 5u) /* TEST: player 1 never runs out of ships */
+		EE_RAM(u8, PS2_PLAYER_BASE + PS2_PLAYER_LIVES) = 5u;
+#endif
 	const u8 attract = EE_RAM(u8, ATTRACT);
 	if (kuro_on && (EE_RAM(u32, FRONT_STATE) == 1u || (attract && !attract_last))) {
 		kuro_off_why = EE_RAM(u32, FRONT_STATE) << 8 | (u32)attract << 1 | 1u;

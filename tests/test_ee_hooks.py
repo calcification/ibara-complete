@@ -223,7 +223,9 @@ class BuildTests(unittest.TestCase):
         self.assertEqual(static[0x0012CF2C], (0x0000302D, 0x24060002))
         self.assertEqual(static[0x0012C31C], (0x24030002, 0x24030004))
         self.assertEqual(by_site[0x0012E1AC], (hooks.jal(0x0012C220), hooks.jal(b["syms"]["sel_pause"])))
-        self.assertTrue(all(o != k for _a, o, k in rows))
+        # every row changes its word; the low half of a relocated address (`lo`) can equal retail's by chance
+        lo_sites = {x[0] for x in dynamic["sym_patches"] if x[2] == "lo"}
+        self.assertTrue(all(o != k for a, o, k in rows if a not in lo_sites))
 
     def test_bake_keeps_program_headers_after_elf_header(self):
         # synthetic retail-shaped ELF: phdrs at 0x34, one PT_LOAD at file 0x80 / vaddr 0x00100000

@@ -50,7 +50,7 @@ void game_start_reset(void)
 	/* no shot, item or bullet exists at a game's first update; items can survive RETURN MENU */
 	clear_pool(PS2_SHOTS_BASE, PS2_SHOT_STRIDE, 256u, 1u);
 	clear_pool(PS2_BULLETS_BASE, PS2_BULLET_STRIDE, PS2_BULLET_COUNT, 1u);
-	clear_pool(0x0044D6C0u, 0x34u, 96u, 1u);   /* pod shots (48 per side) */
+	clear_pool(0x0044C9C0u, 0x34u, 160u, 1u);  /* the shots after the pod records: 0x0044C9C0.., pod shots from 0x0044D6C0 */
 	clear_pool(0x0045A840u, 0xB4u, 192u, 0u);   /* enemies: inactive slots */
 	clear_pool(0x00468340u, 0x3Cu, 532u, 0u);   /* the pool after the bullets (effects): inactive slots */
 	for (i = 0; i < ITEMS_COUNT; i++) /* as 0x00132640: every item slot's flags word */

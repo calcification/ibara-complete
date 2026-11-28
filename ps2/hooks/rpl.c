@@ -45,8 +45,14 @@ struct rpl_head {
 	u32 shot0[4];      /* format 4: 0x00338F48..54, the shot-held counter and its neighbours (zeroed at a game's start;
 			    * a Noir recording starts at Stage 1, after the select screen, with shot often already held) */
 	u32 pods0[6u * 0x30u / 4u]; /* format 4: the pod records 0x0044C8A0 (3 per side: position, heading, target) */
+	u32 bg0[8u * 84u / 4u];     /* format 4: the background layer slots 0x00470A40 (8 x 84; ground enemies sit on them),
+				     * set up and moved during the opening and the select screen */
+	u32 camera0;                /* format 4: 0x00338DD4, the horizontal camera (Stage init 0x01880000, then follows the
+				     * player at 0x0013BA60; ground enemies are placed against it) */
 };
+#define CAMERA 0x00338DD4u
 #define PODS 0x0044C8A0u
+#define BG_SLOTS 0x00470A40u
 #define RPL_FORMAT2_SIZE __builtin_offsetof(struct rpl_head, target_cursor)
 #define RPL_FORMAT3_SIZE __builtin_offsetof(struct rpl_head, shot0)
 #define SHOT_STATE 0x00338F48u
@@ -242,6 +248,21 @@ static void game_start(void)
 			t[i * 4 + 2] = EE_RAM(u32, e + 8u);
 			t[i * 4 + 3] = EE_RAM(u16, e + 124u) | (u32)EE_RAM(u16, e + 130u) << 16;
 		}
+		/* and the effects pool's active records (index, then 15 words) at +0x3000 */
+		{
+			u32 n = 0, j;
+			u32 *x = t + 0x3000u / 4u;
+			for (i = 0; i < 576u && n < 200u; i++) {
+				const u32 e = 0x00468340u + i * 0x3Cu;
+				if (!EE_RAM(u32, e))
+					continue;
+				x[1 + n * 16] = i;
+				for (j = 0; j < 15u; j++)
+					x[2 + n * 16 + j] = EE_RAM(u32, e + 4u * j);
+				n++;
+			}
+			x[0] = n;
+		}
 	}
 #endif
 #ifdef RPL_TEST
@@ -265,6 +286,9 @@ static void game_start(void)
 			h->shot0[i] = EE_RAM(u32, SHOT_STATE + 4u * i);
 		for (i = 0; i < 6u * 0x30u / 4u; i++)
 			h->pods0[i] = EE_RAM(u32, PODS + 4u * i);
+		for (i = 0; i < 8u * 84u / 4u; i++)
+			h->bg0[i] = EE_RAM(u32, BG_SLOTS + 4u * i);
+		h->camera0 = EE_RAM(u32, CAMERA);
 		h->group0[0] = EE_RAM(u32, GROUP_ID);
 		h->group0[1] = EE_RAM(u32, GROUP_ID + 4u);
 		for (i = 0; i < 4u; i++)
@@ -296,9 +320,13 @@ static void game_start(void)
 		if (h->version >= 4u)
 			for (i = 0; i < 4u; i++)
 				EE_RAM(u32, SHOT_STATE + 4u * i) = h->shot0[i];
-		if (h->version >= 4u)
+		if (h->version >= 4u) {
 			for (i = 0; i < 6u * 0x30u / 4u; i++)
 				EE_RAM(u32, PODS + 4u * i) = h->pods0[i];
+			for (i = 0; i < 8u * 84u / 4u; i++)
+				EE_RAM(u32, BG_SLOTS + 4u * i) = h->bg0[i];
+			EE_RAM(u32, CAMERA) = h->camera0;
+		}
 		EE_RAM(u32, GROUP_ID) = h->group0[0];
 		EE_RAM(u32, GROUP_ID + 4u) = h->group0[1];
 		for (i = 0; i < 4u; i++)
@@ -318,6 +346,15 @@ static void game_start(void)
 		if (play_left)
 			decode();
 	}
+#ifdef RPL_TRACE
+	/* TEST: the player, pod and pod-shot area 0x0044C380..0x0044D6C0 after the start state, at 0x016E8000 (record) /
+	 * 0x016EA000 (play) */
+	for (i = 0; i < 0x1340u / 4u; i++)
+		EE_RAM(u32, (cur == RPL_PLAY ? 0x016EA000u : 0x016E8000u) + 4u * i) = EE_RAM(u32, 0x0044C380u + 4u * i);
+	/* and the globals 0x00338B00..0x00339600 at 0x016EC000 / 0x016EE000 */
+	for (i = 0; i < 0xB00u / 4u; i++)
+		EE_RAM(u32, (cur == RPL_PLAY ? 0x016EE000u : 0x016EC000u) + 4u * i) = EE_RAM(u32, 0x00338B00u + 4u * i);
+#endif
 }
 
 #ifdef RPL_DRIFT_PROBE
@@ -532,12 +569,29 @@ void rpl_update(void)
 	} else {
 		EE_RAM(u32, FRAMES) += 1u;
 	}
+#ifdef RPL_HASH_TRACE
+	{ /* TEST: per update, a hash of each pool (players, pods, shots A, pod shots, shots, enemies, bullets, effects):
+	   * recording at 0x01650000, playback at 0x01660000, 8 words per update, 1,600 updates */
+		static const u32 rb[8] = {0x0044C380u, 0x00470A40u, 0x0044C9C0u, 0x0044D6C0u, 0x0044EA40u, 0x0045A840u, 0x00462F40u, 0x00468340u};
+		static const u32 re[8] = {0x0044C8A0u, 0x00470CE0u, 0x0044D6C0u, 0x0044EA40u, 0x00453A40u, 0x00462F40u, 0x00468340u, 0x00470A40u};
+		const u32 u = cur == RPL_REC ? HEAD->updates : rpl_stat[0];
+		if (u < 1600u && (cur == RPL_REC || cur == RPL_PLAY)) {
+			u32 *d = (u32 *)((cur == RPL_REC ? 0x01650000u : 0x01660000u) + u * 32u), k, a;
+			for (k = 0; k < 8u; k++) {
+				u32 h = 2166136261u;
+				for (a = rb[k]; a < re[k]; a += 4u)
+					h = (h ^ EE_RAM(u32, a)) * 16777619u;
+				d[k] = h;
+			}
+		}
+	}
+#endif
 #ifdef RPL_HP_TRACE
 	{ /* TEST: every enemy slot's (flags >> 16 | hp) per update: recording at 0x01650000 (1,800 updates); playback compares
 	   * and keeps its first difference (update, slot, recorded, played, the slot's 0xB4 bytes) at 0x016F0000 */
 		const u32 u = cur == RPL_REC ? HEAD->updates : rpl_stat[0];
 		u32 k;
-		if (u < 1800u && (cur == RPL_REC || cur == RPL_PLAY)) {
+		if (u < 1600u && (cur == RPL_REC || cur == RPL_PLAY)) {
 			u16 *d = (u16 *)(0x01650000u + u * 384u);
 			for (k = 0; k < 192u; k++) {
 				const u32 e = 0x0045A840u + k * 0xB4u;
@@ -555,14 +609,17 @@ void rpl_update(void)
 	}
 #endif
 #ifdef RPL_POOL_AT
-	{ /* TEST: the whole enemy pool at the start of updates RPL_POOL_AT .. +7, at 0x01650000 (record) / 0x016A0000 */
+	{ /* TEST: the whole enemy pool at the start of updates RPL_POOL_AT .. +3, at 0x01670000 (record) / 0x016A0000 */
 		const u32 u = cur == RPL_REC ? HEAD->updates : rpl_stat[0];
-		if ((cur == RPL_REC || cur == RPL_PLAY) && u >= RPL_POOL_AT && u < RPL_POOL_AT + 8u) {
-			u32 *d = (u32 *)((cur == RPL_REC ? 0x01650000u : 0x016A0000u) + (u - RPL_POOL_AT) * 192u * 0xB4u);
+		if ((cur == RPL_REC || cur == RPL_PLAY) && u >= RPL_POOL_AT && u < RPL_POOL_AT + 4u) {
+			u32 *d = (u32 *)((cur == RPL_REC ? 0x01670000u : 0x016A0000u) + (u - RPL_POOL_AT) * 192u * 0xB4u);
 			const u32 *e = (const u32 *)0x0045A840u;
 			u32 k;
 			for (k = 0; k < 192u * 0xB4u / 4u; k++)
 				d[k] = e[k];
+			if (u == RPL_POOL_AT + 1u) /* TEST: the globals before the spawn at 0x01692000 / 0x016C2000 */
+				for (k = 0; k < 0xB00u / 4u; k++)
+					EE_RAM(u32, (cur == RPL_REC ? 0x01692000u : 0x016C2000u) + 4u * k) = EE_RAM(u32, 0x00338B00u + 4u * k);
 		}
 	}
 #endif
