@@ -45,6 +45,19 @@ u32 cfg_rank_enabled = 1u;
 u32 opt_slowdown;
 #endif
 
+#ifdef HEALTH_BARS_CONFIG
+const char health_bars_label[] = "HEALTH BARS";
+static const char health_bars_help[] = "\x83\x7b\x83\x58\x82\xcc\x91\xcc\x97\xcd\x95\x5c\x8e\xa6\x82\xf0"; /* ボスの体力表示を */
+u32 opt_health_bars = 2u; /* Arcade bit 0, Arrange bit 1, Noir bit 2. */
+const char *cfg_label[] = {
+	(const char *)0x003020F0u, (const char *)0x00302100u,
+	(const char *)0x00302110u, (const char *)0x00302120u,
+	(const char *)0x00302130u, (const char *)0x00302138u,
+	rank_label, (const char *)0x00301CC0u, (const char *)0x00301CE0u,
+	slowdown_label, auto_bomb_label, health_bars_label, (const char *)0x00301C50u,
+};
+#endif
+
 static const char rank_help[] = "\x83\x89\x83\x93\x83\x4e\x83\x51\x81\x5b\x83\x57\x82\xcc\x95\x5c\x8e\xa6\x82\xf0";
 
 /* Two help lines per row (retail 0x002A9310 holds 9 rows, with the next table right after it). */
@@ -70,6 +83,9 @@ const char *const cfg_desc[20] = {
 	slowdown_help, (const char *)0x00302300u,              /* SLOWDOWN */
 #ifdef AUTO_BOMB_CONFIG
 	auto_bomb_help, (const char *)0x00302300u,
+#endif
+#ifdef HEALTH_BARS_CONFIG
+	health_bars_help, (const char *)0x00302300u,
 #endif
 #endif
 	(const char *)0x00301EF0u, (const char *)0x00301F10u, /* EXIT */
@@ -101,10 +117,12 @@ void cfg_set_noir(u32 noir)
 	const u32 fighter = 6u + cfg_rank_enabled;
 	const u32 slowdown = fighter + 2u;
 	const u32 auto_bomb = slowdown + !noir;
-	const u32 exit = auto_bomb + 1u;
-	EE_RAM(u32, 0x002A9220u + slowdown * 4u) = noir ? (u32)auto_bomb_label : (u32)slowdown_label;
-	EE_RAM(u32, 0x002A9224u + slowdown * 4u) = noir ? 0x00301C50u : (u32)auto_bomb_label;
-	EE_RAM(u32, 0x002A9228u + slowdown * 4u) = noir ? 0u : 0x00301C50u;
+	const u32 health_bars = auto_bomb + 1u;
+	const u32 exit = health_bars + 1u;
+	cfg_label[slowdown] = slowdown_label;
+	cfg_label[auto_bomb] = auto_bomb_label;
+	cfg_label[health_bars] = health_bars_label;
+	cfg_label[exit] = (const char *)0x00301C50u;
 	EE_RAM(u32, 0x001CBFE4u) = 0x2A420000u | (exit + 1u);
 	EE_RAM(u32, 0x001CC170u) = 0x28410000u | (exit + 1u);
 	EE_RAM(u32, 0x001CC1FCu) = 0x24020000u | exit;
@@ -115,6 +133,8 @@ void cfg_set_noir(u32 noir)
 	cfg_desc[slowdown * 2u + 1u] = (const char *)0x00302300u;
 	cfg_desc[auto_bomb * 2u] = auto_bomb_help;
 	cfg_desc[auto_bomb * 2u + 1u] = (const char *)0x00302300u;
+	cfg_desc[health_bars * 2u] = health_bars_help;
+	cfg_desc[health_bars * 2u + 1u] = (const char *)0x00302300u;
 	cfg_desc[exit * 2u] = noir ? noir_return_help : (const char *)0x00301EF0u;
 	cfg_desc[exit * 2u + 1u] = (const char *)0x00301F10u;
 	arcade_slowdown_apply(!noir && opt_slowdown);
@@ -133,6 +153,8 @@ const char *cfg_value(u32 row, u32 cont, const char *cur)
 		return names[opt_slowdown];
 	if (row == 8u + cfg_rank_enabled + !kuro_on)
 		return names[(opt_auto_bomb_bits >> (kuro_on ? 2u : 0u)) & 1u];
+	if (row == 9u + cfg_rank_enabled + !kuro_on)
+		return names[(opt_health_bars >> (kuro_on ? 2u : 0u)) & 1u];
 	if (cfg_rank_enabled && row == 6u)
 #else
 	if (row == 6u)
@@ -152,6 +174,9 @@ void cfg_toggle_row(u32 row)
 {
 	if (row == 8u + cfg_rank_enabled + !kuro_on) {
 		auto_bomb_toggle(kuro_on ? 2u : 0u);
+		GAME_SOUND(95, 36);
+	} else if (row == 9u + cfg_rank_enabled + !kuro_on) {
+		opt_health_bars ^= kuro_on ? 4u : 1u;
 		GAME_SOUND(95, 36);
 	} else if (cfg_rank_enabled && row == 6u) {
 		cfg_toggle();
@@ -308,6 +333,9 @@ const char *const arrcfg_label[] = {
 #ifdef AUTO_BOMB_CONFIG
 	auto_bomb_label,
 #endif
+#ifdef HEALTH_BARS_CONFIG
+	health_bars_label,
+#endif
 	(const char *)0x00301C50u, /* EXIT */
 };
 
@@ -323,6 +351,9 @@ const char *const arrcfg_desc[] = {
 #ifdef AUTO_BOMB_CONFIG
 	auto_bomb_help, (const char *)0x00302300u,
 #endif
+#ifdef HEALTH_BARS_CONFIG
+	health_bars_help, (const char *)0x00302300u,
+#endif
 	(const char *)0x00302700u, (const char *)0x00301F10u, /* EXIT */
 };
 
@@ -337,6 +368,9 @@ const char *arrcfg_value(u32 row)
 	case 5u: return ((const char *const *)ON_OFF_NAMES)[arr_continue];
 #ifdef AUTO_BOMB_CONFIG
 	case 7u: return ((const char *const *)ON_OFF_NAMES)[(opt_auto_bomb_bits >> 1) & 1u];
+#endif
+#ifdef HEALTH_BARS_CONFIG
+	case 8u: return ((const char *const *)ON_OFF_NAMES)[(opt_health_bars >> 1) & 1u];
 #endif
 	}
 	return 0;
@@ -355,6 +389,10 @@ void arrcfg_cycle(u32 row)
 #ifdef AUTO_BOMB_CONFIG
 	else if (row == 7u)
 		auto_bomb_toggle(1u);
+#endif
+#ifdef HEALTH_BARS_CONFIG
+	else if (row == 8u)
+		opt_health_bars ^= 2u;
 #endif
 	else
 		return;

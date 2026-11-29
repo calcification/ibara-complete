@@ -585,16 +585,20 @@ HOOKS["kuro"] = {
     "description": "Baked into the launcher's frontend executable; see ps2/hooks/kuro.c.",
     "sources": ["video.c", "options.c", "kuro.c", "xtc.c", "spawnlog.c", "bl_enemy.c", "bl_player.c",
                 "bl_ship.c", "bl_tex.c", "bl_rankbar.c", "bl_select.c", "bl_select_data.c", "bl_glow_data.c", "arcade_slowdown.c", "game_start.c", "rpl.c", "mcfile.c", "endrun.c", "replaymenu.c", "auto_bomb.c", "boss_health.c"],
-    "defines": ["KURO_PRESENTATION", "ARCADE_SLOWDOWN_CONFIG", "SLOWDOWN_HARDWARE", "AUTO_BOMB_CONFIG"],
+    "defines": ["KURO_PRESENTATION", "ARCADE_SLOWDOWN_CONFIG", "SLOWDOWN_HARDWARE", "AUTO_BOMB_CONFIG", "HEALTH_BARS_CONFIG"],
     "stubs": [("video_entry", 0x0010E480, "frame_hook", "leaf"), ("xtc_entry", 0x0012AC60, "xtc_frame"),
               ("boss_health_entry", 0x00128960, "boss_health_draw")],
     "sites": [(VIDEO_SITE, 0x0C043920, "video_entry"),
               (0x0012E424, 0x0C04A258, "boss_health_entry")] + VIDEO_APPLY_SITES,
-    "sym_patches": RANK_OPTION_PATCHES + [
-        (a, original, kind, {0x001CCEBC: 0x2A220009, 0x001CCFC8: 0x28410009,
-                             0x001CCFB0: 0x24020008, 0x001CD098: 0x24020008}.get(a, target), *extra)
+    "sym_patches": [p for p in RANK_OPTION_PATCHES if p[0] < 0x002A9220] + [
+        (a, original, kind, {0x001CCEBC: 0x2A22000A, 0x001CCFC8: 0x2841000A,
+                             0x001CCFB0: 0x24020009, 0x001CD098: 0x24020009}.get(a, target), *extra)
         for a, original, kind, target, *extra in PRACTICE_MODE_PATCHES_REPLAY
     ] + KURO_PATCHES + REPLAY_MENU_PATCHES + [
+        (0x001CBE3C, 0x3C17002B, "hi", "cfg_label"),
+        (0x001CBE4C, 0x26F79220, "lo", "cfg_label"),
+        (0x00128AE4, 0x8F828E80, "j", "arrange_health_gate"),
+        (0x00128AE8, 0x04410003, "raw", 0),
         (0x0012A8E4, 0x0C04E5D4, "jal", "auto_bomb_entry"),
         (0x0012AB7C, 0x0C04E5D4, "jal", "auto_bomb_entry"),
     ],
@@ -616,7 +620,7 @@ HOOKS["kuro"] = {
     "frontend": True,  # sites include words of the launcher builder's dispatcher (not in the retail executable)
 }
 KURO_EXPORTED_SYMS = ("kuro_row", "video_enabled", "kuro_tab", "kuro_tab_n", "opt_gauge",
-                      "cfg_rank_enabled", "cfg_desc", "slowdown_label", "auto_bomb_label")
+                      "cfg_rank_enabled", "cfg_desc", "cfg_label")
 
 EXTRA_DEFINES: list[str] = []  # --define NAME (test builds only; never for committed profiles)
 
@@ -950,27 +954,22 @@ def _select_sites(baked: dict, video: str, rank_gauge: bool) -> dict:
 
 
 def _arcade_config_sites(built: dict, rank_gauge: bool) -> None:
-    """Install Arcade's extra config rows before EXIT using the retail label table's spare words."""
+    """Set Arcade's CONFIG row count and remove the optional rank row when disabled."""
     replace = {0x001CBFE4, 0x001CC170, 0x001CC1FC, 0x001CC290}
     if not rank_gauge:
         # Keep the shared CONFIG value, accept, and help hooks. Fighter Type and
         # Key Config use their original indices on this build.
-        replace |= {0x002A9238, 0x002A923C, 0x002A9240, 0x002A9244, 0x001CC270, 0x001CC280,
-                    0x001CC5E4, 0x001CC5F4, 0x001CC68C, 0x001CC69C, 0x001CA08C}
+        replace |= {0x001CC270, 0x001CC280, 0x001CC5E4, 0x001CC5F4, 0x001CC68C, 0x001CC69C, 0x001CA08C}
         set_sym_word(built, "cfg_rank_enabled", 0)
-        help_start = built["syms"]["cfg_desc"] + 6 * 8
         image = {addr: word for _place, addr, word in built["words"]}
-        built["words"] = [(place, addr, image[addr + 8] if help_start <= addr < help_start + 5 * 8 else word)
-                          for place, addr, word in built["words"]]
+        for name, row_size in (("cfg_desc", 8), ("cfg_label", 4)):
+            start = built["syms"][name] + 6 * row_size
+            built["words"] = [(place, addr, image[addr + row_size] if start <= addr < start + 6 * row_size else word)
+                              for place, addr, word in built["words"]]
 
-    slow_row = 8 + rank_gauge
-    exit_row = slow_row + 2
-    label_slot = 0x002A9220 + 4 * slow_row
-    built["sites"] = [site for site in built["sites"] if site[0] not in replace and site[0] != label_slot]
+    exit_row = 11 + rank_gauge
+    built["sites"] = [site for site in built["sites"] if site[0] not in replace]
     built["sites"] += [
-        (label_slot, 0 if rank_gauge else 0x00301C50, built["syms"]["slowdown_label"]),
-        (label_slot + 4, 0, built["syms"]["auto_bomb_label"]),
-        (label_slot + 8, 0, 0x00301C50),
         (0x001CBFE4, 0x2A420009, 0x2A420000 | exit_row + 1),
         (0x001CC170, 0x28410009, 0x28410000 | exit_row + 1),
         (0x001CC1FC, 0x24020008, 0x24020000 | exit_row),

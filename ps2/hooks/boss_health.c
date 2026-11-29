@@ -22,6 +22,7 @@
 static const u8 boss_kind[] = {0, 0, 5, 45, 51, 42, 65, 74};
 static u32 tracked_part, tracked_core, max_hp, last_tick, scan_tick;
 static u8 last_stage;
+extern u32 opt_health_bars, kuro_on;
 
 static u32 core_id(u32 part, u32 stage)
 {
@@ -77,7 +78,7 @@ void boss_health_draw(void)
 	const u32 stage = EE_RAM(u8, STAGE);
 	const u32 tick = EE_RAM(u32, TICK);
 	if (EE_RAM(u32, MAIN_STATE) != 5u || EE_RAM(u8, ATTRACT) ||
-	    EE_RAM(u32, ARRANGE) || stage < 2u || stage >= sizeof boss_kind) {
+	    EE_RAM(u32, ARRANGE) || !(opt_health_bars & (kuro_on ? 4u : 1u)) || stage < 2u || stage >= sizeof boss_kind) {
 		last_stage = 0;
 		return;
 	}
@@ -141,5 +142,27 @@ __asm__(
 	"cvt.s.w $f14,$f14\n"
 	"j 0x0010fe30\n"
 	"cvt.s.w $f15,$f15\n"
+	".set pop\n"
+);
+
+/* Enter after Arrange's gauge state machine and before its sprite calls.
+ * Both paths use the original routine's stack frame and return sequence. */
+__asm__(
+	".set push\n.set noreorder\n"
+	".globl arrange_health_gate\n"
+	"arrange_health_gate:\n"
+	"lui $2,%hi(opt_health_bars)\n"
+	"lw $2,%lo(opt_health_bars)($2)\n"
+	"andi $2,$2,2\n"
+	"beqz $2,1f\n"
+	"lw $2,-29056($28)\n"
+	"bltz $2,2f\n"
+	"sra $4,$2,1\n"
+	"j 0x00128af8\n"
+	"nop\n"
+	"1: j 0x00128de8\n"
+	"nop\n"
+	"2: j 0x00128af0\n"
+	"nop\n"
 	".set pop\n"
 );
