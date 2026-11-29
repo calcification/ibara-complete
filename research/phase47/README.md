@@ -16,7 +16,7 @@ Method from phase 44 (and Codex's phase 45), in a compact form for saving:
   (0x00338EAC–0x00338EBB), both player records; the start-of-game reset (game_start.c) now also clears shots,
   bullets, and inactive enemy and effect slots, so a recording and its playback start from the same baseline.
 
-File (in RAM at 0x01700000, up to 7 MB): `struct rpl_head` (magic "IBFB", Adler-32 checksum, file format 1,
+File (in RAM at 0x01D00000, up to 1.5 MB; 0x01700000 until the Stage 4 fix in LOADER_GATES.md): `struct rpl_head` (magic "IBFB", Adler-32 checksum, file format 1,
 stream length, update count, mode, stage, end state), then the stream: a byte 0x00–0x7F repeats the previous update
 n + 1 times; 0x80 is followed by a 3-byte mask of changed 16-bit fields (18 fields) and their new values.
 

@@ -28,8 +28,11 @@
 
 #define RPL_MAGIC  0x42464249u /* "IBFB" */
 #define RPL_FORMAT 4u           /* 4: loader gates in the stream; 3: same header, no gates; 2: no cursor or tick0 */
-#define RPL_BUF    ((u8 *)0x01700000u) /* header + stream; RAM unused in the frontend and in games */
-#define RPL_MAX    0x00700000u
+/* header + stream, below the memory card buffers (mcfile.c, 0x01E80000). The game's stage data grows up from about
+ * 0x00980000 and reached 0x01740000 at Stage 4 in PCSX2: a buffer at 0x01700000 (K63-K66) was overwritten by Stage 4's
+ * load and the recorder's header writes corrupted it, freezing the game after the Stage 3 boss. */
+#define RPL_BUF    ((u8 *)0x01D00000u)
+#define RPL_MAX    0x00180000u
 
 struct rpl_head {
 	u32 magic, sum, version, head_size;

@@ -119,3 +119,15 @@ eight pools per update (recording 0x01650000, playback 0x01660000);
 `RPL_POOL_AT=n` copies the enemy pool for updates n..n+3. `RPL_TRACE`
 also copies the player area and the globals 0x00338B00..0x00339600 after
 the start state (0x016E8000.. / 0x016EC000..).
+
+## Replay buffer location (K67)
+
+The game's stage data grows up from about 0x00980000 and reached
+0x01740000 at Stage 4 in PCSX2. The replay buffer was at 0x01700000
+(K63–K66): Stage 4's load overwrote it, and the recorder's per-update
+header writes corrupted the loaded data. The game froze on a black
+screen after the Stage 3 boss (the user's hardware report, reproduced in
+PCSX2 with a `LIVES_TEST` build in Noir Practice). The buffer is now at
+0x01D00000, 1.5 MB up to the memory card buffers at 0x01E80000. The
+trace switches above still use 0x01650000–0x016F0000 and are Stage 1
+tools only.

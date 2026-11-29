@@ -9,7 +9,7 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
 from p2s_tools import load_ee
 
-HEADER = 0x01700000
+HEADER = 0x01D00000  # RPL_BUF (0x01700000 before the Stage 4 fix)
 TRACE = 0x01E00000
 UPDATES = 1200
 ROW = struct.Struct("<30I")

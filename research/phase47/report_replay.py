@@ -9,7 +9,7 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
 from p2s_tools import load_ee
 
-HEADER = 0x01700000
+HEADER = 0x01D00000  # RPL_BUF (0x01700000 before the Stage 4 fix)
 RECORD = 0x01EA0000
 PLAYBACK = 0x01EB0000
 CHECKPOINT = struct.Struct("<4I")
