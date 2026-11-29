@@ -172,6 +172,12 @@ KURO's menu and a KURO game. Not done: a KURO header picture (needs new artwork 
 differences. Tables that matched on few or no scores were checked entry by entry: effect parts with 1-entry tables
 (HP equal) and records past the logged range. So stages 3–6 need no other part-HP change.
 
+## Boss bullet-cancel follow-up
+
+[K68's arcade and PS2 trace](BOSS_CANCEL_FEEDBACK.md) identifies the
+erase animation and the collectible roses from Black Label's clear.
+The original score check below measured the instant of cancellation.
+
 ## Bullet cancel after bosses and mid-bosses (2026-11-21)
 
 MAME (`tools/stage_compare/bl_cancel_log.lua`, write tap with `-nodrc`): BL erases every enemy bullet when certain

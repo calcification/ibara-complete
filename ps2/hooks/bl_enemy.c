@@ -37,7 +37,7 @@ u32 bl_fire_timer(u32 part, u32 factor, u32 base)
  * MAME, stages 1-6 (write tap on the counter + per-frame kill log: HP from > 0 to 0, alive or freed): every write
  * but one follows the kill of one particular part, given here as (stage byte, type, subtype). The part types and
  * subtypes are the same on PS2 (PCSX2 kill log, same stages), so each frame the PS2 pool is checked for those
- * kills and every enemy bullet record is cleared for 16 frames. HOLD parts keep BL's counter at 16 for their whole
+ * kills and converts live enemy bullets into erase animations for 16 frames. HOLD parts keep BL's counter at 16 for their whole
  * death animation (stage-1 type 11 tanks: 141 frames, as on PS2; stage-1 boss core: ~216), so they re-arm it
  * every frame while alive with HP 0. Not covered: one stage-5 write with no part kill (MAME frame 55448).
  * Called every game frame from xtc_frame (KURO only). research/phase17. */
@@ -87,10 +87,12 @@ void bl_boss_cancel_frame(void)
 	if (!bc_left)
 		return;
 	bc_left--;
-	for (i = 0; i < 256u; i++) {
-		const u32 a = PS2_BULLETS_BASE + i * PS2_BULLET_STRIDE;
+	/* The retail erase helper follows linked segments and switches the
+	 * bullet to a type-5 animation. Selector 0 skips the pickup spawn. */
+	for (i = PS2_BULLET_COUNT; i > 0u; i--) {
+		const u32 a = PS2_BULLETS_BASE + (i - 1u) * PS2_BULLET_STRIDE;
 		if (EE_RAM(u32, a) & BULLET_CAN_HIT)
-			EE_RAM(u32, a) = 0u;
+			GAME_CALL2(0x00121FC0u, a, 0u);
 	}
 }
 

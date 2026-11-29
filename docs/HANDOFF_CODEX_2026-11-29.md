@@ -43,9 +43,9 @@ Release patch: 41,490 bytes. The built disc's SHA-256 is e49354f4c4f606540aa9ce7
 1. **Restart skips the ship select screen** and puts the player on a default ship.
    * Ask which restart: pause menu, continue, or RETURN MENU then GAME START.
    * The select screen opens through the player start at 0x001CE6E0 (`bl_select.c`). A path that skips that code skips the screen.
-2. **Boss bullet cancel has no visible feedback.** `bl_boss_cancel_frame` (`bl_enemy.c`) zeroes bullet records for 16 frames.
-   * Check what BL's per-bullet routines 0C0BB980 / 0C0BB9F0 draw (see research/phase17). If they spawn an effect, use the PS2's own bullet-erase path instead of zeroing the records.
-   * Zeroing also skips the game's bullet bookkeeping.
+2. **Boss bullet-cancel feedback (K68).** Noir now calls the PS2's
+   native erase animation. [The follow-up trace](../research/phase17/BOSS_CANCEL_FEEDBACK.md)
+   also found arcade rose drops. Their level and rank behavior still need to be ported.
 3. **Hardware retests:** H22 (play Noir through the Stage 3 boss into Stage 4), then H20 and H21 (save a replay and play it back in each mode).
 4. **Replays still to do:**
    * Arrange CONFIG values and the rank / slowdown options in the header
