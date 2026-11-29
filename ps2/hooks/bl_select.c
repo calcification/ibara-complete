@@ -31,6 +31,7 @@
 #define FIGHTER_P1 0x004E5050u
 #define ART_TAG    0x01F1FFF0u
 #define PAUSE_MENU() GAME_CALL0(0x00128E10u)
+#define PAUSE_RESTART 3u
 
 #define BTN_UP 0x1u
 #define BTN_DOWN 0x2u
@@ -329,8 +330,16 @@ u32 sel_menu(void)
 	const s32 ox = EE_RAM(s32, OFF_X), oy = EE_RAM(s32, OFF_Y);
 	const u32 first = sel_timer == SELECT_FRAMES;
 	u32 done, secs, s, fade;
-	if (!sel_active)
-		return PAUSE_MENU();
+	if (!sel_active) {
+		const u32 choice = PAUSE_MENU();
+		if (choice == PAUSE_RESTART) {
+			/* The retail restart reloads the stage without calling the
+			 * frontend player-start hook. Queue the sides still in play. */
+			for (s = 0; s < 2u; s++)
+				sel_pending[s] = EE_RAM(u32, REC(s)) != 0u;
+		}
+		return choice;
+	}
 	{ /* a replay plays back: its recorded ships, confirmed at once (ps2/hooks/rpl.c) */
 		u32 f[2], rpl_play_fighters(u32 *f);
 		if (rpl_play_fighters(f)) {

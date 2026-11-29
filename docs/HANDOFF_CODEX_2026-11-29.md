@@ -40,9 +40,15 @@ Release patch: 41,490 bytes. The built disc's SHA-256 is e49354f4c4f606540aa9ce7
 
 ## Open items (user hardware notes from the K65 build, Noir)
 
-1. **Restart skips the ship select screen** and puts the player on a default ship.
-   * Ask which restart: pause menu, continue, or RETURN MENU then GAME START.
-   * The select screen opens through the player start at 0x001CE6E0 (`bl_select.c`). A path that skips that code skips the screen.
+1. **Noir pause-menu Restart (K69).** The retail restart bypasses
+   the player-start hook at 0x001CE6E0. When the pause menu returns
+   Restart (3), Noir now queues ship selection for the active sides.
+   It uses the regular selector once the restarted stage is ready.
+   In PCSX2 2.8.2, two consecutive restarts from normal Stage 1
+   opened ship select at its first step and held the stage clock.
+   The two confirmed ships (Spread B, then Straight C) reached
+   gameplay and matched the CONFIG fighter word. Hardware check
+   H24 exercises the same sequence.
 2. **Boss bullet-cancel feedback (K68).** Noir now calls the PS2's
    native erase animation. [The follow-up trace](../research/phase17/BOSS_CANCEL_FEEDBACK.md)
    also found arcade rose drops. Their level and rank behavior still need to be ported.
