@@ -9,26 +9,10 @@
 #define BOMB_CHARGE 0x268u
 #define BOMB_BUTTON 0x20u
 
-#define FRONT_STATE 0x00338F58u
-#define OPTIONS_MAGIC 0x31424149u /* IAB1 */
-#define OPTIONS_DIR "BISLPM-66301KURO"
-#define OPTIONS_FILE "AUTOBOMB.DAT"
-
 extern u32 kuro_on;
 u32 rpl_auto_bomb(u32 mode, u32 live);
-u32 mc_save(const char *dir, const char *name, const void *src, u32 size, const u8 *title, u32 title_break);
-u32 mc_load(const char *dir, const char *name, void *dst, u32 max);
-u32 mc_busy(void);
-u32 mc_done(void);
-u32 mc_loaded(void);
-void mc_tick(void);
 
 u32 opt_auto_bomb_bits; /* bit 0 Arcade, bit 1 Arrange, bit 2 Noir */
-static struct { u32 magic, bits; } card_options;
-static u8 dirty;
-enum { OPT_COLD, OPT_IDLE, OPT_LOAD, OPT_SAVE };
-static u8 card_state;
-static const u8 options_title[] = "IBARA   SETTINGS";
 
 u32 auto_bomb_enabled(u32 mode)
 {
@@ -38,39 +22,6 @@ u32 auto_bomb_enabled(u32 mode)
 void auto_bomb_toggle(u32 mode)
 {
 	opt_auto_bomb_bits ^= 1u << mode;
-	dirty = 1;
-}
-
-u32 auto_bomb_card_busy(void) { return card_state >= OPT_LOAD; }
-
-/* The frontend owns libmc during this brief transfer. The replay menu
- * yields until it finishes and the pad readers ignore menu input. */
-u32 auto_bomb_settings_frame(void)
-{
-	if (auto_bomb_card_busy()) {
-		mc_tick();
-		if (!mc_busy()) {
-			if (card_state == OPT_LOAD && mc_done() && mc_loaded() == sizeof card_options &&
-			    card_options.magic == OPTIONS_MAGIC && card_options.bits < 8u)
-				opt_auto_bomb_bits = card_options.bits;
-			card_state = OPT_IDLE;
-		}
-		return 1;
-	}
-	if (EE_RAM(u32, MAIN_STATE) != 9u || mc_busy())
-		return 0;
-	if (card_state == OPT_COLD && EE_RAM(u32, FRONT_STATE) == 1u) {
-		if (mc_load(OPTIONS_DIR, OPTIONS_FILE, &card_options, sizeof card_options))
-			card_state = OPT_LOAD;
-	} else if (dirty && card_state == OPT_IDLE) {
-		card_options.magic = OPTIONS_MAGIC;
-		card_options.bits = opt_auto_bomb_bits;
-		if (mc_save(OPTIONS_DIR, OPTIONS_FILE, &card_options, sizeof card_options, options_title, 0)) {
-			card_state = OPT_SAVE;
-			dirty = 0;
-		}
-	}
-	return auto_bomb_card_busy();
 }
 
 #ifdef AUTO_BOMB_TEST

@@ -33,7 +33,7 @@ u32 mc_list(const char *pattern, void *table, u32 max);
 u32 mc_load(const char *dir, const char *name, void *dst, u32 max);
 u32 mc_delete_replay(const char *dir);
 u32 mc_busy(void);
-u32 auto_bomb_card_busy(void);
+u32 settings_card_busy(void);
 s32 mc_error(void);
 u32 mc_done(void);
 u32 mc_loaded(void);
@@ -406,10 +406,10 @@ void rm_flush(u32 a0, u32 a1)
 }
 
 /* the menu's pad reads (0x001C9438-0x001C9464): nothing while the list is open */
-u32 rm_pad_repeat(u32 port) { return st != R_OFF || auto_bomb_card_busy() ? 0u : GAME_CALL2(PAD_REPEAT, port, 0); }
+u32 rm_pad_repeat(u32 port) { return st != R_OFF || settings_card_busy() ? 0u : GAME_CALL2(PAD_REPEAT, port, 0); }
 u32 rm_pad_pressed(u32 port)
 {
-	if (auto_bomb_card_busy())
+	if (settings_card_busy())
 		return 0u;
 	if (st == R_START) {
 		if (port != rpl_play_side())

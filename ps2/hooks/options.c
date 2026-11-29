@@ -36,6 +36,7 @@ const char auto_bomb_label[] = "AUTO BOMB";
 static const char auto_bomb_help[] = "\x83\x49\x81\x5B\x83\x67\x83\x7B\x83\x80\x82\xF0";
 extern u32 opt_auto_bomb_bits;
 void auto_bomb_toggle(u32 mode);
+void settings_changed(void);
 #endif
 const char slowdown_help[] = "\x83\x58\x83\x8d\x81\x5b\x83\x5f\x83\x45\x83\x93\x82\xf0"; /* スローダウンを */
 extern const char noir_return_help[];
@@ -185,7 +186,10 @@ void cfg_toggle_row(u32 row)
 		arcade_slowdown_apply(opt_slowdown);
 		flush_option_edits();
 		GAME_SOUND(95, 36);
+	} else {
+		return;
 	}
+	settings_changed();
 }
 #endif
 
@@ -301,7 +305,7 @@ __asm__(
 /* ARRANGE CONFIG gets Arcade's PLAYER STOCK, BOMB STOCK, EXTEND and CONTINUE rows, with Arrange's own values (no
  * DIFFICULTY rows: Arrange has its own rank). Rows: FIGHTER TYPE, BULLET DESIGN, PLAYER STOCK, BOMB STOCK, EXTEND,
  * CONTINUE, KEY CONFIG, EXIT. A Circle press on a new row cycles its value. The defaults play as retail Arrange,
- * and the values last for the session (like RANK GAUGE; not saved).
+ * and the settings save through settings.c in the frontend build.
  *
  * Retail Arrange's rules (research/phase27):
  *   PLAYER STOCK  fixed 2 (0x0012D8E4 `li a0,2` in the player set-up 0x0012D840)
@@ -396,6 +400,9 @@ void arrcfg_cycle(u32 row)
 #endif
 	else
 		return;
+#ifdef AUTO_BOMB_CONFIG
+	settings_changed();
+#endif
 	GAME_SOUND(95, 36);
 }
 

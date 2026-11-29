@@ -42,6 +42,22 @@ extern u32 opt_gauge;
 void opt_set(u32 on);
 static u32 arcade_gauge, kuro_gauge = 1u;
 
+#ifdef AUTO_BOMB_CONFIG
+extern u32 cfg_rank_enabled;
+
+u32 kuro_rank_flags(void)
+{
+	return ((kuro_on || !cfg_rank_enabled) ? arcade_gauge : opt_gauge) | (kuro_on ? opt_gauge : kuro_gauge) << 1;
+}
+
+void kuro_apply_rank_flags(u32 flags)
+{
+	arcade_gauge = flags & 1u;
+	kuro_gauge = flags >> 1;
+	opt_set(kuro_on ? kuro_gauge : arcade_gauge & cfg_rank_enabled);
+}
+#endif
+
 /* Keep the six Arcade CONFIG bytes, Arcade's key mappings and the fighter types out of retail saves after leaving
  * KURO. Arrange's key mappings are shared with KURO (KURO plays with them and edits them in its KEY CONFIG). */
 #define ARCADE_CONTINUE 0x00338BECu
@@ -146,11 +162,18 @@ static void kuro_set(u32 on)
 	kuro_on = on;
 	/* opt_set also flushes both caches for the table edits above. */
 	if (on) {
-		arcade_gauge = opt_gauge;
+#ifdef AUTO_BOMB_CONFIG
+		if (cfg_rank_enabled)
+#endif
+			arcade_gauge = opt_gauge;
 		opt_set(kuro_gauge);
 	} else {
 		kuro_gauge = opt_gauge;
+#ifdef AUTO_BOMB_CONFIG
+		opt_set(arcade_gauge & cfg_rank_enabled);
+#else
 		opt_set(arcade_gauge);
+#endif
 	}
 }
 
@@ -197,8 +220,8 @@ void kuro_frame(void)
 	game_start_frame();
 	{
 		void rm_frame(void);
-		u32 auto_bomb_settings_frame(void);
-		if (!auto_bomb_settings_frame())
+		u32 settings_frame(void);
+		if (!settings_frame())
 			rm_frame(); /* REPLAY in the mode menus (replaymenu.c) */
 	}
 #ifdef MC_TEST

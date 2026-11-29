@@ -1,0 +1,92 @@
+/* Preferences added by Ibara Complete, stored in the existing libmc settings save. */
+#include "ibara_ps2.h"
+
+#define MAIN_STATE 0x00338B08u
+#define FRONT_STATE 0x00338F58u
+#define AUTO_BOMB_MAGIC 0x31424149u /* IAB1: the original three Auto Bomb bits */
+#define OPTIONS_MAGIC 0x32424149u  /* IAB2: packed preferences below */
+#define OPTIONS_DIR "BISLPM-66301KURO"
+#define OPTIONS_FILE "AUTOBOMB.DAT"
+
+u32 mc_save(const char *dir, const char *name, const void *src, u32 size, const u8 *title, u32 title_break);
+u32 mc_load(const char *dir, const char *name, void *dst, u32 max);
+u32 mc_busy(void);
+u32 mc_done(void);
+u32 mc_loaded(void);
+void mc_tick(void);
+
+extern u32 opt_auto_bomb_bits, opt_health_bars, opt_slowdown;
+extern u8 arr_stock, arr_bomb, arr_extend, arr_continue;
+u32 kuro_rank_flags(void);
+void kuro_apply_rank_flags(u32 flags);
+void arcade_slowdown_apply(u32 active);
+
+static struct { u32 magic, bits; } card_options;
+static u8 dirty;
+enum { OPT_COLD, OPT_IDLE, OPT_LOAD, OPT_SAVE };
+static u8 card_state;
+static const u8 options_title[] = "IBARA   SETTINGS";
+
+void settings_changed(void) { dirty = 1; }
+
+static u32 current_options(void)
+{
+	return opt_auto_bomb_bits | opt_health_bars << 3 | kuro_rank_flags() << 6 |
+	       opt_slowdown << 8 | (u32)arr_stock << 9 | (u32)arr_bomb << 12 |
+	       (u32)arr_extend << 15 | (u32)arr_continue << 18;
+}
+
+static void apply_options(void)
+{
+	const u32 bits = card_options.bits;
+	if (card_options.magic == AUTO_BOMB_MAGIC && bits < 8u) {
+		opt_auto_bomb_bits = bits;
+		return;
+	}
+	const u32 stock = bits >> 9 & 7u;
+	const u32 bomb = bits >> 12 & 7u;
+	if (card_options.magic != OPTIONS_MAGIC || (bits >> 19) || stock > 5u || bomb > 5u)
+		return;
+
+	opt_auto_bomb_bits = bits & 7u;
+	opt_health_bars = bits >> 3 & 7u;
+	opt_slowdown = bits >> 8 & 1u;
+	arr_stock = (u8)stock;
+	arr_bomb = (u8)bomb;
+	arr_extend = (u8)(bits >> 15 & 7u);
+	arr_continue = (u8)(bits >> 18 & 1u);
+	/* Loaded in Mode Select before gameplay. The rank setter flushes both code edits. */
+	arcade_slowdown_apply(opt_slowdown);
+	kuro_apply_rank_flags(bits >> 6 & 3u);
+}
+
+u32 settings_card_busy(void) { return card_state >= OPT_LOAD; }
+
+/* The frontend owns libmc during this brief transfer. The replay menu
+ * yields until it finishes and the pad readers ignore menu input. */
+u32 settings_frame(void)
+{
+	if (settings_card_busy()) {
+		mc_tick();
+		if (!mc_busy()) {
+			if (card_state == OPT_LOAD && mc_done() && mc_loaded() == sizeof card_options)
+				apply_options();
+			card_state = OPT_IDLE;
+		}
+		return 1;
+	}
+	if (EE_RAM(u32, MAIN_STATE) != 9u || mc_busy())
+		return 0;
+	if (card_state == OPT_COLD && EE_RAM(u32, FRONT_STATE) == 1u) {
+		if (mc_load(OPTIONS_DIR, OPTIONS_FILE, &card_options, sizeof card_options))
+			card_state = OPT_LOAD;
+	} else if (dirty && card_state == OPT_IDLE) {
+		card_options.magic = OPTIONS_MAGIC;
+		card_options.bits = current_options();
+		if (mc_save(OPTIONS_DIR, OPTIONS_FILE, &card_options, sizeof card_options, options_title, 0)) {
+			card_state = OPT_SAVE;
+			dirty = 0;
+		}
+	}
+	return settings_card_busy();
+}

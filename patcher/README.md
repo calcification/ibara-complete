@@ -30,15 +30,15 @@ deleted if it doesn't match. Keep it to yourself: it contains the game.
 * **Video.** Yoko stays interlaced and filtering is off in all orientations. TATE R / TATE L switch to full-frame
   240p with 240 active lines on NTSC output. Change the orientation in OPTION → SCREEN SETTING → SCREEN MODE.
 * **RANK gauge:** Arcade defaults to OFF and KURO defaults to ON. Change either setting in its CONFIG menu.
-  Both settings last for the current session. Attract mode suppresses the gauge.
+  Attract mode suppresses the gauge.
 * **HEALTH BARS.** Each mode has its own CONFIG switch. Arcade and Noir default OFF. Arrange defaults ON.
-  Settings last until reboot. Arcade and Noir show the stage boss's core HP during games and Practice when enabled.
+  Arcade and Noir show the stage boss's core HP during games and Practice when enabled.
   The display uses Arrange's original HUD sprites and gives the Stage 6 rose core a fresh bar.
-* **Arcade slowdown test:** In ARCADE MODE → CONFIG, select SLOWDOWN just above EXIT and press Circle.
+* **Arcade slowdown test:** In ARCADE MODE → CONFIG, select SLOWDOWN and press Circle.
   It starts OFF and uses the original PS2 timing. With it ON, press **L2 + R2** together during active
   Arcade gameplay or Arcade Practice to switch between normal and forced half-speed. Release the chord
   before pressing it again. Returning to the frontend clears half-speed, so the next run starts at
-  normal speed. The Config setting lasts until reboot. This build provides the manual test.
+  normal speed. This build provides the manual test.
   Automatic arcade slowdown is still being calibrated. [MAME findings](../research/phase22/README.md#check-the-draw-deadline-in-mame) · [Original PS2 checklist](../tests/manual/ARCADE_SLOWDOWN_PS2.md)
 * **Practice in every mode:** ARRANGE MODE now has PRACTICE (row 2), like ARCADE MODE. For Black Label, choose
   NOIR MODE → PRACTICE. Noir can select a stage and uses the default start data. PLAY DATA LIST is
@@ -52,8 +52,12 @@ deleted if it doesn't match. Keep it to yourself: it contains the game.
 * **KURO key config:** KURO plays with Arrange's button layout (the fourth button changes weapon). Its CONFIG → KEY
   CONFIG shows and edits that layout, and the change is shared with Arrange.
 * **Arrange CONFIG rows:** ARRANGE → CONFIG also has PLAYER STOCK, BOMB STOCK, EXTEND and CONTINUE (Circle changes
-  the value; kept until power-off). The defaults play as the original Arrange: 3 ships, 1 bomb, first extend at
+  the value). The defaults play as the original Arrange: 3 ships, 1 bomb, first extend at
   10,000,000 and every 10,000,000 after (EXTEND = 10M EVERY), no continue.
+* **Added CONFIG settings.** Health Bars, Auto Bomb, Arcade/Noir Rank Gauge, Arcade Slowdown, and Arrange's
+  stock, extend, and continue settings save to the existing separate memory-card file
+  `BISLPM-66301KURO/AUTOBOMB.DAT`. Existing Auto Bomb choices carry forward. The updated format is written
+  when a setting changes. The L2 + R2 half-speed latch still resets when you leave the run.
 * **KURO saves:** KURO skips the retail ranking and autosave flow. Leaving KURO restores the retail game,
   pad settings and Practice selections so changes made in KURO stay out of a later retail save.
 * **KURO ship select screen** (with `--bl-rom`): starting a KURO game (player 1) opens Black Label's 武機選択
