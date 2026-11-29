@@ -1,0 +1,55 @@
+# Handoff to Codex, 29 November 2026
+
+Branch `claude/ibara-black-label-ps2-rm9qnw` (head d54338a and this note). Codex's
+`codex/noir-release-replay-drift` (d156b63) is merged into it, so its replay work continues here.
+
+## Shipped since K65
+
+| ID | What | Notes |
+|---|---|---|
+| K66 | Replay format 4 | `ps2/hooks/rpl.c`, `game_start.c`; read [LOADER_GATES.md](../research/phase47/LOADER_GATES.md) first |
+| K67 | Stage 3 boss freeze fixed | Replay buffer moved from 0x01700000 (Stage 4 loads data up to about 0x01740000) to 0x01D00000, 1.5 MB |
+
+Format 4 has three parts:
+
+* **Loader gates:** the texture residency check 0x00135D70 and script commands FF08, FF0C, FF10, FF27 and FF28 are recorded per update, including between updates (via 0x0013BFA0). Playback replays the answers and holds on the draw-only path 0x0012E1EC.
+* **Stage 1 start:** every mode except Practice starts its replay at Stage 1.
+* **Start state:** the header also saves the shot counter 0x00338F48..54, the pod records, the background slots 0x00470A40 and the camera 0x00338DD4. A clean start clears the shot pool 0x0044C9C0..0x0044EA40.
+
+Results in PCSX2, through the real REPLAY menu:
+
+* Noir, 3 runs, and Arcade, 1 run, are identical at every update, both in checkpoints and in 8 pool hashes.
+* Arrange's end state matches.
+
+Formats 2 and 3 still load.
+
+Release patch: 41,490 bytes. The built disc's SHA-256 is e49354f4c4f606540aa9ce70ca76cdac1b2d948969ebe9b65d059bef78686ae0, and a patched disc is byte-identical to it. 67 tests pass. `make_patch.py` `MAX_DATA_TOTAL` was raised to 80 KiB, because the hook image is about 82 KB.
+
+## Test tooling
+
+* **Trace defines in `rpl.c`** (described in LOADER_GATES.md):
+  * `RPL_TRACE`, with `RPL_CK_EVERY=1u`
+  * `RPL_RNG_TRACE`; needs the patch `(0x00111050, 0x0C0580C4, "jal", "rpl_rng_entry")`
+  * `RPL_HASH_TRACE`
+  * `RPL_HP_TRACE`
+  * `RPL_POOL_AT=n`
+
+  The trace buffers live at 0x01650000..0x016F0000 and are only safe in Stage 1.
+* **`LIVES_TEST`** in `kuro.c` keeps P1's stock topped up during long PCSX2 runs.
+* **Noir Practice from the menu:** PRACTICE, then confirm on the hidden row 0, which sits above STAGE SELECT and is drawn off-screen in Tate. Practice continues from stage to stage.
+
+## Open items (user hardware notes from the K65 build, Noir)
+
+1. **Restart skips the ship select screen** and puts the player on a default ship.
+   * Ask which restart: pause menu, continue, or RETURN MENU then GAME START.
+   * The select screen opens through the player start at 0x001CE6E0 (`bl_select.c`). A path that skips that code skips the screen.
+2. **Boss bullet cancel has no visible feedback.** `bl_boss_cancel_frame` (`bl_enemy.c`) zeroes bullet records for 16 frames.
+   * Check what BL's per-bullet routines 0C0BB980 / 0C0BB9F0 draw (see research/phase17). If they spawn an effect, use the PS2's own bullet-erase path instead of zeroing the records.
+   * Zeroing also skips the game's bullet bookkeeping.
+3. **Hardware retests:** H22 (play Noir through the Stage 3 boss into Stage 4), then H20 and H21 (save a replay and play it back in each mode).
+4. **Replays still to do:**
+   * Arrange CONFIG values and the rank / slowdown options in the header
+   * Practice and 2P replays
+   * deleting a replay from the list
+   * one full-length run per mode through every stage, checked with the trace build. Stage transitions are covered by the gates, but only Stage 1 has been traced per update.
+5. **Effects pool size:** `game_start_reset` clears 532 effect records, but the effects pool has 576 (0x00468340..0x00470A40). This is harmless today because only inactive records are cleared.
