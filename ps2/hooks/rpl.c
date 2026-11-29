@@ -27,7 +27,7 @@
 #define FIELDS     18u /* 2 ports x (current, pressed, repeat), 2 players x 5 words, rank change (2 halves) */
 
 #define RPL_MAGIC  0x42464249u /* "IBFB" */
-#define RPL_FORMAT 5u           /* 5: Arrange settings and two-player metadata, format 4 stream */
+#define RPL_FORMAT 6u           /* 6: Auto Bomb setting, format 4 stream */
 /* header + stream, below the memory card buffers (mcfile.c, 0x01E80000). The game's stage data grows up from about
  * 0x00980000 and reached 0x01740000 at Stage 4 in PCSX2: a buffer at 0x01700000 (K63-K66) was overwritten by Stage 4's
  * load and the recorder's header writes corrupted it, freezing the game after the Stage 3 boss. */
@@ -54,6 +54,7 @@ struct rpl_head {
 				     * player at 0x0013BA60; ground enemies are placed against it) */
 	u8 arrange[4];               /* stock, bomb stock, extend, continue */
 	u32 start_side, end_score2;
+	u32 auto_bomb;
 };
 #define CAMERA 0x00338DD4u
 #define PODS 0x0044C8A0u
@@ -61,6 +62,7 @@ struct rpl_head {
 #define RPL_FORMAT2_SIZE __builtin_offsetof(struct rpl_head, target_cursor)
 #define RPL_FORMAT3_SIZE __builtin_offsetof(struct rpl_head, shot0)
 #define RPL_FORMAT4_SIZE __builtin_offsetof(struct rpl_head, arrange)
+#define RPL_FORMAT5_SIZE __builtin_offsetof(struct rpl_head, auto_bomb)
 #define SHOT_STATE 0x00338F48u
 
 enum { RPL_OFF, RPL_REC, RPL_PLAY };
@@ -97,6 +99,15 @@ static u32 fighter_base(const struct rpl_head *h)
 u32 rpl_stat[8];             /* plays: updates, end mismatch, stream errors, (debug) */
 
 #define HEAD ((struct rpl_head *)RPL_BUF)
+
+u32 auto_bomb_enabled(u32 mode);
+
+u32 rpl_auto_bomb(u32 mode, u32 live)
+{
+	if (play_pending && (HEAD->mode & 3u) == mode)
+		return HEAD->version >= 6u && HEAD->auto_bomb;
+	return live;
+}
 
 static void fields(u16 *f, u32 rank_change)
 {
@@ -314,6 +325,7 @@ static void game_start(void)
 			h->arcade[i] = *arcade_setting(i);
 		h->difficulty = EE_RAM(u8, 0x00338F0Cu); /* $gp-28132: the GAME START submenu's choice */
 		h->mode = (kuro_on ? 2u : EE_RAM(u32, 0x00338F44u) ? 1u : 0u) | (EE_RAM(u32, 0x00338FA4u) ? 0x100u : 0u);
+		h->auto_bomb = auto_bomb_enabled(h->mode & 3u);
 		fighters = fighter_base(h);
 		h->fighter[0] = EE_RAM(u32, fighters);
 		h->fighter[1] = EE_RAM(u32, fighters + 4u);
@@ -416,7 +428,7 @@ static __attribute__((optimize("Os"))) u32 valid_replay(u32 size)
 	const struct rpl_head *h = HEAD;
 	const u32 legacy = h->version == 2u;
 	const u32 header = legacy ? RPL_FORMAT2_SIZE : h->version == 3u ? RPL_FORMAT3_SIZE :
-	                   h->version == 4u ? RPL_FORMAT4_SIZE : sizeof(*h);
+	                   h->version == 4u ? RPL_FORMAT4_SIZE : h->version == 5u ? RPL_FORMAT5_SIZE : sizeof(*h);
 
 	return size >= header && h->magic == RPL_MAGIC && h->head_size == header &&
 	       (h->mode & ~0x100u) < 3u &&
@@ -425,6 +437,7 @@ static __attribute__((optimize("Os"))) u32 valid_replay(u32 size)
 	       (h->version < 5u || (h->start_side < 2u && h->arrange[0] < 6u &&
 	                            h->arrange[1] < 6u && h->arrange[2] < 8u &&
 	                            h->arrange[3] < 2u)) &&
+	       (h->version < 6u || h->auto_bomb < 2u) &&
 	       h->sum == adler(RPL_BUF + 8, size - 8u);
 }
 

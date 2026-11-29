@@ -31,6 +31,12 @@ const char rank_label[] = "RANK GAUGE"; /* label-table word 0x002A9238 */
 /* Help text, Shift-JIS: "ランクゲージの表示を" / (retail) "設定できます。" */
 #ifdef ARCADE_SLOWDOWN_CONFIG
 const char slowdown_label[] = "SLOWDOWN";
+#ifdef AUTO_BOMB_CONFIG
+const char auto_bomb_label[] = "AUTO BOMB";
+static const char auto_bomb_help[] = "\x83\x49\x81\x5B\x83\x67\x83\x7B\x83\x80\x82\xF0";
+extern u32 opt_auto_bomb_bits;
+void auto_bomb_toggle(u32 mode);
+#endif
 const char slowdown_help[] = "\x83\x58\x83\x8d\x81\x5b\x83\x5f\x83\x45\x83\x93\x82\xf0"; /* スローダウンを */
 extern const char noir_return_help[];
 extern u32 kuro_on;
@@ -44,7 +50,7 @@ static const char rank_help[] = "\x83\x89\x83\x93\x83\x4e\x83\x51\x81\x5b\x83\x5
 /* Two help lines per row (retail 0x002A9310 holds 9 rows, with the next table right after it). */
 #ifdef KURO_PRESENTATION
 #ifdef ARCADE_SLOWDOWN_CONFIG
-const char *cfg_desc[22] = {
+const char *cfg_desc[] = {
 #else
 const char *cfg_desc[20] = {
 #endif
@@ -62,6 +68,9 @@ const char *const cfg_desc[20] = {
 	(const char *)0x00302420u, (const char *)0x00302400u, /* KEY CONFIG */
 #ifdef ARCADE_SLOWDOWN_CONFIG
 	slowdown_help, (const char *)0x00302300u,              /* SLOWDOWN */
+#ifdef AUTO_BOMB_CONFIG
+	auto_bomb_help, (const char *)0x00302300u,
+#endif
 #endif
 	(const char *)0x00301EF0u, (const char *)0x00301F10u, /* EXIT */
 };
@@ -85,22 +94,29 @@ void opt_set(u32 on)
 
 #ifdef ARCADE_SLOWDOWN_CONFIG
 /* Arcade and Noir share the retail CONFIG routine. Noir uses the shorter
- * list with EXIT in Arcade's SLOWDOWN slot. kuro_set flushes these edits.
+ * list with AUTO BOMB in Arcade's SLOWDOWN slot. kuro_set flushes these edits.
  */
 void cfg_set_noir(u32 noir)
 {
 	const u32 fighter = 6u + cfg_rank_enabled;
 	const u32 slowdown = fighter + 2u;
-	const u32 exit = slowdown + !noir;
-	EE_RAM(u32, 0x002A9220u + slowdown * 4u) = noir ? 0x00301C50u : (u32)slowdown_label;
+	const u32 auto_bomb = slowdown + !noir;
+	const u32 exit = auto_bomb + 1u;
+	EE_RAM(u32, 0x002A9220u + slowdown * 4u) = noir ? (u32)auto_bomb_label : (u32)slowdown_label;
+	EE_RAM(u32, 0x002A9224u + slowdown * 4u) = noir ? 0x00301C50u : (u32)auto_bomb_label;
+	EE_RAM(u32, 0x002A9228u + slowdown * 4u) = noir ? 0u : 0x00301C50u;
 	EE_RAM(u32, 0x001CBFE4u) = 0x2A420000u | (exit + 1u);
 	EE_RAM(u32, 0x001CC170u) = 0x28410000u | (exit + 1u);
 	EE_RAM(u32, 0x001CC1FCu) = 0x24020000u | exit;
 	EE_RAM(u32, 0x001CC290u) = 0x24020000u | exit;
 	cfg_desc[fighter * 2u] = (const char *)(noir ? 0x003023F2u : 0x003023E0u);
 	cfg_desc[(fighter + 1u) * 2u] = (const char *)(noir ? 0x00302432u : 0x00302420u);
-	cfg_desc[slowdown * 2u] = noir ? noir_return_help : slowdown_help;
-	cfg_desc[slowdown * 2u + 1u] = (const char *)(noir ? 0x00301F10u : 0x00302300u);
+	cfg_desc[slowdown * 2u] = slowdown_help;
+	cfg_desc[slowdown * 2u + 1u] = (const char *)0x00302300u;
+	cfg_desc[auto_bomb * 2u] = auto_bomb_help;
+	cfg_desc[auto_bomb * 2u + 1u] = (const char *)0x00302300u;
+	cfg_desc[exit * 2u] = noir ? noir_return_help : (const char *)0x00301EF0u;
+	cfg_desc[exit * 2u + 1u] = (const char *)0x00301F10u;
 	arcade_slowdown_apply(!noir && opt_slowdown);
 }
 #endif
@@ -115,6 +131,8 @@ const char *cfg_value(u32 row, u32 cont, const char *cur)
 #ifdef ARCADE_SLOWDOWN_CONFIG
 	if (!kuro_on && row == 8u + cfg_rank_enabled)
 		return names[opt_slowdown];
+	if (row == 8u + cfg_rank_enabled + !kuro_on)
+		return names[(opt_auto_bomb_bits >> (kuro_on ? 2u : 0u)) & 1u];
 	if (cfg_rank_enabled && row == 6u)
 #else
 	if (row == 6u)
@@ -132,7 +150,10 @@ void cfg_toggle(void)
 #ifdef ARCADE_SLOWDOWN_CONFIG
 void cfg_toggle_row(u32 row)
 {
-	if (cfg_rank_enabled && row == 6u) {
+	if (row == 8u + cfg_rank_enabled + !kuro_on) {
+		auto_bomb_toggle(kuro_on ? 2u : 0u);
+		GAME_SOUND(95, 36);
+	} else if (cfg_rank_enabled && row == 6u) {
 		cfg_toggle();
 	} else if (!kuro_on && row == 8u + cfg_rank_enabled) {
 		opt_slowdown ^= 1u;
@@ -279,15 +300,19 @@ static const char *const arr_extend_names[8] = {
 	"10M EVERY", "NOT EXTEND", "1M EVERY", "2M EVERY", "3M EVERY", "2M ONLY", "4M ONLY", "6M ONLY",
 }; /* one line of at most 12 characters (the value column ends at the screen edge) */
 
-const char *const arrcfg_label[8] = {
+const char *const arrcfg_label[] = {
 	(const char *)0x00301CC0u, (const char *)0x00301CD0u, /* FIGHTER TYPE, BULLET DESIGN */
 	(const char *)0x00302110u, (const char *)0x00302120u, /* PLAYER STOCK, BOMB STOCK */
 	(const char *)0x00302130u, (const char *)0x00302138u, /* EXTEND, CONTINUE */
-	(const char *)0x00301CE0u, (const char *)0x00301C50u, /* KEY CONFIG, EXIT */
+	(const char *)0x00301CE0u, /* KEY CONFIG */
+#ifdef AUTO_BOMB_CONFIG
+	auto_bomb_label,
+#endif
+	(const char *)0x00301C50u, /* EXIT */
 };
 
 /* Two help lines per row: Arrange's own for its retail rows, Arcade CONFIG's for the new ones. */
-const char *const arrcfg_desc[16] = {
+const char *const arrcfg_desc[] = {
 	(const char *)0x00302690u, (const char *)0x00302300u, /* FIGHTER TYPE */
 	(const char *)0x003026B0u, (const char *)0x003026C8u, /* BULLET DESIGN */
 	(const char *)0x00302330u, (const char *)0x00302300u, /* PLAYER STOCK */
@@ -295,6 +320,9 @@ const char *const arrcfg_desc[16] = {
 	(const char *)0x00302390u, (const char *)0x003023B0u, /* EXTEND */
 	(const char *)0x003023C0u, (const char *)0x00301FD8u, /* CONTINUE */
 	(const char *)0x003026E0u, (const char *)0x00302300u, /* KEY CONFIG */
+#ifdef AUTO_BOMB_CONFIG
+	auto_bomb_help, (const char *)0x00302300u,
+#endif
 	(const char *)0x00302700u, (const char *)0x00301F10u, /* EXIT */
 };
 
@@ -307,6 +335,9 @@ const char *arrcfg_value(u32 row)
 	case 3u: return (const char *)EE_RAM(u32, 0x002A92B0u + arr_bomb * 4u);
 	case 4u: return arr_extend_names[arr_extend];
 	case 5u: return ((const char *const *)ON_OFF_NAMES)[arr_continue];
+#ifdef AUTO_BOMB_CONFIG
+	case 7u: return ((const char *const *)ON_OFF_NAMES)[(opt_auto_bomb_bits >> 1) & 1u];
+#endif
 	}
 	return 0;
 }
@@ -321,6 +352,10 @@ void arrcfg_cycle(u32 row)
 		arr_extend = (arr_extend + 1u) & 7u;
 	else if (row == 5u)
 		arr_continue ^= 1u;
+#ifdef AUTO_BOMB_CONFIG
+	else if (row == 7u)
+		auto_bomb_toggle(1u);
+#endif
 	else
 		return;
 	GAME_SOUND(95, 36);

@@ -74,3 +74,29 @@ reached the native hit handler. These tests covered bullet hits.
 Enemy contact goes through the second hook site and remains a
 separate runtime check. The CONFIG row and replay setting are still
 implementation work.
+
+## K71 integration
+
+ARCADE, ARRANGE, and NOIR each have an AUTO BOMB row in CONFIG. All
+three start OFF on a card without settings. Changes save through the
+existing replay memory-card API to `BISLPM-66301KURO/AUTOBOMB.DAT`.
+The option stays active for the session if the card is absent or a
+write fails.
+
+With the option ON, either a bullet hit or an enemy collision can
+launch the player's native bomb and clear that player's full bombs
+and fragments. Fragments alone can launch a partial bomb. An empty
+stock still takes the hit. Format 6 replays carry the recording's
+Auto Bomb setting. Formats 2–5 play with it off. Playback leaves the
+live CONFIG value and its card file alone.
+
+PCSX2 2.8.2 verified the three CONFIG rows, persistence across a
+reboot, and memory-card consistency. The retail save was unchanged
+byte for byte. A controlled Noir Stage 1 enemy collision preserved
+both lives and drained 2 bombs and 17 fragments. A Noir Stage 1
+recording contained one bullet rescue and one enemy-contact rescue.
+Playback with the live option OFF reproduced both rescues and
+matched all 1,251 updates in the replay trace, including pool hashes
+and end state. A format 5 two-player Noir replay with a late join
+matched all 1,240 updates with the live option ON and zero rescues.
+See H28 for the original-hardware check.

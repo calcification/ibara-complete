@@ -584,11 +584,18 @@ HOOKS["kuro"] = {
     "title": "Instant KURO: one executable, Black Label switched at runtime (frontend executable)",
     "description": "Baked into the launcher's frontend executable; see ps2/hooks/kuro.c.",
     "sources": ["video.c", "options.c", "kuro.c", "xtc.c", "spawnlog.c", "bl_enemy.c", "bl_player.c",
-                "bl_ship.c", "bl_tex.c", "bl_rankbar.c", "bl_select.c", "bl_select_data.c", "bl_glow_data.c", "arcade_slowdown.c", "game_start.c", "rpl.c", "mcfile.c", "endrun.c", "replaymenu.c"],
-    "defines": ["KURO_PRESENTATION", "ARCADE_SLOWDOWN_CONFIG", "SLOWDOWN_HARDWARE"],
+                "bl_ship.c", "bl_tex.c", "bl_rankbar.c", "bl_select.c", "bl_select_data.c", "bl_glow_data.c", "arcade_slowdown.c", "game_start.c", "rpl.c", "mcfile.c", "endrun.c", "replaymenu.c", "auto_bomb.c"],
+    "defines": ["KURO_PRESENTATION", "ARCADE_SLOWDOWN_CONFIG", "SLOWDOWN_HARDWARE", "AUTO_BOMB_CONFIG"],
     "stubs": [("video_entry", 0x0010E480, "frame_hook", "leaf"), ("xtc_entry", 0x0012AC60, "xtc_frame")],
     "sites": [(VIDEO_SITE, 0x0C043920, "video_entry")] + VIDEO_APPLY_SITES,
-    "sym_patches": RANK_OPTION_PATCHES + PRACTICE_MODE_PATCHES_REPLAY + KURO_PATCHES + REPLAY_MENU_PATCHES,
+    "sym_patches": RANK_OPTION_PATCHES + [
+        (a, original, kind, {0x001CCEBC: 0x2A220009, 0x001CCFC8: 0x28410009,
+                             0x001CCFB0: 0x24020008, 0x001CD098: 0x24020008}.get(a, target), *extra)
+        for a, original, kind, target, *extra in PRACTICE_MODE_PATCHES_REPLAY
+    ] + KURO_PATCHES + REPLAY_MENU_PATCHES + [
+        (0x0012A8E4, 0x0C04E5D4, "jal", "auto_bomb_entry"),
+        (0x0012AB7C, 0x0C04E5D4, "jal", "auto_bomb_entry"),
+    ],
     # Validate the retail branches even though they are swapped only at runtime.
     "patches": [(0x0012E1E4, 0x144000F9, 0x144000F9), (0x0012E47C, 0x14400022, 0x14400022)],
     "dynamic": {
@@ -607,7 +614,7 @@ HOOKS["kuro"] = {
     "frontend": True,  # sites include words of the launcher builder's dispatcher (not in the retail executable)
 }
 KURO_EXPORTED_SYMS = ("kuro_row", "video_enabled", "kuro_tab", "kuro_tab_n", "opt_gauge",
-                      "cfg_rank_enabled", "cfg_desc", "slowdown_label")
+                      "cfg_rank_enabled", "cfg_desc", "slowdown_label", "auto_bomb_label")
 
 EXTRA_DEFINES: list[str] = []  # --define NAME (test builds only; never for committed profiles)
 
@@ -941,7 +948,7 @@ def _select_sites(baked: dict, video: str, rank_gauge: bool) -> dict:
 
 
 def _arcade_config_sites(built: dict, rank_gauge: bool) -> None:
-    """Install Arcade's extra config row before EXIT using the retail label table's spare words."""
+    """Install Arcade's extra config rows before EXIT using the retail label table's spare words."""
     replace = {0x001CBFE4, 0x001CC170, 0x001CC1FC, 0x001CC290}
     if not rank_gauge:
         # Keep the shared CONFIG value, accept, and help hooks. Fighter Type and
@@ -951,16 +958,17 @@ def _arcade_config_sites(built: dict, rank_gauge: bool) -> None:
         set_sym_word(built, "cfg_rank_enabled", 0)
         help_start = built["syms"]["cfg_desc"] + 6 * 8
         image = {addr: word for _place, addr, word in built["words"]}
-        built["words"] = [(place, addr, image[addr + 8] if help_start <= addr < help_start + 4 * 8 else word)
+        built["words"] = [(place, addr, image[addr + 8] if help_start <= addr < help_start + 5 * 8 else word)
                           for place, addr, word in built["words"]]
 
     slow_row = 8 + rank_gauge
-    exit_row = slow_row + 1
+    exit_row = slow_row + 2
     label_slot = 0x002A9220 + 4 * slow_row
     built["sites"] = [site for site in built["sites"] if site[0] not in replace and site[0] != label_slot]
     built["sites"] += [
         (label_slot, 0 if rank_gauge else 0x00301C50, built["syms"]["slowdown_label"]),
-        (label_slot + 4, 0, 0x00301C50),
+        (label_slot + 4, 0, built["syms"]["auto_bomb_label"]),
+        (label_slot + 8, 0, 0x00301C50),
         (0x001CBFE4, 0x2A420009, 0x2A420000 | exit_row + 1),
         (0x001CC170, 0x28410009, 0x28410000 | exit_row + 1),
         (0x001CC1FC, 0x24020008, 0x24020000 | exit_row),

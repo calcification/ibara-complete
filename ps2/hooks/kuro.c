@@ -197,7 +197,9 @@ void kuro_frame(void)
 	game_start_frame();
 	{
 		void rm_frame(void);
-		rm_frame(); /* REPLAY in the mode menus (replaymenu.c) */
+		u32 auto_bomb_settings_frame(void);
+		if (!auto_bomb_settings_frame())
+			rm_frame(); /* REPLAY in the mode menus (replaymenu.c) */
 	}
 #ifdef MC_TEST
 	{
