@@ -54,7 +54,7 @@ typedef s32 (*fn5)(s32, s32, s32, s32, s32);
 
 enum { ST_IDLE, ST_INFO, ST_MKDIR, ST_ISYS_OPEN, ST_ISYS_WRITE, ST_ISYS_CLOSE, ST_ICO_OPEN, ST_ICO_WRITE, ST_ICO_CLOSE,
        ST_DEL_TMP, ST_OPEN_TMP, ST_WRITE, ST_CLOSE, ST_VOPEN, ST_VREAD, ST_VCLOSE, ST_DEL_OLD, ST_RENAME,
-       ST_LOPEN, ST_LOPEN_TMP, ST_LREAD, ST_LCLOSE, ST_DIR, ST_DONE, ST_FAIL };
+       ST_LOPEN, ST_LOPEN_TMP, ST_LREAD, ST_LCLOSE, ST_DIR, ST_DONE, ST_FAIL, ST_DELETE_REPLAY };
 
 struct mc_job {
 	u32 state, waiting, pos, size, max, fd;
@@ -179,6 +179,27 @@ u32 mc_load(const char *dir, const char *name, void *dst, u32 max)
 	job.max = max;
 	job.size = 0;
 	job.state = ST_LOPEN;
+	return 1;
+}
+
+/* Only delete the known files of a replay save and then its empty
+ * directory. Delete the recovery copy first so it cannot reappear. */
+u32 mc_delete_replay(const char *dir)
+{
+	static const char prefix[] = "BISLPM-66301R";
+	u32 i;
+	for (i = 0; prefix[i]; i++)
+		if (dir[i] != prefix[i])
+			return 0;
+	if (dir[i] != 'A' && dir[i] != 'R' && dir[i] != 'N')
+		return 0;
+	for (i++; i < 24u; i++)
+		if (dir[i] < '0' || dir[i] > '9')
+			return 0;
+	if (dir[i] || !start(dir, "REPLAY.DAT"))
+		return 0;
+	job.max = 0;
+	job.state = ST_DELETE_REPLAY;
 	return 1;
 }
 
@@ -372,6 +393,22 @@ void mc_tick(void)
 		}
 		job.state = ST_DONE;
 		return;
+	case ST_DELETE_REPLAY: {
+		const char *const paths[] = {job.tmp, job.path, job.isys, job.ico, job.dir};
+		if (!job.pos) {
+			job.pos = 1;
+			issue(((fn3)MC_DELETE)(0, 0, (s32)paths[job.max]));
+			return;
+		}
+		if (job.result != 0 && job.result != -4) {
+			fail();
+			return;
+		}
+		job.pos = 0;
+		if (++job.max == sizeof paths / sizeof paths[0])
+			job.state = ST_DONE;
+		return;
+	}
 	case ST_DIR:
 		if (job.pos == 0) {
 			job.pos = 1;

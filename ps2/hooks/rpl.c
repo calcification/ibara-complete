@@ -27,7 +27,7 @@
 #define FIELDS     18u /* 2 ports x (current, pressed, repeat), 2 players x 5 words, rank change (2 halves) */
 
 #define RPL_MAGIC  0x42464249u /* "IBFB" */
-#define RPL_FORMAT 4u           /* 4: loader gates in the stream; 3: same header, no gates; 2: no cursor or tick0 */
+#define RPL_FORMAT 5u           /* 5: Arrange settings and two-player metadata, format 4 stream */
 /* header + stream, below the memory card buffers (mcfile.c, 0x01E80000). The game's stage data grows up from about
  * 0x00980000 and reached 0x01740000 at Stage 4 in PCSX2: a buffer at 0x01700000 (K63-K66) was overwritten by Stage 4's
  * load and the recorder's header writes corrupted it, freezing the game after the Stage 3 boss. */
@@ -52,12 +52,15 @@ struct rpl_head {
 				     * set up and moved during the opening and the select screen */
 	u32 camera0;                /* format 4: 0x00338DD4, the horizontal camera (Stage init 0x01880000, then follows the
 				     * player at 0x0013BA60; ground enemies are placed against it) */
+	u8 arrange[4];               /* stock, bomb stock, extend, continue */
+	u32 start_side, end_score2;
 };
 #define CAMERA 0x00338DD4u
 #define PODS 0x0044C8A0u
 #define BG_SLOTS 0x00470A40u
 #define RPL_FORMAT2_SIZE __builtin_offsetof(struct rpl_head, target_cursor)
 #define RPL_FORMAT3_SIZE __builtin_offsetof(struct rpl_head, shot0)
+#define RPL_FORMAT4_SIZE __builtin_offsetof(struct rpl_head, arrange)
 #define SHOT_STATE 0x00338F48u
 
 enum { RPL_OFF, RPL_REC, RPL_PLAY };
@@ -72,17 +75,25 @@ static u16 pend[FIELDS];     /* recording: this update's fields, written after i
 static u32 emitted;          /* recording: updates written */
 static u32 rank_prev;
 static u32 play_pending;     /* a loaded replay waits for its game */
-static u8 user_arcade[8];
+static u8 user_arcade[8], user_arrange[4];
+extern u8 arr_stock, arr_bomb, arr_extend, arr_continue;
+static u8 *const arrange_settings[] = {&arr_stock, &arr_bomb, &arr_extend, &arr_continue};
 static u32 user_fighter[2];
 #define ARCADE_CONTINUE 0x00338BECu
 #define ARCADE_CONFIG   0x00338BF4u
 #define FIGHTER_TYPE    0x004E5050u
+#define START_SIDE      0x00338FA8u
 #define PAD_START       0x2000u /* Start in the pad block's current word */
 
 static volatile u8 *arcade_setting(u32 i)
 {
 	return (volatile u8 *)(i == 0 ? ARCADE_CONTINUE : ARCADE_CONFIG + 4u * (i - 1u));
 }
+static u32 fighter_base(const struct rpl_head *h)
+{
+	return FIGHTER_TYPE + ((h->version >= 5u && (h->mode & 3u) == 1u) ? 8u : 0u);
+}
+
 u32 rpl_stat[8];             /* plays: updates, end mismatch, stream errors, (debug) */
 
 #define HEAD ((struct rpl_head *)RPL_BUF)
@@ -238,7 +249,7 @@ static u32 stage_one_start(void)
 static void game_start(void)
 {
 	struct rpl_head *h = HEAD;
-	u32 i;
+	u32 i, fighters;
 	started = 1;
 	cur = rpl_mode;
 #ifdef RPL_TRACE
@@ -302,9 +313,13 @@ static void game_start(void)
 		for (i = 0; i < 6u; i++)
 			h->arcade[i] = *arcade_setting(i);
 		h->difficulty = EE_RAM(u8, 0x00338F0Cu); /* $gp-28132: the GAME START submenu's choice */
-		h->fighter[0] = EE_RAM(u32, FIGHTER_TYPE);
-		h->fighter[1] = EE_RAM(u32, FIGHTER_TYPE + 4u);
 		h->mode = (kuro_on ? 2u : EE_RAM(u32, 0x00338F44u) ? 1u : 0u) | (EE_RAM(u32, 0x00338FA4u) ? 0x100u : 0u);
+		fighters = fighter_base(h);
+		h->fighter[0] = EE_RAM(u32, fighters);
+		h->fighter[1] = EE_RAM(u32, fighters + 4u);
+		h->start_side = EE_RAM(u32, START_SIDE) & 1u;
+		for (i = 0; i < 4u; i++)
+			h->arrange[i] = *arrange_settings[i];
 		last_recorded = 0;
 		pos = sizeof(*h);
 		run = 0;
@@ -373,6 +388,8 @@ u32 rpl_drift_may_update(void)
 }
 #endif
 
+void rpl_cancel_load(void);
+
 static void game_end(void)
 {
 #ifdef RPL_DRIFT_PROBE
@@ -387,14 +404,8 @@ static void game_end(void)
 		h->length = pos - sizeof(*h);
 		last_recorded = 1;
 		h->sum = adler(RPL_BUF + 8, pos - 8u);
-	} else if (cur == RPL_PLAY) {
-		u32 i;
-		rpl_mode = RPL_REC; /* back to recording after a playback, with the player's own settings */
-		play_pending = 0;
-		for (i = 0; i < 6u; i++)
-			*arcade_setting(i) = user_arcade[i];
-		EE_RAM(u32, FIGHTER_TYPE) = user_fighter[0];
-		EE_RAM(u32, FIGHTER_TYPE + 4u) = user_fighter[1];
+	} else {
+		rpl_cancel_load();
 	}
 	cur = RPL_OFF;
 }
@@ -404,11 +415,16 @@ static __attribute__((optimize("Os"))) u32 valid_replay(u32 size)
 {
 	const struct rpl_head *h = HEAD;
 	const u32 legacy = h->version == 2u;
-	const u32 header = legacy ? RPL_FORMAT2_SIZE : h->version == 3u ? RPL_FORMAT3_SIZE : sizeof(*h);
+	const u32 header = legacy ? RPL_FORMAT2_SIZE : h->version == 3u ? RPL_FORMAT3_SIZE :
+	                   h->version == 4u ? RPL_FORMAT4_SIZE : sizeof(*h);
 
 	return size >= header && h->magic == RPL_MAGIC && h->head_size == header &&
+	       (h->mode & ~0x100u) < 3u &&
 	       h->length == size - header &&
-	       (legacy || ((h->version == 3u || h->version == RPL_FORMAT) && h->target_cursor < TARGET_COUNT)) &&
+	       (legacy || ((h->version >= 3u && h->version <= RPL_FORMAT) && h->target_cursor < TARGET_COUNT)) &&
+	       (h->version < 5u || (h->start_side < 2u && h->arrange[0] < 6u &&
+	                            h->arrange[1] < 6u && h->arrange[2] < 8u &&
+	                            h->arrange[3] < 2u)) &&
 	       h->sum == adler(RPL_BUF + 8, size - 8u);
 }
 
@@ -422,27 +438,52 @@ u32 rpl_size(void) { return HEAD->head_size + HEAD->length; }
 u8 *rpl_buffer(void) { return RPL_BUF; }
 u32 rpl_buffer_max(void) { return RPL_MAX; }
 
+/* Restore the menu settings after playback or an aborted start. */
+void rpl_cancel_load(void)
+{
+	u32 i, fighters;
+	if (!play_pending)
+		return;
+	fighters = fighter_base(HEAD);
+	rpl_mode = RPL_REC;
+	play_pending = 0;
+	for (i = 0; i < 6u; i++)
+		*arcade_setting(i) = user_arcade[i];
+	for (i = 0; i < 4u; i++)
+		*arrange_settings[i] = user_arrange[i];
+	EE_RAM(u32, fighters) = user_fighter[0];
+	EE_RAM(u32, fighters + 4u) = user_fighter[1];
+}
+
 /* After a replay is loaded into the buffer: check it, keep the player's settings, apply the recording's, and play it
  * in the next game. 0 if the file is not a valid replay. */
 u32 rpl_play_loaded(u32 size)
 {
 	const struct rpl_head *h = HEAD;
-	u32 i;
+	u32 i, fighters;
 	if (size > RPL_MAX || !valid_replay(size))
 		return 0;
 	for (i = 0; i < 6u; i++) {
 		user_arcade[i] = *arcade_setting(i);
 		*arcade_setting(i) = h->arcade[i];
 	}
-	user_fighter[0] = EE_RAM(u32, FIGHTER_TYPE);
-	user_fighter[1] = EE_RAM(u32, FIGHTER_TYPE + 4u);
-	EE_RAM(u32, FIGHTER_TYPE) = h->fighter[0];
-	EE_RAM(u32, FIGHTER_TYPE + 4u) = h->fighter[1];
+	for (i = 0; i < 4u; i++) {
+		user_arrange[i] = *arrange_settings[i];
+		if (h->version >= 5u && (h->mode & 3u) == 1u)
+			*arrange_settings[i] = h->arrange[i];
+	}
+	fighters = fighter_base(h);
+	user_fighter[0] = EE_RAM(u32, fighters);
+	user_fighter[1] = EE_RAM(u32, fighters + 4u);
+	EE_RAM(u32, fighters) = h->fighter[0];
+	EE_RAM(u32, fighters + 4u) = h->fighter[1];
 	last_recorded = 0;
 	play_pending = 1;
 	rpl_mode = RPL_PLAY;
 	return 1;
 }
+
+u32 rpl_play_side(void) { return HEAD->version >= 5u ? HEAD->start_side : 0u; }
 
 u32 rpl_play_difficulty(void) { return HEAD->difficulty; }
 
@@ -455,14 +496,18 @@ void rpl_hud(void)
 		GAME_CALL4(0x00111460u, (u32)label[HEAD->mode & 3u], 8u, 3u, 0xC040C000u);
 }
 
-/* Noir's select screen during a playback: the recorded ship (kind * 4 + type) per side */
+/* Noir's recorded fighters. Bit 2 means playback, bits 0–1 name
+ * the players who have already joined by the Stage 1 boundary. */
 u32 rpl_play_fighters(u32 *f)
 {
 	if (!play_pending)
 		return 0;
 	f[0] = HEAD->fighter[0];
 	f[1] = HEAD->fighter[1];
-	return 1;
+	if (HEAD->version < 5u)
+		return 4u;
+	return 4u | (HEAD->players0[0] != 0u) |
+	       ((HEAD->players0[PS2_PLAYER_STRIDE / 4u] != 0u) << 1);
 }
 
 /* A playback ends as the pause menu's RETURN MENU does: the pause byte opens the pause-menu call (0x0012E778,
@@ -646,6 +691,7 @@ void rpl_update(void)
 		const u32 rank = EE_RAM(u32, RANK);
 		/* the state at the start of the last update recorded, checked at the same point of a playback */
 		HEAD->end_score = EE_RAM(u32, PS2_PLAYER_BASE + PS2_PLAYER_SCORE);
+		HEAD->end_score2 = EE_RAM(u32, PS2_PLAYER_BASE + PS2_PLAYER_STRIDE + PS2_PLAYER_SCORE);
 		HEAD->end_seed = EE_RAM(u32, SEED);
 		HEAD->end_tick = (u32)EE_RAM(u8, SCENE) << 24 | (EE_RAM(u32, TICK) & 0xFFFFFFu);
 		if (HEAD->updates)
@@ -667,7 +713,8 @@ void rpl_update(void)
 		const struct rpl_head *h = HEAD;
 		rpl_stat[1] = (EE_RAM(u32, PS2_PLAYER_BASE + PS2_PLAYER_SCORE) != h->end_score) |
 			      (EE_RAM(u32, SEED) != h->end_seed) << 1 |
-			      (((u32)EE_RAM(u8, SCENE) << 24 | (EE_RAM(u32, TICK) & 0xFFFFFFu)) != h->end_tick) << 2;
+			      (((u32)EE_RAM(u8, SCENE) << 24 | (EE_RAM(u32, TICK) & 0xFFFFFFu)) != h->end_tick) << 2 |
+		              (h->version >= 5u && EE_RAM(u32, PS2_PLAYER_BASE + PS2_PLAYER_STRIDE + PS2_PLAYER_SCORE) != h->end_score2) << 3;
 	}
 #ifdef RPL_DRIFT_PROBE
 	drift_sample(1u, rpl_stat[0] - 1u, next, FIELDS);

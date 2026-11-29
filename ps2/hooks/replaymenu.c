@@ -8,7 +8,7 @@
  * The list is the game's own memory card dialog look (panel 0x001CE830, text 0x001CEC40 as 0x001D05C0 draws them),
  * drawn after the menu each frame (the frontend frame's flush 0x001CA294 calls rm_flush); while it is open the menu's pad reads
  * (0x001C9438-0x001C9464) see nothing. It lists the replay saves BISLPM-66301R<mode><YYMMDDhhmm> of this mode,
- * newest first, with stage and score from each file's header; shot plays, bomb goes back. Playing loads the file
+ * newest first, with stage and score from each file's header; shot plays, bomb goes back, Square opens delete confirmation. Playing loads the file
  * into the replay buffer (rpl.c), applies the recording's settings and starts the game as GAME START does. */
 #include "ibara_ps2.h"
 
@@ -31,6 +31,7 @@
 
 u32 mc_list(const char *pattern, void *table, u32 max);
 u32 mc_load(const char *dir, const char *name, void *dst, u32 max);
+u32 mc_delete_replay(const char *dir);
 u32 mc_busy(void);
 s32 mc_error(void);
 u32 mc_done(void);
@@ -39,6 +40,8 @@ void mc_tick(void);
 u8 *rpl_buffer(void);
 u32 rpl_buffer_max(void);
 u32 rpl_play_loaded(u32 size);
+void rpl_cancel_load(void);
+u32 rpl_play_side(void);
 extern u32 kuro_on;
 
 const char *rm_label[5];
@@ -61,10 +64,13 @@ static const u8 t_none[] = "\x83\x8A\x83\x76\x83\x8C\x83\x43\x82\xAA\x82\xA0\x82
 static const u8 t_fail[] = "\x83\x8D\x81\x5B\x83\x68\x82\xC9\x8E\xB8\x94\x73\x82\xB5\x82\xDC\x82\xB5\x82\xBD\x81\x42"; /* ロードに失敗しました。 */
 static const u8 t_card[] = "\x83\x81\x83\x82\x83\x8A\x81\x5B\x83\x4A\x81\x5B\x83\x68\x81\x69\x82\x6F\x82\x72\x82\x51\x81\x6A\x82\xAA\x8D\xB7\x82\xB3\x82\xEA\x82\xC4\x82\xA2\x82\xDC\x82\xB9\x82\xF1\x81\x42"; /* メモリーカード（ＰＳ２）が差されていません。 */
 
-enum { R_OFF, R_LIST, R_HEADS, R_SHOW, R_LOAD, R_MSG, R_START };
-static u32 inject; /* a press the menu sees on port 0 next frame (starting a playback) */
+static const u8 t_delete[] = "\x83\x8A\x83\x76\x83\x8C\x83\x43\x82\xF0\x8D\xED\x8F\x9C\x82\xB5\x82\xDC\x82\xB7\x82\xA9\x81\x48";
+static const u8 t_deleting[] = "\x8D\xED\x8F\x9C\x92\x86\x82\xC5\x82\xB7\x81\x42";
+static const u8 t_del_fail[] = "\x8D\xED\x8F\x9C\x82\xC9\x8E\xB8\x94\x73\x82\xB5\x82\xDC\x82\xB5\x82\xBD\x81\x42";
+enum { R_OFF, R_LIST, R_HEADS, R_SHOW, R_LOAD, R_MSG, R_START, R_CONFIRM, R_DELETE };
+static u32 inject; /* a press the menu sees on the recorded port next frame (starting a playback) */
 u32 rpl_play_difficulty(void);
-static u32 st, n, k, cur, top, wait;
+static u32 st, n, k, found, cur, top, wait;
 static u32 back_to_menu; /* a playback started from here: come back to this menu (its state), on REPLAY */
 static u32 menu_state;   /* 2 ARCADE / NOIR MODE, 9 ARRANGE MODE */
 #define ARRANGE_MENU 9u
@@ -163,10 +169,10 @@ static void open_list(void)
 	pattern[i++] = kuro_on ? 'N' : menu_state == ARRANGE_MENU ? 'R' : 'A';
 	pattern[i++] = '*';
 	pattern[i] = 0;
-	n = k = cur = top = 0;
-	msg = t_load;
-	st = R_LIST;
-	mc_list(pattern, TABLE, MAX_LIST);
+	n = k = found = cur = top = wait = 0;
+	const u32 queued = mc_list(pattern, TABLE, MAX_LIST);
+	msg = queued ? t_load : t_fail;
+	st = queued ? R_LIST : R_MSG;
 }
 
 static void sort(void)
@@ -204,8 +210,8 @@ static void dir_of(u32 i)
 static u32 pressed(void) { return GAME_CALL2(PAD_PRESSED, 0, 0) | GAME_CALL2(PAD_PRESSED, 1, 0); }
 
 /* Starting a playback drives the menus as a player would: GAME START (row 0) confirmed, and in Arcade's NORMAL /
- * HARDER / EXTENDED submenu (state 3) the recorded choice confirmed; the game start reads that press for the side
- * (player 1). KURO's GAME START goes straight to the game (scripts/build_ee_hooks.py, 0x001CAAE8). */
+ * HARDER / EXTENDED submenu (state 3) the recorded choice confirmed; the game start reads that press for the recorded
+ * side. KURO's GAME START goes straight to the game (scripts/build_ee_hooks.py, 0x001CAAE8). */
 static void start_step(void)
 {
 	if (EE_RAM(u32, FRONT_STATE) == menu_state)
@@ -214,7 +220,7 @@ static void start_step(void)
 		EE_RAM(u32, MENU_ROW) = rpl_play_difficulty() < 3u ? rpl_play_difficulty() : 0;
 	else
 		return;
-	if (++wait % 8u == 0u) /* a press every 8 frames until the game starts */
+	if (wait % 8u == 0u) /* a press every 8 frames until the game starts */
 		inject = 0x10u;
 }
 
@@ -270,13 +276,22 @@ void rm_frame(void)
 	case R_HEADS:
 		if (mc_busy())
 			return;
-		if (k < n) { /* each file's header: stage and score */
+		if (k && mc_done() && mc_loaded() == 64u && HEADS[16u * order[k - 1u]] == 0x42464249u) {
+			order[found++] = order[k - 1u];
+		}
+		if (k < n) { /* read each header for stage and score */
 			dir_of(k);
-			mc_load(dir, "REPLAY.DAT", HEADS + 16u * order[k], 64u);
-			k++;
+			if (mc_load(dir, "REPLAY.DAT", HEADS + 16u * order[k], 64u)) {
+				k++;
+				return;
+			}
+			msg = t_fail;
+			st = R_MSG;
 			return;
 		}
-		st = R_SHOW;
+		n = found;
+		msg = t_none;
+		st = n ? R_SHOW : R_MSG;
 		return;
 	case R_SHOW: {
 		const u32 p = pressed(), b = p | GAME_CALL2(PAD_REPEAT, 0, 0); /* moves repeat; choices need a new press */
@@ -293,6 +308,8 @@ void rm_frame(void)
 		if (p & 0x20u) {
 			GAME_CALL2(0x001370E0u, 76, 40);
 			st = R_OFF;
+		} else if (p & 0x80u) { /* Square */
+			st = R_CONFIRM;
 		} else if (p & 0x10u) {
 			dir_of(cur);
 			mc_load(dir, "REPLAY.DAT", rpl_buffer(), rpl_buffer_max());
@@ -301,6 +318,30 @@ void rm_frame(void)
 		}
 		return;
 	}
+	case R_CONFIRM: {
+		const u32 p = pressed();
+		if (p & 0x20u) {
+			st = R_SHOW;
+		} else if (p & 0x10u) {
+			dir_of(cur);
+			const u32 queued = mc_delete_replay(dir);
+			msg = queued ? t_deleting : t_del_fail;
+			st = queued ? R_DELETE : R_MSG;
+			wait = 0;
+		}
+		return;
+	}
+	case R_DELETE:
+		if (!mc_busy()) {
+			if (mc_done())
+				open_list();
+			else {
+				msg = t_del_fail;
+				st = R_MSG;
+				wait = 0;
+			}
+		}
+		return;
 	case R_LOAD:
 		if (mc_busy())
 			return;
@@ -315,8 +356,11 @@ void rm_frame(void)
 		return;
 	case R_START:
 		start_step();
-		if (wait > 600u) /* the menus did not start the game: give up (the settings are restored at the next game end) */
+		if (++wait > 600u) {
+			rpl_cancel_load();
 			st = R_OFF;
+			inject = 0;
+		}
 		return;
 	case R_MSG:
 		if (++wait > 20u && (pressed() & 0x30u)) {
@@ -343,6 +387,16 @@ void rm_flush(u32 a0, u32 a1)
 				((void (*)(u32, const u8 *, u32, u32, u32, u32))TEXT)(2, line[i], 152, y + 16u * i,
 										  top + i == cur ? 0x00808080u : 0x00404040u, 0);
 			}
+			u8 *p = fw_str(line[0], "SQUARE DELETE");
+			*p = 0;
+			((void (*)(u32, const u8 *, u32, u32, u32, u32))TEXT)(2, line[0], 152, y + 16u * SHOWN, 0x00808080u, 0);
+		} else if (st == R_CONFIRM) {
+			make_line(line[0], cur);
+			((void (*)(u32, const u8 *, u32, u32, u32, u32))TEXT)(2, line[0], 152, y, 0x00808080u, 0);
+			((void (*)(u32, const u8 *, u32, u32, u32, u32))TEXT)(2, t_delete, 136, y + 24u, 0x00808080u, 0);
+			u8 *p = fw_str(line[1], "SHOT YES   BOMB NO");
+			*p = 0;
+			((void (*)(u32, const u8 *, u32, u32, u32, u32))TEXT)(2, line[1], 136, y + 48u, 0x00808080u, 0);
 		} else {
 			((void (*)(u32, const u8 *, u32, u32, u32, u32))TEXT)(2, msg, 136, y, 0x00808080u, 0);
 		}
@@ -355,9 +409,10 @@ u32 rm_pad_repeat(u32 port) { return st != R_OFF ? 0u : GAME_CALL2(PAD_REPEAT, p
 u32 rm_pad_pressed(u32 port)
 {
 	if (st == R_START) {
-		const u32 v = port == 0u ? inject : 0u;
-		if (port == 0u)
-			inject = 0;
+		if (port != rpl_play_side())
+			return 0u;
+		const u32 v = inject;
+		inject = 0;
 		return v;
 	}
 	return st != R_OFF ? 0u : GAME_CALL2(PAD_PRESSED, port, 0);

@@ -100,10 +100,8 @@ PCSX2 (release build; the test card has the game's save with Tate on, so the scr
 
 1. ~~Noir playback accuracy~~ format 4 ([loader gates, Stage 1 start, start state](LOADER_GATES.md)): Noir,
    Arcade and Arrange play back exactly in PCSX2.
-2. Arrange's own CONFIG values (PLAYER STOCK, BOMB STOCK, EXTEND, CONTINUE; options.c) and the rank / slowdown
-   options into the replay header.
-3. Practice and 2P runs (no end-of-run prompt yet for Practice).
-4. Delete a replay from the list (the PS2 browser can already).
+2. Rank and slowdown options.
+3. Practice replays are outside the current scope.
 
 ## Replay format 3 and Noir's target search cursor
 
@@ -160,3 +158,58 @@ traces the mismatch back to a texture-queue wait.
 See [LOADER_GATES.md](LOADER_GATES.md): the loader's answers are recorded and replayed, every mode but Practice
 starts at Stage 1's first update, and the shot-held counter, the pod records, the background slots, the camera
 and a clean start (shots, pod shots, bullets) are part of the start state.
+
+## Replay format 5
+
+Format 5 adds Arrange's player stock, bomb stock, extend and continue
+settings, the controller port that started the run, and P2's end score.
+It keeps the format 4 input and loader-gate stream. The Arrange fighter
+words come from the Arrange CONFIG table. Playback sets these options
+before GAME START and restores the user's choices on exit or if the
+menus time out. Older format 2–4 files keep their original layout and
+only restore settings they recorded.
+
+A Noir replay selects the recorded ships for the players already in
+the game at Stage 1. A player joining during the stage uses the same
+recorded Start input as any other action. The ending check compares
+both players' scores as well as the seed and stage tick.
+
+### Delete from the replay list
+
+Highlight a replay and press Square. The confirmation shows the
+selected save's date, stage and score. Use shot to delete or bomb to
+return to the list. The operation deletes that replay's recovery copy,
+main file and icon files, then removes its empty folder. It only
+accepts the game's replay folder names and refreshes the list from
+the card. An incomplete deletion can leave a folder. The replay list
+shows entries with a readable replay header.
+
+### Per-update validation
+
+Build a local trace disc with `RPL_TRACE`, `RPL_CK_EVERY=1u` and
+`RPL_HASH_TRACE`. Capture a PCSX2 state at the save prompt and another
+after the matching playback returns to the menu. Keep both files
+local. The report checks that the replay bytes are identical before
+comparing gameplay checkpoints and pool hashes.
+
+    python3 research/phase47/report_replay.py record.p2s playback.p2s symbols.json \
+      --interval 1 --pool-hashes
+
+PCSX2 2.8.2 used the normal save prompt, memory-card files, and
+REPLAY list. A test hook requested native game-over teardown after
+1,240 Stage 1 updates (1,241 in the P2-start run). In each run,
+the score, seed and stage checkpoints and all eight pool hashes matched
+at every update.
+Both final scores matched and no input decoding errors occurred.
+
+| Run | Additional check |
+| --- | --- |
+| Arrange with non-default CONFIG | Restored stock index 4, bomb stock index 3, extend index 2, continue ON, and fighter 3 before playback. The changed live settings returned at the menu. |
+| Noir, P2 joined on ship select | Both ships appeared in Stage 1 and the second player's selected variant was used. |
+| Noir, P2 joined after takeoff | P2 was absent at replay start, then joined with the recorded ship during Stage 1. |
+| Noir, P2 started the run | P1 joined on ship select. Playback started from port 1 (the second controller), with both players active in Stage 1. |
+
+The delete test used a copy of the Noir memory card. Cancel returned
+to the same replay row. Confirm removed the replay folder and produced
+the empty list message. The original retail save matched byte for byte
+and the memory-card allocation check found zero problems.

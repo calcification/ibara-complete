@@ -342,12 +342,16 @@ u32 sel_menu(void)
 	}
 	{ /* a replay plays back: its recorded ships, confirmed at once (ps2/hooks/rpl.c) */
 		u32 f[2], rpl_play_fighters(u32 *f);
-		if (rpl_play_fighters(f)) {
-			for (s = 0; s < 2u; s++)
+		const u32 sides = rpl_play_fighters(f);
+		if (sides) {
+			for (s = 0; s < 2u; s++) {
+				if (sides & (1u << s))
+					sel_on[s] = 1;
 				if (sel_on[s]) {
 					sel_kind[s] = f[s] >> 2 & 1u;
 					sel_type[s] = f[s] & 3u;
 				}
+			}
 			finish();
 			return 0;
 		}

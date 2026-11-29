@@ -54,8 +54,8 @@ Release patch: 41,490 bytes. The built disc's SHA-256 is e49354f4c4f606540aa9ce7
    also found arcade rose drops. Their level and rank behavior still need to be ported.
 3. **Hardware retests:** H22 (play Noir through the Stage 3 boss into Stage 4), then H20 and H21 (save a replay and play it back in each mode).
 4. **Replays still to do:**
-   * Arrange CONFIG values and the rank / slowdown options in the header
-   * Practice and 2P replays
-   * deleting a replay from the list
+   * Rank and slowdown options in the header.
+   * Practice replays are outside the current scope.
+   * [Format 5](../research/phase47/README.md#replay-format-5) covers Arrange CONFIG, two-player metadata, and delete from the list.
    * one full-length run per mode through every stage, checked with the trace build. Stage transitions are covered by the gates, but only Stage 1 has been traced per update.
 5. **Effects pool size:** `game_start_reset` clears 532 effect records, but the effects pool has 576 (0x00468340..0x00470A40). This is harmless today because only inactive records are cleared.
