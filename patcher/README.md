@@ -31,6 +31,8 @@ deleted if it doesn't match. Keep it to yourself: it contains the game.
   240p with 240 active lines on NTSC output. Change the orientation in OPTION → SCREEN SETTING → SCREEN MODE.
 * **RANK gauge:** Arcade defaults to OFF and KURO defaults to ON. Change either setting in its CONFIG menu.
   Both settings last for the current session. Attract mode suppresses the gauge.
+* **Boss health bar.** Arcade and Noir show the stage boss's core HP during games and Practice.
+  The bar uses Arrange's original HUD sprites and follows the Stage 6 rose core separately.
 * **Arcade slowdown test:** In ARCADE MODE → CONFIG, select SLOWDOWN just above EXIT and press Circle.
   It starts OFF and uses the original PS2 timing. With it ON, press **L2 + R2** together during active
   Arcade gameplay or Arcade Practice to switch between normal and forced half-speed. Release the chord
