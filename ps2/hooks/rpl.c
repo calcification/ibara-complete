@@ -70,7 +70,6 @@ u32 rpl_mode = RPL_REC;      /* what the next game does */
 static u32 cur;              /* what this game does (latched at its start) */
 static u8 restart_pending;
 static u8 exit_music_pending;
-static u32 restart_tick;
 static u32 last_recorded;    /* the buffer holds a finished recording (not a playback) */
 extern u32 kuro_on;
 static u8 active, started;
@@ -558,7 +557,6 @@ u32 rpl_pause_menu(void)
 		cur = RPL_OFF;
 		last_recorded = 0;
 		restart_pending = 1;
-		restart_tick = EE_RAM(u32, TICK);
 	}
 	return choice;
 }
@@ -630,7 +628,15 @@ u32 rpl_pad(u32 port, u32 buttons)
 volatile u32 rpl_test_finish; /* PCSX2 fixture: finish a recording before the next update */
 #endif
 
-/* the start of each game update (game_start.c, after its start-of-game reset) */
+/* Called only by the retail restart initializer, before gameplay resumes. */
+void rpl_restart_loaded(void)
+{
+	GAME_CALL0(0x0012CD30u);
+	if (restart_pending)
+		restart_pending = 2;
+}
+
+/* The start of each game update (game_start.c, after its start-of-game reset). */
 void rpl_update(void)
 {
 	if (!active)
@@ -649,7 +655,7 @@ void rpl_update(void)
 			extern u32 sel_pending[2];
 			/* The pause handler exits one update before the scene reload.
 			 * Do not snapshot that outgoing frame or the Noir selector. */
-			if (EE_RAM(u32, TICK) >= restart_tick ||
+			if (restart_pending == 1u ||
 			    (kuro_on && (sel_active || sel_pending[0] || sel_pending[1])))
 				return;
 			restart_pending = 0;

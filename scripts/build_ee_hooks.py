@@ -450,6 +450,7 @@ REPLAY_MENU_PATCHES = [
     (0x001CA294, 0x0C04499C, "jal", "rm_flush"),  # the frontend frame's flush 0x00112670(7, anim): the list first
     # the main loop's pause-menu call: KURO's select screen (sel_menu) or the retail menu, and the end of a playback
     (0x0012E778, 0x0C04A384, "jal", "rpl_pause_menu"),
+    (0x0012DFF0, 0x0C04B34C, "jal", "rpl_restart_loaded"),  # after the retail restart initializers
 ]
 
 # K65 (replaymenu.c): ARRANGE MODE with REPLAY on row 3 and EXIT on row 4 (5 rows) in builds with replays
