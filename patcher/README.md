@@ -37,7 +37,7 @@ deleted if it doesn't match. Keep it to yourself: it contains the game.
 * **AUTO BOMB.** A hit can use a full bomb to save the ship and drains the player's entire bomb and fragment stock.
   Fragments alone never trigger it. Protection follows the normal bomb's active object. The added CONFIG rows
   show the game's saving dialog while their settings are written.
-* **Replays.** Restarting ends the previous recording. A new recording can start when the game returns to Stage 1.
+* **Replays.** Restarting ends the previous recording. A new recording can start when the game returns to Stage 1 and Noir’s ship selection finishes.
   Starting from a later stage is outside the replay start format. Exiting replay playback stops the stage music.
 * **Arcade slowdown test:** In ARCADE MODE → CONFIG, select SLOWDOWN and press Circle.
   It starts OFF and uses the original PS2 timing. With it ON, press **L2 + R2** together during active

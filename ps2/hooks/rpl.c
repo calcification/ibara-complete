@@ -68,7 +68,9 @@ struct rpl_head {
 enum { RPL_OFF, RPL_REC, RPL_PLAY };
 u32 rpl_mode = RPL_REC;      /* what the next game does */
 static u32 cur;              /* what this game does (latched at its start) */
-static u8 record_disabled;     /* mid-run stage restart cannot be replayed from Stage 1 */
+static u8 restart_pending;
+static u8 exit_music_pending;
+static u32 restart_tick;
 static u32 last_recorded;    /* the buffer holds a finished recording (not a playback) */
 extern u32 kuro_on;
 static u8 active, started;
@@ -409,7 +411,7 @@ static void game_end(void)
 	drift_stop();
 #endif
 	struct rpl_head *h = HEAD;
-	active = started = record_disabled = 0;
+	active = started = restart_pending = 0;
 	if (cur == RPL_REC) {
 		if (h->updates)
 			emit(pend); /* the last update, with its loader gates */
@@ -544,6 +546,7 @@ u32 rpl_pause_menu(void)
 {
 	if (exit_req) {
 		exit_req = 0;
+		exit_music_pending = 1;
 		GAME_CALL2(0x001371A0u, 0u, 0u); /* close the current BGM stream before returning to the menu */
 		return 1; /* RETURN MENU */
 	}
@@ -554,7 +557,8 @@ u32 rpl_pause_menu(void)
 		started = 0;
 		cur = RPL_OFF;
 		last_recorded = 0;
-		record_disabled = EE_RAM(u8, SCENE) != 2u;
+		restart_pending = 1;
+		restart_tick = EE_RAM(u32, TICK);
 	}
 	return choice;
 }
@@ -599,6 +603,10 @@ u32 rpl_pad(u32 port, u32 buttons)
 	if (port == 0u) {
 		in_update = 0; /* the pads are read once per frame, before its update (0x00113390) */
 		const u32 in_game = EE_RAM(u32, MAIN_STATE) == 5u && !EE_RAM(u8, ATTRACT);
+		if (!in_game && exit_music_pending) {
+			exit_music_pending = 0;
+			GAME_CALL2(0x001371A0u, 0u, 0u); /* the outgoing update can enqueue BGM again */
+		}
 		if (active && !in_game)
 			game_end();
 		if (!active && in_game)
@@ -625,7 +633,7 @@ volatile u32 rpl_test_finish; /* PCSX2 fixture: finish a recording before the ne
 /* the start of each game update (game_start.c, after its start-of-game reset) */
 void rpl_update(void)
 {
-	if (!active || record_disabled)
+	if (!active)
 		return;
 #ifdef RPL_TRACE
 	if (started && cur == RPL_REC && rpl_test_finish) {
@@ -636,6 +644,16 @@ void rpl_update(void)
 	}
 #endif
 	if (!started) {
+		if (restart_pending) {
+			extern u32 sel_active;
+			extern u32 sel_pending[2];
+			/* The pause handler exits one update before the scene reload.
+			 * Do not snapshot that outgoing frame or the Noir selector. */
+			if (EE_RAM(u32, TICK) >= restart_tick ||
+			    (kuro_on && (sel_active || sel_pending[0] || sel_pending[1])))
+				return;
+			restart_pending = 0;
+		}
 		if (stage_one_start()) {
 			if (EE_RAM(u8, SCENE) != 2u)
 				return;
