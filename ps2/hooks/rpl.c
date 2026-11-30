@@ -27,7 +27,7 @@
 #define FIELDS     18u /* 2 ports x (current, pressed, repeat), 2 players x 5 words, rank change (2 halves) */
 
 #define RPL_MAGIC  0x42464249u /* "IBFB" */
-#define RPL_FORMAT 6u           /* 6: Auto Bomb setting, format 4 stream */
+#define RPL_FORMAT 7u           /* 7: full-bomb Auto Bomb rules, same header and stream */
 /* header + stream, below the memory card buffers (mcfile.c, 0x01E80000). The game's stage data grows up from about
  * 0x00980000 and reached 0x01740000 at Stage 4 in PCSX2: a buffer at 0x01700000 (K63-K66) was overwritten by Stage 4's
  * load and the recorder's header writes corrupted it, freezing the game after the Stage 3 boss. */
@@ -68,6 +68,7 @@ struct rpl_head {
 enum { RPL_OFF, RPL_REC, RPL_PLAY };
 u32 rpl_mode = RPL_REC;      /* what the next game does */
 static u32 cur;              /* what this game does (latched at its start) */
+static u8 record_disabled;     /* mid-run stage restart cannot be replayed from Stage 1 */
 static u32 last_recorded;    /* the buffer holds a finished recording (not a playback) */
 extern u32 kuro_on;
 static u8 active, started;
@@ -408,7 +409,7 @@ static void game_end(void)
 	drift_stop();
 #endif
 	struct rpl_head *h = HEAD;
-	active = started = 0;
+	active = started = record_disabled = 0;
 	if (cur == RPL_REC) {
 		if (h->updates)
 			emit(pend); /* the last update, with its loader gates */
@@ -534,13 +535,28 @@ static void exit_to_menu(void)
 }
 
 u32 sel_menu(void);
+u32 rpl_legacy_auto_bomb(void)
+{
+	return cur == RPL_PLAY && started && HEAD->version == 6u;
+}
+
 u32 rpl_pause_menu(void)
 {
 	if (exit_req) {
 		exit_req = 0;
+		GAME_CALL2(0x001371A0u, 0u, 0u); /* close the current BGM stream before returning to the menu */
 		return 1; /* RETURN MENU */
 	}
-	return kuro_on ? sel_menu() : GAME_CALL0(0x00128E10u);
+	const u32 choice = kuro_on ? sel_menu() : GAME_CALL0(0x00128E10u);
+	if (choice == 3u && cur == RPL_REC) {
+		/* Retail restarts within main state 5. Discard the old stream so
+		 * its inputs cannot be spliced to those of the restarted game. */
+		started = 0;
+		cur = RPL_OFF;
+		last_recorded = 0;
+		record_disabled = EE_RAM(u8, SCENE) != 2u;
+	}
+	return choice;
 }
 
 /* For the end-of-run prompt: 1 if the last game was recorded and long enough to offer; mode (0 Arcade, 1 Arrange,
@@ -609,7 +625,7 @@ volatile u32 rpl_test_finish; /* PCSX2 fixture: finish a recording before the ne
 /* the start of each game update (game_start.c, after its start-of-game reset) */
 void rpl_update(void)
 {
-	if (!active)
+	if (!active || record_disabled)
 		return;
 #ifdef RPL_TRACE
 	if (started && cur == RPL_REC && rpl_test_finish) {

@@ -25,15 +25,20 @@ deleted if it doesn't match. Keep it to yourself: it contains the game.
 ## What's on the disc
 
 * **Mode Select:** ARCADE, ARRANGE, **NOIR MODE** (KURO / Black Label, third row), GALLERY, OPTION, EXIT. The row
-  label and the blue NOIR MODE header use original letterforms from the PS2 disc. Selecting it switches on
+  label uses original letterforms from the PS2 disc. The blue NOIR MODE header uses newly drawn lettering on the original plate. Selecting it switches on
   Black Label rules instantly. EXIT switches them off again.
 * **Video.** Yoko stays interlaced and filtering is off in all orientations. TATE R / TATE L switch to full-frame
   240p with 240 active lines on NTSC output. Change the orientation in OPTION → SCREEN SETTING → SCREEN MODE.
 * **RANK gauge:** Arcade defaults to OFF and KURO defaults to ON. Change either setting in its CONFIG menu.
   Attract mode suppresses the gauge.
 * **HEALTH BARS.** Each mode has its own CONFIG switch. Arcade and Noir default OFF. Arrange defaults ON.
-  Arcade and Noir show the stage boss's core HP during games and Practice when enabled.
+  Arcade and Noir show boss core HP during games and Practice when enabled. Stage 2 includes the boss's breakable armor.
   The display uses Arrange's original HUD sprites and gives the Stage 6 rose core a fresh bar.
+* **AUTO BOMB.** A hit can use a full bomb to save the ship and drains the player's entire bomb and fragment stock.
+  Fragments alone never trigger it. Protection follows the normal bomb's active object. The added CONFIG rows
+  show the game's saving dialog while their settings are written.
+* **Replays.** Restarting ends the previous recording. A new recording can start when the game returns to Stage 1.
+  Starting from a later stage is outside the replay start format. Exiting replay playback stops the stage music.
 * **Arcade slowdown test:** In ARCADE MODE → CONFIG, select SLOWDOWN and press Circle.
   It starts OFF and uses the original PS2 timing. With it ON, press **L2 + R2** together during active
   Arcade gameplay or Arcade Practice to switch between normal and forced half-speed. Release the chord

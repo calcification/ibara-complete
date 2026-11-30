@@ -11,6 +11,13 @@
 
 extern u32 kuro_on;
 u32 rpl_auto_bomb(u32 mode, u32 live);
+u32 rpl_legacy_auto_bomb(void);
+static u32 protected_by[2];
+
+void auto_bomb_reset(void)
+{
+	protected_by[0] = protected_by[1] = 0;
+}
 
 u32 opt_auto_bomb_bits; /* bit 0 Arcade, bit 1 Arrange, bit 2 Noir */
 
@@ -28,13 +35,18 @@ void auto_bomb_toggle(u32 mode)
 volatile u32 auto_bomb_test_hits[2]; /* successful bullet and enemy contact rescues */
 #endif
 
-static u32 has_bomb_slot(u32 side)
+static u32 free_bomb_slot(u32 side)
 {
 	const u32 start = PS2_SHOTS_BASE + side * 128u * PS2_SHOT_STRIDE;
 	for (u32 i = 0; i < 128u; i++)
 		if (!EE_RAM(u32, start + i * PS2_SHOT_STRIDE))
-			return 1;
+			return start + i * PS2_SHOT_STRIDE;
 	return 0;
+}
+
+static u32 bomb_alive(u32 slot, u32 side)
+{
+	return slot && (EE_RAM(u32, slot) & 0x80000000u) && EE_RAM(u32, slot + 4u) == 9u + side;
 }
 
 static u32 try_bomb(u32 side)
@@ -42,7 +54,14 @@ static u32 try_bomb(u32 side)
 	const u32 player = PS2_PLAYER_BASE + side * PS2_PLAYER_STRIDE;
 	const u32 bombs = EE_RAM(u8, player + PS2_PLAYER_BOMBS);
 	const u32 fragments = EE_RAM(u8, player + PS2_PLAYER_FRAGS);
-	if ((!bombs && !fragments) || !has_bomb_slot(side))
+	const u32 legacy = rpl_legacy_auto_bomb();
+	if (!legacy && bomb_alive(protected_by[side], side))
+		return 1;
+	protected_by[side] = 0;
+	if (!bombs && !(legacy && fragments))
+		return 0;
+	const u32 slot = free_bomb_slot(side);
+	if (!slot)
 		return 0;
 
 	const u16 released = EE_RAM(u16, player + BOMB_RELEASED);
@@ -60,8 +79,13 @@ static u32 try_bomb(u32 side)
 
 	EE_RAM(u8, player + PS2_PLAYER_BOMBS) = 0;
 	EE_RAM(u8, player + PS2_PLAYER_FRAGS) = 0;
-	/* Collision passes can run again before the bomb starts updating. */
-	EE_RAM(u8, player + PS2_PLAYER_INVINCIBLE) = 20;
+	/* A new replay follows the lifetime of the normal bomb object. The
+	 * old +0x27A write is the native hit-state counter, preserved only
+	 * when decoding recordings made under the old rules. */
+	if (legacy)
+		EE_RAM(u8, player + PS2_PLAYER_INVINCIBLE) = 20u;
+	else if (bomb_alive(slot, side))
+		protected_by[side] = slot;
 	return 1;
 }
 

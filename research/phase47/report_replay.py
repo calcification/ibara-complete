@@ -10,7 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
 from p2s_tools import load_ee
 
 HEADERS = (0x01D00000, 0x01700000)
-HEADER_SIZES = {2: 1408, 3: 1416, 4: 2396, 5: 2408, 6: 2412}
+HEADER_SIZES = {2: 1408, 3: 1416, 4: 2396, 5: 2408, 6: 2412, 7: 2412}
 RECORD = 0x01EA0000
 PLAYBACK = 0x01EB0000
 CHECKPOINT = struct.Struct("<4I")
@@ -34,7 +34,7 @@ def replay(memory):
         magic, checksum, version, head_size, size, updates = struct.unpack_from("<6I", memory, base)
         if magic == 0x42464249 and updates and HEADER_SIZES.get(version) == head_size and size:
             return version, checksum, updates, memory[base:base + head_size + size]
-    raise ValueError("expected a complete format 2–6 replay")
+    raise ValueError("expected a complete format 2–7 replay")
 
 
 def compare(record, playback, symbols, interval=30, pool_hashes=False):

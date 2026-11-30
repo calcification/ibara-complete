@@ -60,6 +60,8 @@ static void apply_options(void)
 	kuro_apply_rank_flags(bits >> 6 & 3u);
 }
 
+u32 settings_card_saving(void) { return card_state == OPT_SAVE; }
+
 u32 settings_card_busy(void) { return card_state >= OPT_LOAD; }
 
 /* The frontend owns libmc during this brief transfer. The replay menu

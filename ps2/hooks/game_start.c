@@ -18,6 +18,7 @@
 
 void xtc_reset(void);
 void bl_enemy_reset(void);
+void auto_bomb_reset(void);
 #ifdef REPLAY_BUILD
 void replay_update(void);
 #else
@@ -60,6 +61,7 @@ void game_start_reset(void)
 	for (i = 0; i < 32u; i++)
 		EE_RAM(u8, 0x00495120u + i) = 0;
 	bl_enemy_reset();
+	auto_bomb_reset();
 	xtc_reset();
 }
 

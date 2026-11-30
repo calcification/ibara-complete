@@ -38,6 +38,23 @@ static u32 core_hp(u32 part)
 	return hp > 0 ? (u32)hp : 0;
 }
 
+/* Stage 2 exposes armor before the main core. These are the independently
+ * damageable boss parts identified in the Stage 2 damage/cancel traces. */
+static u32 stage_two_armor_hp(void)
+{
+	u32 hp = 0;
+	for (u32 slot = 0; slot < PART_COUNT; slot++) {
+		const u32 part = PARTS + slot * PART_STRIDE;
+		if (!(EE_RAM(u32, part) & 0x80000000u) || EE_RAM(u32, part + 4u) != 45u)
+			continue;
+		const u32 subtype = EE_RAM(u32, part + 8u);
+		if (subtype == 0x2Au || subtype == 0x31u || subtype == 0x33u ||
+		    subtype == 0x3Cu || subtype == 0x3Du)
+			hp += core_hp(part);
+	}
+	return hp;
+}
+
 /* Arrange's caps, frame and fill share HUD texture page 35. The
  * coordinates are in the game's native HUD orientation. */
 struct gauge_sprite {
@@ -110,6 +127,8 @@ void boss_health_draw(void)
 		if (!hp)
 			return;
 	}
+	if (stage == 3u)
+		hp += stage_two_armor_hp();
 	if (hp > max_hp)
 		max_hp = hp;
 	draw_gauge(hp, max_hp);

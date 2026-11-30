@@ -377,7 +377,10 @@ void rm_frame(void)
 /* frontend 0x001CA294 (`jal 0x00112670`, the frame's flush): the list over the menu, then the flush */
 void rm_flush(u32 a0, u32 a1)
 {
-	if (st != R_OFF && st != R_START) {
+	u32 settings_card_saving(void);
+	if (settings_card_saving()) {
+		GAME_CALL2(0x001D05C0u, 14u, 0); /* retail memory-card SAVING dialog */
+	} else if (st != R_OFF && st != R_START) {
 		u32 i, y = 152;
 		((void (*)(u32, u32, u32, u32, u32))PANEL)(120, 136, 400, 176, 0x00808080u);
 		((void (*)(u32, const u8 *, u32, u32, u32, u32))TEXT)(2, t_head, 136, y, 0x00808080u, 0);
