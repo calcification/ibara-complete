@@ -8,7 +8,7 @@
 #define OPTIONS_DIR "BISLPM-66301KURO"
 #define OPTIONS_FILE "AUTOBOMB.DAT"
 
-u32 mc_save(const char *dir, const char *name, const void *src, u32 size, const u8 *title, u32 title_break);
+u32 mc_save_settings(const char *dir, const char *name, const void *src, u32 size, const u8 *title, u32 title_break);
 u32 mc_load(const char *dir, const char *name, void *dst, u32 max);
 u32 mc_busy(void);
 u32 mc_done(void);
@@ -25,7 +25,10 @@ static struct { u32 magic, bits; } card_options;
 static u8 dirty;
 enum { OPT_COLD, OPT_IDLE, OPT_LOAD, OPT_SAVE };
 static u8 card_state;
-static const u8 options_title[] = "IBARA   SETTINGS";
+/* The Browser expects full-width Shift-JIS, as in the retail icon title. */
+static const u8 options_title[] = "\x82\x68\x82\x61\x82\x60\x82\x71\x82\x60" /* IBARA */
+                                  "\x82\x72\x82\x64\x82\x73\x82\x73\x82\x68\x82\x6D\x82\x66\x82\x72"; /* SETTINGS */
+#define OPTIONS_TITLE_BREAK 10u
 
 void settings_changed(void) { dirty = 1; }
 
@@ -85,7 +88,7 @@ u32 settings_frame(void)
 	} else if (dirty && card_state == OPT_IDLE) {
 		card_options.magic = OPTIONS_MAGIC;
 		card_options.bits = current_options();
-		if (mc_save(OPTIONS_DIR, OPTIONS_FILE, &card_options, sizeof card_options, options_title, 0)) {
+		if (mc_save_settings(OPTIONS_DIR, OPTIONS_FILE, &card_options, sizeof card_options, options_title, OPTIONS_TITLE_BREAK)) {
 			card_state = OPT_SAVE;
 			dirty = 0;
 		}

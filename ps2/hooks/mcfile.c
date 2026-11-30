@@ -65,6 +65,7 @@ struct mc_job {
 	char dir[40], path[80], tmp[80], name[32], isys[80], ico[80];
 	const u8 *title; /* Shift-JIS browser title (two lines, break after title_break bytes), 0-terminated, <= 68 bytes */
 	u32 title_break;
+	u8 refresh_title, existing_dir;
 };
 static struct mc_job job;
 u32 mc_log[4]; /* last error, steps run, writes, verifies (debug) */
@@ -139,9 +140,9 @@ static u32 start(const char *dir, const char *name)
 	return 1;
 }
 
-/* Saves size bytes from src as /dir/name; a new folder gets icon.sys with the given Shift-JIS title (line break after
- * title_break bytes) and the game's icon. src and title must stay unchanged until mc_done() or mc_error(). */
-u32 mc_save(const char *dir, const char *name, const void *src, u32 size, const u8 *title, u32 title_break)
+/* The source and Shift-JIS title must stay unchanged until the job finishes. */
+static u32 save(const char *dir, const char *name, const void *src, u32 size, const u8 *title,
+                u32 title_break, u32 refresh_title)
 {
 	if (!start(dir, name))
 		return 0;
@@ -149,8 +150,22 @@ u32 mc_save(const char *dir, const char *name, const void *src, u32 size, const 
 	job.title = title;
 	job.title_break = title_break;
 	job.size = size;
+	job.refresh_title = refresh_title;
+	job.existing_dir = 0;
 	job.state = ST_INFO;
 	return 1;
+}
+
+u32 mc_save(const char *dir, const char *name, const void *src, u32 size, const u8 *title, u32 title_break)
+{
+	return save(dir, name, src, size, title, title_break, 0);
+}
+
+/* Also refresh icon.sys in an existing settings folder to repair old Browser titles. */
+u32 mc_save_settings(const char *dir, const char *name, const void *src, u32 size,
+                     const u8 *title, u32 title_break)
+{
+	return save(dir, name, src, size, title, title_break, 1);
 }
 
 /* Loads DIR/name (or its verified NAME.TMP if a save was cut before the swap) into dst, up to max bytes;
@@ -256,9 +271,10 @@ void mc_tick(void)
 		job.pos = 0;
 		if (job.result == 0)
 			job.state = ST_ISYS_OPEN; /* new folder: icons first */
-		else if (job.result == -4)
-			job.state = ST_DEL_TMP; /* exists */
-		else
+		else if (job.result == -4) {
+			job.existing_dir = 1;
+			job.state = job.refresh_title ? ST_ISYS_OPEN : ST_DEL_TMP;
+		} else
 			fail();
 		return;
 	case ST_ISYS_OPEN:
@@ -311,7 +327,7 @@ void mc_tick(void)
 		}
 		if (job.state == ST_LCLOSE)
 			job.state = ST_DONE;
-		else if (job.state == ST_ICO_CLOSE)
+		else if (job.state == ST_ICO_CLOSE || (job.state == ST_ISYS_CLOSE && job.existing_dir))
 			job.state = ST_DEL_TMP;
 		else
 			job.state++;
