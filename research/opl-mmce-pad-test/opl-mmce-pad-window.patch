@@ -1,0 +1,59 @@
+diff --git a/modules/iopcore/cdvdman/device-mmce.c b/modules/iopcore/cdvdman/device-mmce.c
+index 3bb70b7..0484ab5 100644
+--- a/modules/iopcore/cdvdman/device-mmce.c
++++ b/modules/iopcore/cdvdman/device-mmce.c
+@@ -96,26 +96,41 @@ void DeviceStop(void)
+     DPRINTF("%s\n", __func__);
+ }
+ 
++/* Diagnostic MMCE read pacing. Each request releases SIO2 on return.
++ * Keep the OPL semaphore across the logical disc read to serialize its file I/O. */
++#define MMCE_READ_SECTORS_PER_REQUEST 4u
++#define MMCE_PAD_WINDOW_US 2000
++
+ int DeviceReadSectors(u64 lsn, void *buffer, unsigned int sectors)
+ {
+     int rv = SCECdErNO;
+-    int res = 0;
+-    int retries = 0;
+-
+-    DPRINTF("%s(%u, 0x%p, %u)\n", __func__, (unsigned int)lsn, buffer, sectors);
++    unsigned char *destination = buffer;
+ 
+     WaitSema(mmce_io_sema);
+-    do {
+-        res = fp_mmcedrv_read_sector(cdvdman_settings.iso_fd, (u32)lsn, sectors, buffer);
+-        retries++;
+-    } while (res != sectors && retries < 3);
+-    SignalSema(mmce_io_sema);
++    while (sectors != 0) {
++        const unsigned int chunk = sectors < MMCE_READ_SECTORS_PER_REQUEST
++                                       ? sectors : MMCE_READ_SECTORS_PER_REQUEST;
++        int res;
++        int attempt = 0;
++        do {
++            res = fp_mmcedrv_read_sector(cdvdman_settings.iso_fd, (u32)lsn, chunk, destination);
++            attempt++;
++            /* CDVDMAN has higher priority than PADMAN. Sleep even after the
++             * final request so adjacent small reads also leave an opportunity. */
++            DelayThread(MMCE_PAD_WINDOW_US);
++        } while (res != (int)chunk && attempt < 3);
++
++        if (res != (int)chunk) {
++            DPRINTF("%s: Could not read LSN %u, count %u\n", __func__, (unsigned int)lsn, chunk);
++            rv = SCECdErREAD;
++            break;
++        }
+ 
+-    if (retries == 3) {
+-        DPRINTF("%s: Failed to read after 3 retires, sector: %u, count: %u, buffer: 0x%p\n", __func__, lsn, sectors, buffer);
+-        rv = SCECdErREAD;
++        lsn += chunk;
++        destination += chunk * 2048u;
++        sectors -= chunk;
+     }
+-
++    SignalSema(mmce_io_sema);
+     return rv;
+ }
+ 

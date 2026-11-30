@@ -1,0 +1,21 @@
+name: Build OPL MMCE controller test
+on:
+  push:
+    branches: [codex/opl-mmce-pad-test]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container: ghcr.io/ps2homebrew/ps2homebrew@sha256:48c1cbf875830c1006a30ed70c1ed2ce17ec492a43bc142e94aaaec7917a2dec
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build both OPL variants
+        run: bash research/opl-mmce-pad-test/build.sh "$GITHUB_WORKSPACE/outputs"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OPL-MMCE-controller-test
+          path: outputs/*
+          if-no-files-found: error

@@ -1,0 +1,129 @@
+diff --git a/modules/debug/udptty-ingame/exports.tab b/modules/debug/udptty-ingame/exports.tab
+index 4f30336..23c2026 100644
+--- a/modules/debug/udptty-ingame/exports.tab
++++ b/modules/debug/udptty-ingame/exports.tab
+@@ -1,5 +1,3 @@
+-void _retonly(void) {}
+-
+ DECLARE_EXPORT_TABLE(udptty, 1, 1)
+ 	DECLARE_EXPORT(_start)
+ 	DECLARE_EXPORT(_retonly)
+@@ -7,3 +5,5 @@ DECLARE_EXPORT_TABLE(udptty, 1, 1)
+ 	DECLARE_EXPORT(_retonly)
+ 	DECLARE_EXPORT(_retonly)
+ END_EXPORT_TABLE
++
++void _retonly(void) {}
+diff --git a/modules/iopcore/cdvdfsv/exports.tab b/modules/iopcore/cdvdfsv/exports.tab
+index 7401114..c1c5721 100644
+--- a/modules/iopcore/cdvdfsv/exports.tab
++++ b/modules/iopcore/cdvdfsv/exports.tab
+@@ -1,10 +1,3 @@
+-void _retonly(void) {}
+-
+-int _dummy(void) {
+-	return 0;
+-}
+-
+-// cdvdfsv export table
+ DECLARE_EXPORT_TABLE(cdvdfsv, 1, 1)
+ 	DECLARE_EXPORT(_start)
+ 	DECLARE_EXPORT(_retonly)
+@@ -14,3 +7,11 @@ DECLARE_EXPORT_TABLE(cdvdfsv, 1, 1)
+ 	DECLARE_EXPORT(sceCdChangeThreadPriority)
+ END_EXPORT_TABLE
+ 
++
++void _retonly(void) {}
++
++int _dummy(void) {
++	return 0;
++}
++
++// cdvdfsv export table
+diff --git a/modules/iopcore/cdvdman/exports.tab b/modules/iopcore/cdvdman/exports.tab
+index 705614f..9799b1d 100644
+--- a/modules/iopcore/cdvdman/exports.tab
++++ b/modules/iopcore/cdvdman/exports.tab
+@@ -1,13 +1,3 @@
+-void _retonly(void) {}
+-
+-int _ret0(void) {
+-	return 0;
+-}
+-
+-int _dummy(void) {
+-	return 1;
+-}
+-
+ // cdvdman export table
+ DECLARE_EXPORT_TABLE(cdvdman, 1, 1)
+ 	DECLARE_EXPORT(_start)
+@@ -242,3 +232,13 @@ DECLARE_EXPORT_TABLE(oplsmb, 1, 1)
+ 	DECLARE_EXPORT(smb_NegotiateProt)
+ END_EXPORT_TABLE
+ #endif
++
++void _retonly(void) {}
++
++int _ret0(void) {
++	return 0;
++}
++
++int _dummy(void) {
++	return 1;
++}
+diff --git a/modules/network/httpclient/Makefile b/modules/network/httpclient/Makefile
+index 99f35aa..ec58dc3 100644
+--- a/modules/network/httpclient/Makefile
++++ b/modules/network/httpclient/Makefile
+@@ -1,5 +1,5 @@
+ IOP_BIN = httpclient.irx
+-IOP_OBJS = main.o httpclient.o imports.o exports.o
++IOP_OBJS = exports.o main.o httpclient.o imports.o
+ 
+ IOP_INCS += -I../common
+ 
+diff --git a/modules/network/httpclient/exports.tab b/modules/network/httpclient/exports.tab
+index ab5b47d..cad42a7 100644
+--- a/modules/network/httpclient/exports.tab
++++ b/modules/network/httpclient/exports.tab
+@@ -1,5 +1,3 @@
+-void _funcret(){};
+-
+ DECLARE_EXPORT_TABLE(httpc, 1, 1)
+ 	DECLARE_EXPORT(_start)
+ 	DECLARE_EXPORT(_exit)
+@@ -9,3 +7,5 @@ DECLARE_EXPORT_TABLE(httpc, 1, 1)
+ 	DECLARE_EXPORT(HttpCloseConnection)
+ 	DECLARE_EXPORT(HttpSendGetRequest)
+ END_EXPORT_TABLE
++
++void _funcret(){};
+diff --git a/modules/network/nbns/Makefile b/modules/network/nbns/Makefile
+index 2ca55cc..2d5068c 100644
+--- a/modules/network/nbns/Makefile
++++ b/modules/network/nbns/Makefile
+@@ -1,5 +1,5 @@
+ IOP_BIN = nbns.irx
+-IOP_OBJS = main.o nbns.o imports.o exports.o
++IOP_OBJS = exports.o main.o nbns.o imports.o
+ 
+ IOP_INCS += -I../../../include
+ 
+diff --git a/modules/network/nbns/exports.tab b/modules/network/nbns/exports.tab
+index d89af54..d05370d 100644
+--- a/modules/network/nbns/exports.tab
++++ b/modules/network/nbns/exports.tab
+@@ -1,5 +1,3 @@
+-void _funcret(){};
+-
+ DECLARE_EXPORT_TABLE(nbnsman, 1, 1)
+ 	DECLARE_EXPORT(_start)
+ 	DECLARE_EXPORT(_exit)
+@@ -7,3 +5,5 @@ DECLARE_EXPORT_TABLE(nbnsman, 1, 1)
+ 	DECLARE_EXPORT(_funcret)
+ 	DECLARE_EXPORT(nbnsFindName)
+ END_EXPORT_TABLE
++
++void _funcret(){};
