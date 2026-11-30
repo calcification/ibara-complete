@@ -19,3 +19,26 @@ jobs:
           name: OPL-MMCE-controller-test
           path: outputs/*
           if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: OPL-MMCE-controller-test
+          path: outputs
+      - name: Verify and publish assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          (cd outputs && sha256sum -c SHA256SUMS.txt)
+          gh release create opl-mmce-pad-test-1 \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --title "OPL MMCE controller input test" \
+            --notes-file research/opl-mmce-pad-test/README.md \
+            --prerelease --latest=false outputs/*
