@@ -25,7 +25,7 @@ deleted if it doesn't match. Keep it to yourself: it contains the game.
 ## What's on the disc
 
 * **Mode Select:** ARCADE, ARRANGE, **NOIR MODE** (KURO / Black Label, third row), GALLERY, OPTION, EXIT. The row
-  label uses original letterforms from the PS2 disc. The blue NOIR MODE header uses newly drawn lettering on the original plate. Selecting it switches on
+  label and the blue NOIR MODE header use original letterforms from the PS2 disc. Selecting it switches on
   Black Label rules instantly. EXIT switches them off again.
 * **Video.** Yoko stays interlaced and filtering is off in all orientations. TATE R / TATE L switch to full-frame
   240p with 240 active lines on NTSC output. Change the orientation in OPTION → SCREEN SETTING → SCREEN MODE.
@@ -38,8 +38,10 @@ deleted if it doesn't match. Keep it to yourself: it contains the game.
   Fragments alone never trigger it. Protection follows the normal bomb's active object. The added CONFIG rows
   show the game's saving dialog while their settings are written. The settings save appears as IBARA / SETTINGS in the PS2 Browser.
   An existing untitled entry gets its title the next time you change and save one of the added CONFIG options.
-* **Replays.** Restarting ends the previous recording. A new recording can start when the game returns to Stage 1 and Noir’s ship selection finishes.
-  Starting from a later stage is outside the replay start format. Exiting replay playback stops the stage music.
+* **Noir Restart.** In a normal game, Restart starts a fresh run from the takeoff and lets you choose the ship again.
+  The ship selector plays its own theme where available. Practice retains its selected stage.
+* **Replays.** Restarting discards the previous attempt, and the new Noir run records from Stage 1. The replay menu
+  puts the date, stage, and score in separate columns. Exiting playback stops the stage music.
 * **Arcade slowdown test:** In ARCADE MODE → CONFIG, select SLOWDOWN and press Circle.
   It starts OFF and uses the original PS2 timing. With it ON, press **L2 + R2** together during active
   Arcade gameplay or Arcade Practice to switch between normal and forced half-speed. Release the chord

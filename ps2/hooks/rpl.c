@@ -536,6 +536,7 @@ static void exit_to_menu(void)
 }
 
 u32 sel_menu(void);
+void rm_restart_noir(u32 side, u32 players);
 u32 rpl_legacy_auto_bomb(void)
 {
 	return cur == RPL_PLAY && started && HEAD->version == 6u;
@@ -550,6 +551,20 @@ u32 rpl_pause_menu(void)
 		return 1; /* RETURN MENU */
 	}
 	const u32 choice = kuro_on ? sel_menu() : GAME_CALL0(0x00128E10u);
+	if (choice == 3u && kuro_on && !EE_RAM(u32, 0x00338FA4u)) {
+		const u32 side = EE_RAM(u32, START_SIDE) & 1u;
+		u32 players = 1u << side;
+		for (u32 i = 0; i < 2u; i++)
+			if (EE_RAM(u32, PS2_PLAYER_BASE + i * PS2_PLAYER_STRIDE))
+				players |= 1u << i;
+		rm_restart_noir(side, players);
+		cur = RPL_OFF;
+		started = 0;
+		last_recorded = 0;
+		exit_music_pending = 1;
+		GAME_CALL2(0x001371A0u, 0u, 0u);
+		return 1; /* normal return teardown, then fresh Noir GAME START */
+	}
 	if (choice == 3u && cur == RPL_REC) {
 		/* Retail restarts within main state 5. Discard the old stream so
 		 * its inputs cannot be spliced to those of the restarted game. */

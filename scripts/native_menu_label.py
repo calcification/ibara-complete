@@ -70,28 +70,37 @@ def copy_spans(pixels):
             )
 
 
-# Original bitmap strokes for the blue-and-white header. A single outline
-# around the assembled text avoids seams between individually scaled glyphs.
-HEADER_LETTERS = {
-    "N": ("#...#", "##..#", "##..#", "#.#.#", "#..##", "#..##", "#...#"),
-    "O": (".###.", "#...#", "#...#", "#...#", "#...#", "#...#", ".###."),
-    "I": ("###", ".#.", ".#.", ".#.", ".#.", ".#.", "###"),
-    "R": ("####.", "#...#", "#...#", "####.", "#.#..", "#..#.", "#...#"),
-    "M": ("#...#", "##.##", "#.#.#", "#.#.#", "#...#", "#...#", "#...#"),
-    "D": ("####.", "#...#", "#...#", "#...#", "#...#", "#...#", "####."),
-    "E": ("#####", "#....", "#....", "####.", "#....", "#....", "#####"),
-}
+# Blue header glyph cuts from OPTION (N, O), EXIT (I), GALLERY (R), and
+# ARCADE MODE (MODE). Keep the MODE cut at its native width and leave room
+# for a word space after the one-pixel outlines on either side.
+# Each cut specifies source x/y/width, destination x/width, and source x limits
+# per row where neighboring outlines touch.
+HEADER_GLYPHS = (
+    (186, 48, 19, 13, 14,
+     (189, 189, 189, 189, 189, 189, 189, 189, 189, 189, 189, 188, 188, 188, 188, 188, 187, 186, 186, 187),
+     (205,) * 20),
+    (128, 48, 15, 28, 12,
+     (128,) * 20,
+     (141, 141, 142, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 143, 142, 142, 141, 141, 139)),
+    (53, 96, 12, 41, 8,
+     (54, 54, 54, 54, 55, 55, 55, 55, 55, 55, 55, 55, 55, 55, 55, 54, 54, 53, 53, 53),
+     (64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 64, 63, 63, 63, 63)),
+    (68, 48, 15, 50, 11,
+     (70, 70, 70, 70, 70, 70, 70, 70, 70, 70, 70, 70, 70, 70, 70, 70, 69, 68, 68, 68),
+     (83, 83, 83, 83, 83, 83, 83, 83, 83, 83, 82, 82, 82, 82, 82, 82, 82, 83, 83, 83)),
+    (64, 0, 35, 67, 35, (64,) * 20, (99,) * 20),
+)
 
 
 def header_spans(pixels, indices, clut, palette_type):
     """Map every pixel of the new plaque to a source byte in the same atlas."""
-    def color(index):
+    def ink_color(index):
         if not palette_type & 0x80:  # GS CSM1 palette swaps bit 3 and bit 4.
             index = (index & ~0x18) | (index & 8) << 1 | (index & 16) >> 1
-        return tuple(clut[index * 4:index * 4 + 4])
+        r, g, b, a = clut[index * 4:index * 4 + 4]
+        return a and (min(r, g, b) >= 218 or (b - r >= 27 and b - g >= 11))
 
-    colors = [color(i) for i in range(256)]
-
+    ink = {i for i in range(256) if ink_color(i)}
     left, top, right, bottom = HEADER_BOX
     width, height = right - left, bottom - top
     exit_top = 96
@@ -103,42 +112,21 @@ def header_spans(pixels, indices, clut, palette_type):
             source_x = 83 + abs(x % 28 - 14)
             plaque[y][x] = (exit_top + y) * ATLAS_WIDTH + source_x
 
-    # The stock Arcade plaque supplies the colors. Restrict samples to its lettering.
-    sample = {}
-    for y in range(14, 34):
-        for x in range(10, 99):
-            offset = y * ATLAS_WIDTH + x
-            sample[indices[offset]] = offset
-
-    def nearest(rgb):
-        opaque = (i for i in sample if colors[i][3])
-        index = min(opaque, key=lambda i: sum((a - b) ** 2 for a, b in zip(colors[i], rgb)))
-        return sample[index]
-
-    white = nearest((248, 248, 248))
-    blue = nearest((8, 53, 125))
-    glyphs = set()
-    x = 11
-    for letter in LABEL:
-        if letter == " ":
-            x += 2
-            continue
-        rows = HEADER_LETTERS[letter]
-        for y, row in enumerate(rows):
-            for c, pixel in enumerate(row):
-                if pixel == "#":
-                    for dy in range(2):
-                        for dx in range(2):
-                            glyphs.add((x + c * 2 + dx, 17 + y * 2 + dy))
-        x += len(rows[0]) * 2 + 2
-    border = {(x + dx, y + dy) for x, y in glyphs
-              for dx, dy in ((-1, 0), (1, 0), (0, -1), (0, 1))} - glyphs
-    for x, y in border:
-        plaque[y + 1][x + 1] = (exit_top + 36) * ATLAS_WIDTH + 50
-    for x, y in border:
-        plaque[y][x] = blue
-    for x, y in glyphs:
-        plaque[y][x] = white
+    glyphs = []
+    for sx, sy, source_width, dx, dest_width, lo, hi in HEADER_GLYPHS:
+        for row in range(20):
+            y = row + 14
+            for col in range(dest_width):
+                x = sx + (2 * col + 1) * source_width // (2 * dest_width)
+                offset = (sy + y) * ATLAS_WIDTH + x
+                if lo[row] <= x < hi[row] and indices[offset] in ink:
+                    glyphs.append((dx + col, y, offset))
+    for x, y, _ in glyphs:
+        for ox, oy in ((-1, 0), (1, 0), (0, 1), (1, 1), (0, 2)):
+            # Shade from the pixels just beneath the original EXIT lettering.
+            plaque[y + oy][x + ox] = (exit_top + (36 if oy == 2 else 35)) * ATLAS_WIDTH + 50
+    for x, y, offset in glyphs:
+        plaque[y][x] = offset
 
     for y, row in enumerate(plaque, top):
         dest = pixels + y * ATLAS_WIDTH + left

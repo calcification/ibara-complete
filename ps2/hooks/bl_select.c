@@ -62,6 +62,9 @@ static u32 sel_bgm_on;
 
 u32 sel_pending[2] __attribute__((aligned(8))); /* set by sel_start_stub when a player starts */
 u32 sel_active, sel_timer;
+static u32 restart_players, sel_return_track;
+
+void sel_restart_players(u32 mask) { restart_players = mask; }
 /* Per side (0 = player 1, 1 = player 2): on the screen, phase (0 ship, 1 type, 2 confirmed), ship kind (0 straight,
  * 1 spread), type 0-3, last direction word (edges). Player 2 joins with Start while the screen is up, as on the
  * arcade board (MAME: the free side shows the 参戦可能 join panel; a player who joins later in the game gets no
@@ -124,7 +127,7 @@ static void sel_begin(void)
 	    )
 		return;
 	if (!art_present()) {
-		sel_pending[0] = sel_pending[1] = 0;
+		sel_pending[0] = sel_pending[1] = restart_players = 0;
 		return;
 	}
 	if (!ktex_init() || !ktex_claim())
@@ -135,21 +138,23 @@ static void sel_begin(void)
 	slot_enter(0, SEL_HEAD);
 	slot_enter(1, SEL_JOIN_P1);
 	slot_enter(2, SEL_JOIN_P2);
-	if (sel_pending[0]) {
-		side_start(0, EE_RAM(u32, SHIP_P1));
+	if (sel_pending[0] || (restart_players & 1u)) {
+		side_start(0, EE_RAM(u32, REC(0)) ? EE_RAM(u32, SHIP_P1) : EE_RAM(u32, FIGHTER(0)));
 		slot_enter(1, sel_kind[0] ? SEL_SHIP_P : SEL_OPEN);
 	}
-	if (sel_pending[1]) {
+	if (sel_pending[1] || (restart_players & 2u)) {
 		const u32 cfg = EE_RAM(u32, FIGHTER(1));
 		side_start(1, cfg < 8u ? cfg : 0u);
 		slot_enter(2, sel_kind[1] ? SEL_SHIP_P2 : SEL_OPEN2);
 	}
-	sel_pending[0] = sel_pending[1] = 0;
+	sel_pending[0] = sel_pending[1] = restart_players = 0;
 	sel_timer = SELECT_FRAMES;
 	sel_active = 1;
 	out_c = 0;
 	EE_RAM(u8, PAUSE_BYTE) = 1;
 	sel_bgm_on = 0;
+	sel_return_track = EE_RAM(u32, BGM_TRACK);
+	BGM_TRACK_START(0);
 	if (sel_music.entry < 0x8000u) {
 		sel_bgm.entry = (s16)sel_music.entry;
 		sel_bgm.volume = (s16)sel_music.volume;
@@ -285,12 +290,12 @@ static void finish(void)
 	sel_on[0] = sel_on[1] = 0;
 	ktex_release();
 	EE_RAM(u8, PAUSE_BYTE) = 0;
-	if (sel_bgm_on) {
+	if (sel_bgm_on || sel_return_track) {
 		/* hand the music back: the stage's current track if it has one; otherwise fade the theme out as BL's opening
 		 * does (script FF26, sound command (0, 16); research/phase25) with the PS2's own fade 0x0010F570(0, 16), the
 		 * one its scene scripts use (0x001150C0): one volume step every 16 frames, then the stream stops; the stage's
 		 * music starts later from its script */
-		const u32 t = EE_RAM(u32, BGM_TRACK);
+		const u32 t = sel_return_track;
 		sel_bgm_on = 0;
 		if (t >= 1u && t <= 16u)
 			BGM_TRACK_START(t);
@@ -332,7 +337,7 @@ u32 sel_menu(void)
 	u32 done, secs, s, fade;
 	if (!sel_active) {
 		const u32 choice = PAUSE_MENU();
-		if (choice == PAUSE_RESTART) {
+		if (choice == PAUSE_RESTART && EE_RAM(u32, 0x00338FA4u)) {
 			/* The retail restart reloads the stage without calling the
 			 * frontend player-start hook. Queue the sides still in play. */
 			for (s = 0; s < 2u; s++)

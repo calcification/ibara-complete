@@ -27,7 +27,7 @@
 #define TABLE       ((u8 *)0x01E90000u) /* sceMcGetDir entries, 64 bytes each */
 #define HEADS       ((u32 *)0x01E98000u) /* the first 64 bytes of each replay file */
 #define MAX_LIST    32u
-#define SHOWN       7u
+#define SHOWN       6u
 
 u32 mc_list(const char *pattern, void *table, u32 max);
 u32 mc_load(const char *dir, const char *name, void *dst, u32 max);
@@ -69,7 +69,15 @@ static const u8 t_delete[] = "\x83\x8A\x83\x76\x83\x8C\x83\x43\x82\xF0\x8D\xED\x
 static const u8 t_deleting[] = "\x8D\xED\x8F\x9C\x92\x86\x82\xC5\x82\xB7\x81\x42";
 static const u8 t_del_fail[] = "\x8D\xED\x8F\x9C\x82\xC9\x8E\xB8\x94\x73\x82\xB5\x82\xDC\x82\xB5\x82\xBD\x81\x42";
 enum { R_OFF, R_LIST, R_HEADS, R_SHOW, R_LOAD, R_MSG, R_START, R_CONFIRM, R_DELETE };
-static u32 inject; /* a press the menu sees on the recorded port next frame (starting a playback) */
+static u32 inject; /* a synthetic GAME START press on launch_side */
+static u32 restart_players, launch_side, launch_replay;
+void sel_restart_players(u32 mask);
+
+void rm_restart_noir(u32 side, u32 players)
+{
+	launch_side = side;
+	restart_players = players;
+}
 u32 rpl_play_difficulty(void);
 static u32 st, n, k, found, cur, top, wait;
 static u32 back_to_menu; /* a playback started from here: come back to this menu (its state), on REPLAY */
@@ -78,7 +86,7 @@ static u32 menu_state;   /* 2 ARCADE / NOIR MODE, 9 ARRANGE MODE */
 static const u8 *msg;
 static u8 order[MAX_LIST];
 static char pattern[24], dir[32];
-static u8 line[SHOWN][64];
+static u8 line[2][64];
 
 static void sync_tables(void)
 {
@@ -138,27 +146,33 @@ static u8 *fw_num(u8 *p, u32 v)
 	return fw_str(p, b + i);
 }
 
-/* "２６／１１／２８　１５：４２　ＳＴ３　　１２３４５６７" from the folder name and the header */
-static void make_line(u8 *out, u32 i)
+static void replay_text(const u8 *text, u32 x, u32 y, u32 tint)
 {
-	const char *d = entry_name(i) + 14; /* after BISLPM-66301R<mode> */
-	const u32 *h = HEADS + 16u * order[i];
-	const u32 scene = h[10] >> 24, stage = scene >= 2u ? scene - 1u : 1u; /* end_tick */
-	u8 *p = out;
-	char t[3] = {0, 0, 0};
-	u32 j;
-	for (j = 0; j < 5u; j++) {
-		t[0] = d[2 * j];
-		t[1] = d[2 * j + 1];
-		p = fw_str(p, t);
-		if (j < 4u)
-			p = fw(p, j < 2u ? '/' : j == 2u ? ' ' : ':');
+	((void (*)(u32, const u8 *, u32, u32, u32, u32))TEXT)(2, text, x, y, tint, 0);
+}
+
+static void draw_entry(u32 index, u32 y, u32 tint)
+{
+	const char *date = entry_name(index) + 14;
+	const u32 *h = HEADS + 16u * order[index];
+	const u32 scene = h[10] >> 24;
+	u8 text[32], *p = text;
+	for (u32 i = 0; i < 10u; i++) {
+		p = fw(p, date[i]);
+		if (i == 1u || i == 3u)
+			p = fw(p, '/');
+		else if (i == 5u || i == 7u)
+			p = fw(p, i == 5u ? ' ' : ':');
 	}
-	p = fw_str(p, " ST");
-	p = fw_num(p, stage);
-	p = fw_str(p, "  ");
-	p = fw_num(p, h[8]); /* end_score */
 	*p = 0;
+	replay_text(text, 104, y, tint);
+
+	p = fw_str(text, "ST");
+	*fw_num(p, scene > 1u ? scene - 1u : 1u) = 0;
+	replay_text(text, 337, y, tint);
+
+	*fw_num(text, h[8]) = 0;
+	replay_text(text, 401, y, tint);
 }
 
 static void open_list(void)
@@ -230,11 +244,24 @@ void rm_frame(void)
 {
 	sync_tables();
 	if (EE_RAM(u32, MAIN_STATE) != 9u) {
-		if (st == R_START)
+		if (st == R_START && launch_replay)
 			back_to_menu = menu_state;
 		st = R_OFF;
 		inject = 0;
 		return;
+	}
+	if (restart_players && EE_RAM(u32, FRONT_STATE) == 1u) {
+		menu_state = 2u;
+		EE_RAM(u32, FRONT_STATE) = menu_state;
+		EE_RAM(u32, FRONT_ROW) = 0;
+		EE_RAM(u32, MENU_ROW) = 0;
+		EE_RAM(u32, FRONT_ANIM) = 0;
+		sel_restart_players(restart_players);
+		restart_players = 0;
+		back_to_menu = 0;
+		launch_replay = 0;
+		st = R_START;
+		wait = 0;
 	}
 	if (back_to_menu && EE_RAM(u32, FRONT_STATE) == 1u) {
 		/* the playback ended (RETURN MENU leads to Mode Select, state 1): this mode's menu instead, cursor on
@@ -347,6 +374,8 @@ void rm_frame(void)
 		if (mc_busy())
 			return;
 		if (mc_done() && rpl_play_loaded(mc_loaded())) {
+			launch_side = rpl_play_side();
+			launch_replay = 1;
 			st = R_START;
 			wait = 0;
 		} else {
@@ -358,7 +387,10 @@ void rm_frame(void)
 	case R_START:
 		start_step();
 		if (++wait > 600u) {
-			rpl_cancel_load();
+			if (launch_replay)
+				rpl_cancel_load();
+			else
+				sel_restart_players(0);
 			st = R_OFF;
 			inject = 0;
 		}
@@ -382,21 +414,17 @@ void rm_flush(u32 a0, u32 a1)
 		GAME_CALL2(0x001D05C0u, 14u, 0); /* retail memory-card SAVING dialog */
 	} else if (st != R_OFF && st != R_START) {
 		u32 i, y = 152;
-		((void (*)(u32, u32, u32, u32, u32))PANEL)(120, 136, 400, 176, 0x00808080u);
+		((void (*)(u32, u32, u32, u32, u32))PANEL)(88, 136, 496, 176, 0x00808080u);
 		((void (*)(u32, const u8 *, u32, u32, u32, u32))TEXT)(2, t_head, 136, y, 0x00808080u, 0);
 		y += 32;
 		if (st == R_SHOW) {
-			for (i = 0; i < SHOWN && top + i < n; i++) {
-				make_line(line[i], top + i);
-				((void (*)(u32, const u8 *, u32, u32, u32, u32))TEXT)(2, line[i], 152, y + 16u * i,
-										  top + i == cur ? 0x00808080u : 0x00404040u, 0);
-			}
+			for (i = 0; i < SHOWN && top + i < n; i++)
+				draw_entry(top + i, y + 16u * i, top + i == cur ? 0x00808080u : 0x00404040u);
 			u8 *p = fw_str(line[0], "SQUARE DELETE");
 			*p = 0;
 			((void (*)(u32, const u8 *, u32, u32, u32, u32))TEXT)(2, line[0], 152, y + 16u * SHOWN, 0x00808080u, 0);
 		} else if (st == R_CONFIRM) {
-			make_line(line[0], cur);
-			((void (*)(u32, const u8 *, u32, u32, u32, u32))TEXT)(2, line[0], 152, y, 0x00808080u, 0);
+			draw_entry(cur, y, 0x00808080u);
 			((void (*)(u32, const u8 *, u32, u32, u32, u32))TEXT)(2, t_delete, 136, y + 24u, 0x00808080u, 0);
 			u8 *p = fw_str(line[1], "SHOT YES   BOMB NO");
 			*p = 0;
@@ -415,7 +443,7 @@ u32 rm_pad_pressed(u32 port)
 	if (settings_card_busy())
 		return 0u;
 	if (st == R_START) {
-		if (port != rpl_play_side())
+		if (port != launch_side)
 			return 0u;
 		const u32 v = inject;
 		inject = 0;
