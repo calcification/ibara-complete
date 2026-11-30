@@ -2,10 +2,10 @@
 set -euo pipefail
 
 here="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-output="$(realpath -m -- "${1:?Pass an output directory}")"
+mkdir -p -- "${1:?Pass an output directory}"
+output="$(cd -- "$1" && pwd)"
 scratch="$(mktemp -d)"
 trap 'rm -rf -- "$scratch"' EXIT
-mkdir -p "$output"
 
 checkout() {
     local url="$1" revision="$2" path="$3"
