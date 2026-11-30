@@ -86,3 +86,22 @@ PS2: put `#define BL_SPAWN_LOG` and `#define BL_RANKLOG 0x600000u` at the top of
 `spawnlog.c` (temporarily), then build with `scripts/build_black_label_iso.py` without `--bl-rom`, so there is no
 select screen. Start Noir Normal, hold shot, and bomb. A savestate's EE RAM then holds the count at 0x01FD0000,
 followed by 12-byte rows (frame since the bomb, old rank, new rank).
+
+## K77 follow-up
+
+I reran the MAME Black Label write tap in Stage 1 using the phase's fixed
+`0x600000` starting stored rank and then released the lock for 1,800
+frames. The idle route reached `0x1C8000`, a rise from 62.5% to 88.9%
+on the rank gauge. Its rank was flat for the first 300 logged frames.
+The trace showed enemy steps of `0x1000` and much larger item jumps,
+including a level-7 medal step of `0xE0000`. The shooting route reached
+`0x31D000` before rose pickups brought the rank back down to
+`0xFBDFFF`. Lower stored values mean harder gameplay.
+
+A separate PCSX2 K76 Noir Stage 1 run starting at the same stored rank
+showed event-sized changes with no sampled change smaller than
+`0x1000`. In particular it showed steps of `0x40000` harder and
+`0x80000` easier, the Black Label fragment and small-rose amounts. The
+routes were not item-for-item synchronized, so their overall rank
+curves do not measure parity. The traces support keeping the current
+rank rules for now.

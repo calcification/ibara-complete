@@ -30,10 +30,11 @@ deleted if it doesn't match. Keep it to yourself: it contains the game.
 * **Video.** Yoko stays interlaced and filtering is off in all orientations. TATE R / TATE L switch to full-frame
   240p with 240 active lines on NTSC output. Change the orientation in OPTION → SCREEN SETTING → SCREEN MODE.
 * **RANK gauge:** Arcade defaults to OFF and KURO defaults to ON. Change either setting in its CONFIG menu.
-  Attract mode suppresses the gauge.
+  Attract mode suppresses the gauge. Turning it on in Arcade frees its space by hiding the stage name.
 * **HEALTH BARS.** Each mode has its own CONFIG switch. Arcade and Noir default OFF. Arrange defaults ON.
-  Arcade and Noir show boss core HP during games and Practice when enabled. Stage 2 includes the boss's breakable armor.
-  The display uses Arrange's original HUD sprites and gives the Stage 6 rose core a fresh bar.
+  Arcade and Noir show boss core HP from the boss introduction during games and Practice when enabled.
+  Stage 2 includes the boss's breakable armor. The display uses Arrange's original HUD sprites and gives
+  the Stage 6 rose core a fresh bar.
 * **AUTO BOMB.** A hit can use a full bomb to save the ship and drains the player's entire bomb and fragment stock.
   Fragments alone never trigger it. Protection follows the normal bomb's active object. The added CONFIG rows
   show the game's saving dialog while their settings are written. The settings save appears as IBARA / SETTINGS in the PS2 Browser.
@@ -81,7 +82,7 @@ deleted if it doesn't match. Keep it to yourself: it contains the game.
 * **KURO weapon bar.** Arrange's seven-slot stock bar appears at the bottom. It marks the weapons you have
   collected and highlights the equipped one. Bomb stock and fragments sit above the bar. Press Square to cycle
   through your stock.
-* **Gameplay scores.** The 1P label and score have a left margin.
+* **Player 1 HUD.** The label, score, and full bomb stock have a left margin.
 * **KURO (Black Label, work in progress):** XTC graze scoring, bomb wipe, BL shot levels,
   BL rank rules for fragments, medals and roses, BL enemy HP
   (stages 1–6) and fire timing, held fire, 32-shot cap, MG pod aiming and BL pod fire rules, BL hit sparks (a

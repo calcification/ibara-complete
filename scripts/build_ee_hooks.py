@@ -479,6 +479,9 @@ KURO_PATCHES = [
     (0x001CAAC4, 0x24020001, "jal", "kuro_leave_entry"),
     (0x001CAAD4, 0xAF80979C, "raw", 0xAF83979C),
     (0x0012E42C, 0x0C04A4D8, "jal", "frontend_rank_bar"),
+    # Stage title writes from the stage transition and normal HUD setup.
+    (0x001155A8, 0x0C04F7A4, "jal", "frontend_stage_name"),
+    (0x0012CEC0, 0x0C04F7A4, "jal", "frontend_stage_name"),
     # K62: the first update of each game resets state that outlives a game (ps2/hooks/game_start.c, phase 44)
     (0x0012E5CC, 0x0C04E334, "jal", "game_update_entry"),
     # replays (ps2/hooks/rpl.c, phase 47): both pad reads of 0x00112A80 (`jal 0x0010DDD0`, port in the delay slot)
@@ -494,6 +497,8 @@ KURO_PATCHES = [
     (0x001EACB0, 0x001147E0, "word", "rpl_gate_queues_entry"),  # FF28: disc and texture queues empty
     # K64: the end of a run offers to save its replay (ps2/hooks/endrun.c): state 8's call in the main state machine
     (0x00113610, 0x0C04F560, "jal", "endrun_state8"),
+    # Move the P1 full bomb icon out of clipped column 0 in every mode.
+    (0x00337EA0, 0x00000000, "raw", 0x00000002),  # P1 bomb stock column
     # In Tate the first visible text column is 1. Start 1P at column 2 to leave a visible gutter.
     (0x0012CF2C, 0x0000302D, "raw", 0x24060002),  # Arcade 1P label
     (0x0012CDE4, 0x24060001, "raw", 0x24060002),  # Arrange 1P label
@@ -534,16 +539,12 @@ BL_SHIP_PATCHES = [
     (0x0013B11C, 0x14400003, "raw", 0x10000003),
     (0x0013B258, 0x1440FFB4, "raw", 0x1000FFB4),
     (0x0013B274, 0x1040000C, "raw", 0x00000000),
-    # Both stage-name writers use HUD row 37. Keep that space clear in KURO even without arcade art.
-    (0x001155A8, 0x0C04F7A4, "raw", 0x00000000),
-    (0x0012CEC0, 0x0C04F7A4, "raw", 0x00000000),
     # (0x00113610: KURO skips the retail ranking / initials state and its autosave; now in endrun.c, which owns the site)
     # Arrange's seven-slot weapon stock bar uses the same player stock and selected-weapon fields as KURO.
     (0x001285EC, 0x106000D0, "raw", 0x00000000),
     (0x0012E434, 0x0C04A170, "jal", "kuro_weapon_bar"),
-    # Move both bomb-stock glyph rows and the fragment strip two cells inward from the weapon bar.
+    # Move the bomb-stock glyph rows and the P1 fragment strip clear of the Noir weapon bar.
     (0x0012C3E0, 0x24A50001, "raw", 0x24A50003),
-    (0x00337EA0, 0x00000000, "raw", 0x00000002),  # P1 bomb stock column
     (0x00337EA8, 0x00000004, "raw", 0x00000006),  # P1 fragment strip column
     # Keep the temporary song title above the bomb icons. Use the same row when drawing and clearing it.
     (0x0011536C, 0x24050004, "raw", 0x24050005),

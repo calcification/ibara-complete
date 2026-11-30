@@ -6,6 +6,7 @@
 #define STAGE 0x00338E9Cu
 #define TICK 0x00338EA0u
 #define ARRANGE 0x00338F44u
+#define RETAIL_BOSS_INTRO 0x00338B5Cu /* boss-script reveal state consumed by 0x00128960 */
 
 #define PARTS 0x0045A840u
 #define PART_STRIDE 0xB4u
@@ -21,7 +22,7 @@
  * Stage 6's opening and rose cores share type 74, subtypes 0 and 2. */
 static const u8 boss_kind[] = {0, 0, 5, 45, 51, 42, 65, 74};
 static u32 tracked_part, tracked_core, max_hp, last_tick, scan_tick;
-static u8 last_stage;
+static u8 last_stage, revealed;
 extern u32 opt_health_bars, kuro_on;
 
 static u32 core_id(u32 part, u32 stage)
@@ -101,6 +102,7 @@ void boss_health_draw(void)
 	}
 	if (last_stage != stage || tick < last_tick) {
 		tracked_part = 0;
+		revealed = 0;
 		scan_tick = tick - RESCAN_TICKS;
 		last_stage = stage;
 	}
@@ -131,7 +133,13 @@ void boss_health_draw(void)
 		hp += stage_two_armor_hp();
 	if (hp > max_hp)
 		max_hp = hp;
-	draw_gauge(hp, max_hp);
+	/* A boss can be allocated a long time before its portrait. Stage 6
+	 * keeps the reveal when the opening core gives way to the rose form. */
+	const u32 intro = EE_RAM(u32, RETAIL_BOSS_INTRO);
+	if (intro == 1u || intro == 2u)
+		revealed = 1;
+	if (revealed)
+		draw_gauge(hp, max_hp);
 }
 
 /* 0x0010FE30 takes four integer texture arguments, a tint in retail register $8,

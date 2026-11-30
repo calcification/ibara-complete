@@ -283,8 +283,16 @@ void frontend_rank_bar(void)
 		return;
 	if (kuro_on)
 		bl_rank_bar();
-	else if (opt_gauge || EE_RAM(u32, 0x00338F44u)) /* Arrange retains its retail gauge */
+	else if (opt_gauge || EE_RAM(u32, 0x00338F44u))
 		ARRANGE_GAUGE();
+}
+
+/* The banner can be queued after the HUD pass, so gate its own writers. */
+void frontend_stage_name(u32 stage, u32 row, u32 column)
+{
+	const u32 arcade_gauge = opt_gauge && !EE_RAM(u32, 0x00338F44u) && !EE_RAM(u8, 0x00338E7Cu);
+	if (!kuro_on && !arcade_gauge)
+		((void (*)(u32, u32, u32))0x0013DE90u)(stage, row, column);
 }
 
 void kuro_weapon_bar(void)

@@ -204,20 +204,19 @@ class BuildTests(unittest.TestCase):
         self.assertEqual(by_site[0x002A90E0], (0x00301D50, b["syms"]["noir_start_help"]))
         # state 8's call: no longer a KURO-only word; endrun.c owns it in every mode (KURO still skips state 8)
         self.assertNotIn(0x00113610, by_site)
-        static = {site: new for site, _orig, new in b["sites"]}
-        self.assertEqual(static[0x00113610], hooks.jal(b["syms"]["endrun_state8"]))
+        static = {site: (original, replacement) for site, original, replacement in b["sites"]}
+        self.assertEqual(static[0x00113610][1], hooks.jal(b["syms"]["endrun_state8"]))
         for site in (0x001155A8, 0x0012CEC0):
-            self.assertEqual(by_site[site], (hooks.jal(0x0013DE90), 0))
+            self.assertEqual(static[site], (hooks.jal(0x0013DE90), hooks.jal(b["syms"]["frontend_stage_name"])))
         self.assertEqual(by_site[0x001285EC], (0x106000D0, 0))
         self.assertEqual(by_site[0x0012E434], (hooks.jal(0x001285C0), hooks.jal(b["syms"]["kuro_weapon_bar"])))
         self.assertEqual(by_site[0x0012C3E0], (0x24A50001, 0x24A50003))
         self.assertEqual(by_site[0x0012C604], (0x02E21021, 0x02E21026))  # Noir P2 join/continue stays in ship IDs 0-7
-        self.assertEqual(by_site[0x00337EA0], (0, 2))
+        self.assertEqual(static[0x00337EA0], (0, 2))
         self.assertEqual(by_site[0x00337EA8], (4, 6))
         for site in (0x0011536C, 0x0012C978, 0x0012C990):
             self.assertEqual(by_site[site], (0x24050004, 0x24050005))
         self.assertFalse({0x0012C394, 0x0012C3BC} & set(by_site))  # native score calls, no fixed XTC text
-        static = {site: (original, replacement) for site, original, replacement in b["sites"]}
         self.assertEqual(static[0x0012E1E4], (0x144000F9, 0x144000F9))
         self.assertEqual(static[0x0012E47C], (0x14400022, 0x14400022))
         self.assertEqual(static[0x0012CF2C], (0x0000302D, 0x24060002))
