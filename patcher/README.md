@@ -41,7 +41,8 @@ deleted if it doesn't match. Keep it to yourself: it contains the game.
 * **Noir Restart.** In a normal game, Restart starts a fresh run from the takeoff and lets you choose the ship again.
   The ship selector plays its own theme where available. Practice retains its selected stage.
 * **Replays.** Restarting discards the previous attempt, and the new Noir run records from Stage 1. The replay menu
-  puts the date, stage, and score in separate columns. Exiting playback stops the stage music.
+  puts the date, stage, and score in separate columns. Square opens replay deletion with No selected.
+  Use Left / Right to choose, Circle to confirm, and Cross to back out. Exiting playback stops the stage music.
 * **Arcade slowdown test:** In ARCADE MODE → CONFIG, select SLOWDOWN and press Circle.
   It starts OFF and uses the original PS2 timing. With it ON, press **L2 + R2** together during active
   Arcade gameplay or Arcade Practice to switch between normal and forced half-speed. Release the chord

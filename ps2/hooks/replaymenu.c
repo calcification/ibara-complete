@@ -8,7 +8,7 @@
  * The list is the game's own memory card dialog look (panel 0x001CE830, text 0x001CEC40 as 0x001D05C0 draws them),
  * drawn after the menu each frame (the frontend frame's flush 0x001CA294 calls rm_flush); while it is open the menu's pad reads
  * (0x001C9438-0x001C9464) see nothing. It lists the replay saves BISLPM-66301R<mode><YYMMDDhhmm> of this mode,
- * newest first, with stage and score from each file's header; shot plays, bomb goes back, Square opens delete confirmation. Playing loads the file
+ * newest first, with stage and score from each file's header; Circle plays, Cross goes back, and Square opens delete confirmation. Playing loads the file
  * into the replay buffer (rpl.c), applies the recording's settings and starts the game as GAME START does. */
 #include "ibara_ps2.h"
 
@@ -28,6 +28,12 @@
 #define HEADS       ((u32 *)0x01E98000u) /* the first 64 bytes of each replay file */
 #define MAX_LIST    32u
 #define SHOWN       6u
+/* Raw frontend buttons, independent of gameplay KEY CONFIG. */
+#define MENU_LEFT    0x04u
+#define MENU_RIGHT   0x08u
+#define MENU_CONFIRM 0x10u /* Circle */
+#define MENU_BACK    0x20u /* Cross */
+#define MENU_DELETE  0x80u /* Square */
 
 u32 mc_list(const char *pattern, void *table, u32 max);
 u32 mc_load(const char *dir, const char *name, void *dst, u32 max);
@@ -80,13 +86,14 @@ void rm_restart_noir(u32 side, u32 players)
 }
 u32 rpl_play_difficulty(void);
 static u32 st, n, k, found, cur, top, wait;
+static u8 delete_yes;
 static u32 back_to_menu; /* a playback started from here: come back to this menu (its state), on REPLAY */
 static u32 menu_state;   /* 2 ARCADE / NOIR MODE, 9 ARRANGE MODE */
 #define ARRANGE_MENU 9u
 static const u8 *msg;
 static u8 order[MAX_LIST];
 static char pattern[24], dir[32];
-static u8 line[2][64];
+static u8 line[64];
 
 static void sync_tables(void)
 {
@@ -149,6 +156,12 @@ static u8 *fw_num(u8 *p, u32 v)
 static void replay_text(const u8 *text, u32 x, u32 y, u32 tint)
 {
 	((void (*)(u32, const u8 *, u32, u32, u32, u32))TEXT)(2, text, x, y, tint, 0);
+}
+
+static void replay_label(const char *label, u32 x, u32 y, u32 tint)
+{
+	*fw_str(line, label) = 0;
+	replay_text(line, x, y, tint);
 }
 
 static void draw_entry(u32 index, u32 y, u32 tint)
@@ -333,12 +346,13 @@ void rm_frame(void)
 			top = cur + 1u - SHOWN;
 		if (b & 0x03u)
 			GAME_CALL2(0x001370E0u, 99, 28);
-		if (p & 0x20u) {
+		if (p & MENU_BACK) {
 			GAME_CALL2(0x001370E0u, 76, 40);
 			st = R_OFF;
-		} else if (p & 0x80u) { /* Square */
+		} else if (p & MENU_DELETE) {
+			delete_yes = 0;
 			st = R_CONFIRM;
-		} else if (p & 0x10u) {
+		} else if (p & MENU_CONFIRM) {
 			dir_of(cur);
 			mc_load(dir, "REPLAY.DAT", rpl_buffer(), rpl_buffer_max());
 			msg = t_load;
@@ -348,15 +362,23 @@ void rm_frame(void)
 	}
 	case R_CONFIRM: {
 		const u32 p = pressed();
-		if (p & 0x20u) {
+		if (p & MENU_BACK) {
 			st = R_SHOW;
-		} else if (p & 0x10u) {
-			dir_of(cur);
-			const u32 queued = mc_delete_replay(dir);
-			msg = queued ? t_deleting : t_del_fail;
-			st = queued ? R_DELETE : R_MSG;
-			wait = 0;
+			return;
 		}
+		if (p & (MENU_LEFT | MENU_RIGHT))
+			delete_yes = (p & MENU_RIGHT) == 0;
+		if (!(p & MENU_CONFIRM))
+			return;
+		if (!delete_yes) {
+			st = R_SHOW;
+			return;
+		}
+		dir_of(cur);
+		const u32 queued = mc_delete_replay(dir);
+		msg = queued ? t_deleting : t_del_fail;
+		st = queued ? R_DELETE : R_MSG;
+		wait = 0;
 		return;
 	}
 	case R_DELETE:
@@ -420,15 +442,13 @@ void rm_flush(u32 a0, u32 a1)
 		if (st == R_SHOW) {
 			for (i = 0; i < SHOWN && top + i < n; i++)
 				draw_entry(top + i, y + 16u * i, top + i == cur ? 0x00808080u : 0x00404040u);
-			u8 *p = fw_str(line[0], "SQUARE DELETE");
-			*p = 0;
-			((void (*)(u32, const u8 *, u32, u32, u32, u32))TEXT)(2, line[0], 152, y + 16u * SHOWN, 0x00808080u, 0);
+			replay_label("SQUARE DELETE", 152, y + 16u * SHOWN, 0x00808080u);
 		} else if (st == R_CONFIRM) {
 			draw_entry(cur, y, 0x00808080u);
-			((void (*)(u32, const u8 *, u32, u32, u32, u32))TEXT)(2, t_delete, 136, y + 24u, 0x00808080u, 0);
-			u8 *p = fw_str(line[1], "SHOT YES   BOMB NO");
-			*p = 0;
-			((void (*)(u32, const u8 *, u32, u32, u32, u32))TEXT)(2, line[1], 136, y + 48u, 0x00808080u, 0);
+			replay_text(t_delete, 136, y + 24u, 0x00808080u);
+			replay_label("YES", 212, y + 54u, delete_yes ? 0x00808080u : 0x00404040u);
+			replay_label("NO", 362, y + 54u, delete_yes ? 0x00404040u : 0x00808080u);
+			replay_label("CIRCLE OK  CROSS BACK", 136, y + 96u, 0x00808080u);
 		} else {
 			((void (*)(u32, const u8 *, u32, u32, u32, u32))TEXT)(2, msg, 136, y, 0x00808080u, 0);
 		}
