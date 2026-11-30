@@ -5,11 +5,11 @@ import argparse
 import hashlib
 from pathlib import Path
 import struct
-import sys
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "research" / "phase03"))
-import ibara_complete_bootstrap as disc
-
+SECTOR = 2048
+ISO_SIZE = 3932848128
+ROOT_LBA = 261
+ROOT_SIZE = 570
 MODULE_SIZE = 16880
 MODULE_SHA256 = "541b8f40e21cbd372714f31d868cb5c0ee295f378bda6ca2ddbcb86fafa18d33"
 TEXT = 0xA0
@@ -33,6 +33,53 @@ PACED_WORDS = """
 """
 
 
+def read_at(file, offset, size):
+    file.seek(offset)
+    data = file.read(size)
+    if len(data) != size:
+        raise ValueError(f"Short ISO read at 0x{offset:X}")
+    return data
+
+
+def read_extent(record):
+    lba, size = struct.unpack_from("<I4xI", record, 2)
+    if (lba, size) != struct.unpack_from(">I4xI", record, 6):
+        raise ValueError("ISO directory extent does not match in both byte orders")
+    return lba, size
+
+
+def find_record(data, name, *, directory):
+    pos = 0
+    while pos < len(data) and data[pos]:
+        length = data[pos]
+        record = data[pos:pos + length]
+        if len(record) != length or length < 34 or 33 + record[32] > length:
+            raise ValueError("Invalid ISO directory record")
+        if bool(record[25] & 2) == directory and record[33:33 + record[32]] == name:
+            return read_extent(record)
+        pos += length
+    raise ValueError(f"ISO directory entry {name.decode('ascii')} was not found")
+
+
+def module_offset(file):
+    pvd = read_at(file, 16 * SECTOR, SECTOR)
+    if pvd[:7] != b"\x01CD001\x01" or struct.unpack_from("<I", pvd, 80)[0] * SECTOR != ISO_SIZE:
+        raise ValueError("Unexpected ISO9660 volume")
+    if read_extent(pvd[156:190]) != (ROOT_LBA, ROOT_SIZE):
+        raise ValueError("Unexpected ISO root directory")
+    root = read_at(file, ROOT_LBA * SECTOR, SECTOR)
+    if any(root[ROOT_SIZE:]):
+        raise ValueError("Unexpected data after the ISO root directory")
+    iop_lba, iop_size = find_record(root[:ROOT_SIZE], b"IOP", directory=True)
+    if not 0 < iop_size <= SECTOR:
+        raise ValueError("Unexpected IOP directory size")
+    iop = read_at(file, iop_lba * SECTOR, iop_size)
+    lba, size = find_record(iop, b"CDVDACCS.IRX;1", directory=False)
+    if size != MODULE_SIZE:
+        raise ValueError("Unexpected CDVDACCS.IRX file size")
+    return lba * SECTOR
+
+
 def patch_module(original):
     if hashlib.sha256(original).hexdigest() != MODULE_SHA256:
         raise ValueError("CDVDACCS.IRX does not match the stock SLPM-66301 module")
@@ -52,7 +99,7 @@ def patch_module(original):
     patched[TEXT + START:TEXT + END] = code
     old_relocations = [
         pos for pos in range(REL_TEXT, REL_TEXT + REL_SIZE, 8)
-        if START <= disc.uint32(original, pos) < END
+        if START <= struct.unpack_from("<I", original, pos)[0] < END
     ]
     if len(old_relocations) != len(new_relocations):
         raise ValueError("Unexpected number of CDVDACCS relocations")
@@ -64,25 +111,10 @@ def patch_module(original):
 def build(source, output):
     with source.open("rb") as original:
         original.seek(0, 2)
-        if original.tell() != disc.EXPECTED_ISO_LEN:
+        if original.tell() != ISO_SIZE:
             raise ValueError("Expected a full-size Japanese retail or Ibara Complete ISO")
-        _, _, root = disc.read_root(original)
-        iop = next((rec for rec in root if rec["name"] == b"IOP" and rec["flags"] & 2), None)
-        if not iop or not 0 < iop["size"] <= disc.SECTOR:
-            raise ValueError("Unexpected IOP directory")
-        directory = disc.read_at(original, iop["lba"] * disc.SECTOR, iop["size"])
-        pos = 0
-        while pos < len(directory) and directory[pos]:
-            rec = disc.parse_record(directory, pos)
-            if rec["name"] == b"CDVDACCS.IRX;1" and not rec["flags"] & 2:
-                break
-            pos += rec["record_bytes"]
-        else:
-            raise ValueError("IOP/CDVDACCS.IRX was not found")
-        if rec["size"] != MODULE_SIZE:
-            raise ValueError("Unexpected CDVDACCS.IRX file size")
-        offset = rec["lba"] * disc.SECTOR
-        module = patch_module(disc.read_at(original, offset, MODULE_SIZE))
+        offset = module_offset(original)
+        module = patch_module(read_at(original, offset, MODULE_SIZE))
 
         original.seek(0)
         zeros = bytes(4 * 1024 * 1024)
@@ -96,7 +128,7 @@ def build(source, output):
                 target.truncate()
                 target.seek(offset)
                 target.write(module)
-                if disc.read_at(target, offset, len(module)) != module:
+                if read_at(target, offset, len(module)) != module:
                     raise OSError("Could not verify the patched CDVDACCS.IRX")
             except BaseException:
                 target.close()

@@ -2,10 +2,10 @@
 
 This experiment runs on a regular MMCE-capable OPL build, with the ISO on the MemCard PRO2. It follows an original PS2 report of delayed and held directions early in Stage 1 over MMCE. Mode 1 helped slightly. Loading through Ethernet cleared the symptom.
 
-From this branch's checkout, build a second ISO using Python 3.10 or later. Start with the same Ibara Complete ISO you played through the PRO2, or use the clean Japanese retail ISO to test retail Arcade.
+Download just [apply_mmce_read_test.py](../../patcher/apply_mmce_read_test.py), put it next to your ISO, and open Terminal in that folder. Build a second ISO using Python 3.10 or later. Start with the same Ibara Complete ISO you played through the PRO2, or use the clean Japanese retail ISO to test retail Arcade.
 
 ```sh
-python3 patcher/apply_mmce_read_test.py "Ibara Complete.iso" --output "Ibara-MMCE-Test.iso"
+python3 apply_mmce_read_test.py "Ibara KURO.iso" --output "Ibara KURO-MMCE-Test.iso"
 ```
 
 The input is opened read-only. The output is a full-size ISO, 3,932,848,128 bytes. The script also works on macOS and requires only Python's standard library.
