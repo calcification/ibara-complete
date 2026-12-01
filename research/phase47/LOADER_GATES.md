@@ -176,3 +176,13 @@ The replay buffer (0x01D00000, 1.5 MB) has about three times a full run's stream
 `TRACE_LO` = 0x01900000 (0x000A00C4 bytes), 1.1 MB above the Stage 6 peak; the RPL_TRACE areas at
 0x01EA0000–0x01EFFFFF stay. Not covered: Arcade and Arrange stage data (same stages, retail assets) and the Black
 Label ending variants.
+
+## Frames without an update (format 9, K84)
+
+The main loop skips the game update on some frames (0x0012E1E4): CONTINUE's countdown, the pause menu, and single
+frames during heavy action. Their input never reached the per-update fields, so a replay with a continue stopped at
+the CONTINUE screen (the user's 84,618-update Arcade run, at update 3,176). The pause menu reads the pad block
+(0x00341FA0; rebuilt from the controller by 0x0010DDF0 before our pad hook) directly. Format 9 records the six pad
+block words of each frame that did not reach the update hook, as runs ahead of the next update (op 0x82), and
+playback writes them back on the frames after the previous update. Loader holds reach the update hook, so they never
+consume these frames. The buffers sit at 0x01CF0000 (RAM map). A test run had 379 such gaps, mostly single frames.

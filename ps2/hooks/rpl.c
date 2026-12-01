@@ -30,7 +30,7 @@
 #define FIELDS     19u /* pad words, player buttons, rank delta, bomb inhibition during loading */
 
 #define RPL_MAGIC  0x42464249u /* "IBFB" */
-#define RPL_FORMAT 8u           /* 8: records whether loading inhibits bombs */
+#define RPL_FORMAT 9u           /* 9: pads of the frames without a game update (CONTINUE, pause); 8: bomb wait */
 /* header + stream, below the memory card buffers (mcfile.c, 0x01E80000). The game's stage data grows up from about
  * 0x00980000 and reached 0x01740000 at Stage 4 in PCSX2: a buffer at 0x01700000 (K63-K66) was overwritten by Stage 4's
  * load and the recorder's header writes corrupted it, freezing the game after the Stage 3 boss. */
@@ -84,6 +84,50 @@ static u32 pos, run, play_left;
 static u16 prev[FIELDS], next[FIELDS], last_raw[2]; /* playback: next = the coming update, decoded ahead */
 static u16 pend[FIELDS];     /* recording: this update's fields, written after its loader gates at the next update */
 static u32 emitted;          /* recording: updates written */
+
+/* Format 9: frames without a game update. CONTINUE's countdown and the pause menu read the pads on frames where the
+ * main loop skips the update (0x0012E1E4), so the per-update fields never held the Start that continued a run. The
+ * pause menu reads the pad block (0x00341FA0: current, pressed, repeat per port, rebuilt from the controller by
+ * 0x0010DDF0 before our hook runs) directly. Those frames' six block words are recorded as runs ahead of the next
+ * update: 0x82, a run count, then u16 frames and the six u16 words per run. Playback writes them into the block (and
+ * hands their current words to 0x00112A80) on the frames after the previous update; our own loader holds reach the
+ * update hook and never consume them. */
+struct gap_run { u16 frames, pad[6]; };
+#define GAP_RUNS 255u
+/* recording: [0] this gap, [1] the pending update's; playback: [0]. 7 KB below the replay buffer, in RAM the game
+ * never uses (LOADER_GATES.md RAM map), not in the hook image. */
+#define gap ((struct gap_run (*)[GAP_RUNS])0x01CF0000u)
+_Static_assert(0x01CF0000u + 2u * GAP_RUNS * sizeof(struct gap_run) <= 0x01D00000u, "gap runs below RPL_BUF");
+static u32 gap_n[2], gap_i, gap_left;
+static u16 frame_raw[6];
+static u8 frame_updated, frame_seen;
+
+static u32 same_pads(const u16 *a, const u16 *b)
+{
+	u32 i;
+	for (i = 0; i < 6u; i++)
+		if (a[i] != b[i])
+			return 0;
+	return 1;
+}
+
+static void gap_add(const u16 *pads)
+{
+	u32 i;
+	struct gap_run *r = &gap[0][gap_n[0] ? gap_n[0] - 1u : 0];
+	if (gap_n[0] && same_pads(r->pad, pads) && r->frames < 0xFFFFu) {
+		r->frames++;
+		return;
+	}
+	if (gap_n[0] == GAP_RUNS) { /* very long, busy menus: keep the count, merge the pads */
+		r->frames += r->frames < 0xFFFFu;
+		return;
+	}
+	r = &gap[0][gap_n[0]++];
+	r->frames = 1;
+	for (i = 0; i < 6u; i++)
+		r->pad[i] = pads[i];
+}
 static u32 rank_prev;
 static u32 play_pending;     /* a loaded replay waits for its game */
 static u8 user_arcade[8], user_arrange[4];
@@ -183,10 +227,24 @@ static void decode(void)
 {
 	u32 i, mask;
 	gate_cnt[ev_nx] = 0;
+	gap_left = 0; /* frames of the previous gap that a playback did not use are dropped */
 	if (run) {
 		run--;
 	} else {
 		u8 op = RPL_BUF[pos++];
+		if (op == 0x82u) { /* the frames without an update before this one */
+			const u32 n = RPL_BUF[pos++];
+			for (i = 0; i < n; i++, pos += 14u) {
+				u32 k;
+				gap[0][i].frames = (u16)(RPL_BUF[pos] | RPL_BUF[pos + 1] << 8);
+				for (k = 0; k < 6u; k++)
+					gap[0][i].pad[k] = (u16)(RPL_BUF[pos + 2u + 2u * k] | RPL_BUF[pos + 3u + 2u * k] << 8);
+			}
+			gap_n[0] = n;
+			gap_i = 0;
+			gap_left = n ? gap[0][0].frames : 0u;
+			op = RPL_BUF[pos++];
+		}
 		if (op == 0x81u) { /* this update's loader gates, then its fields */
 			const u32 n = RPL_BUF[pos++];
 			for (i = 0; i < n; i++, pos += 2u)
@@ -234,6 +292,22 @@ static void emit(const u16 *f)
 	for (i = 0, mask = 0; i < FIELDS; i++)
 		if (f[i] != prev[i])
 			mask |= 1u << i;
+	if (gap_n[1]) {
+		flush_run();
+		put(0x82u);
+		put((u8)gap_n[1]);
+		for (i = 0; i < gap_n[1]; i++) {
+			const struct gap_run *r = &gap[1][i];
+			u32 k;
+			put((u8)r->frames);
+			put((u8)(r->frames >> 8));
+			for (k = 0; k < 6u; k++) {
+				put((u8)r->pad[k]);
+				put((u8)(r->pad[k] >> 8));
+			}
+		}
+		gap_n[1] = 0;
+	}
 	if (n) {
 		flush_run();
 		put(0x81u);
@@ -371,6 +445,8 @@ static void game_start(void)
 		for (i = 0; i < FIELDS; i++)
 			prev[i] = 0;
 		emitted = 0;
+		gap_n[0] = gap_n[1] = 0;
+		frame_seen = 0;
 		gate_cnt[0] = 0;
 	} else if (cur == RPL_PLAY) {
 		EE_RAM(u32, SEED) = h->seed0;
@@ -407,6 +483,7 @@ static void game_start(void)
 		gates_on = h->version >= 4u;
 		ev_nx = 0;
 		gate_cnt[0] = gate_cnt[1] = gate_i = 0;
+		gap_n[0] = gap_left = 0;
 		if (play_left)
 			decode();
 	}
@@ -661,11 +738,40 @@ u32 rpl_pad(u32 port, u32 buttons)
 		return buttons;
 	if (port == 0u)
 		EE_RAM(u32, FRAMES) -= 1u; /* 0x00113390 counts vsyncs; during a game it counts updates */
+	if (cur == RPL_REC) {
+		if (port == 0u) {
+			u32 p;
+			if (frame_seen && !frame_updated)
+				gap_add(frame_raw); /* the previous frame had no update */
+			frame_seen = 1;
+			frame_updated = 0;
+			for (p = 0; p < 2u; p++) { /* this frame's pad block, as the game's code reads it */
+				frame_raw[p * 3u] = (u16)EE_RAM(u32, PADBLK + p * 0x50u);
+				frame_raw[p * 3u + 1u] = (u16)EE_RAM(u32, PADBLK + p * 0x50u + 0x8u);
+				frame_raw[p * 3u + 2u] = (u16)EE_RAM(u32, PADBLK + p * 0x50u + 0xCu);
+			}
+		}
+		return buttons;
+	}
 	if (cur == RPL_PLAY) {
 		/* the pad block is rebuilt from the controller every vsync and holds the recording only from an update's
 		 * start to the next rebuild: Start that the recording does not have is the player's */
 		if (port == 0u && (buttons & PAD_START) && !(next[0] & PAD_START) && !(prev_applied & PAD_START))
 			exit_to_menu(); /* START on the controller ends the playback (the pad block holds the recording) */
+		if (gap_left) { /* a frame that had no update when recorded */
+			const u16 *pads = gap[0][gap_i].pad;
+			if (port == 0u) {
+				u32 p;
+				for (p = 0; p < 2u; p++) {
+					EE_RAM(u32, PADBLK + p * 0x50u) = pads[p * 3u];
+					EE_RAM(u32, PADBLK + p * 0x50u + 0x8u) = pads[p * 3u + 1u];
+					EE_RAM(u32, PADBLK + p * 0x50u + 0xCu) = pads[p * 3u + 2u];
+				}
+			}
+			if (port == 1u && !--gap_left && ++gap_i < gap_n[0])
+				gap_left = gap[0][gap_i].frames;
+			return pads[port * 3u];
+		}
 		return last_raw[port];
 	}
 	return buttons;
@@ -796,6 +902,11 @@ void rpl_update(void)
 		HEAD->end_tick = (u32)EE_RAM(u8, SCENE) << 24 | (EE_RAM(u32, TICK) & 0xFFFFFFu);
 		if (HEAD->updates)
 			emit(pend); /* the previous update, now that its loader gates are known */
+		/* the frames without an update since the previous one belong to this update's record */
+		for (u32 k = 0; k < gap_n[0]; k++)
+			gap[1][k] = gap[0][k];
+		gap_n[1] = gap_n[0];
+		gap_n[0] = 0;
 		fields(pend, rank - rank_prev);
 #ifdef RPL_DRIFT_PROBE
 		drift_sample(0u, HEAD->updates, pend, FIELDS);
@@ -929,6 +1040,7 @@ u32 rpl_gate_req2(void) { return gate(G_REQ2, 0); }
 u32 rpl_may_update(void)
 {
 	u32 i;
+	frame_updated = 1;
 	if (started && cur == RPL_PLAY && gates_on && play_left) {
 		const u32 n = gate_cnt[ev_nx];
 		const u16 *ev = gate_ev[ev_nx];
