@@ -47,6 +47,12 @@ transparent badge so the integrator can keep those details. The title's
 two sprites use adjacent atlas rows and overlap by 24 GS pixels on
 screen. Review both sprites together in the preview.
 
+## Reference images for the artist
+
+`python3 tools/logo_reference.py 'Ibara (Japan).iso' OUT_DIR` exports entries 875, 876 and 945 from a clean disc:
+each whole texture, its palette, every drawn rectangle at final size (and 4x), and a guide with the rectangles
+outlined. The output is the game's artwork: keep it local and share it only with the artist; never commit it.
+
 ## What to ask the artist for
 
 1. **A master** at any resolution (kept outside the repository) and **final-pixel versions** for the measured title
