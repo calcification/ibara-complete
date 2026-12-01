@@ -45,13 +45,12 @@ deleted if it doesn't match. Keep it to yourself: it contains the game.
 * **Replays.** Restarting discards the previous attempt, and the new Noir run records from Stage 1. The replay menu
   puts the date, stage, and score in separate columns. Square opens the native confirmation dialog with No selected.
   Use Left / Right to choose, Circle to confirm, and Cross to back out. Exiting playback stops the stage music.
-* **Arcade slowdown test:** In ARCADE MODE → CONFIG, select SLOWDOWN and press Circle.
-  It starts OFF and uses the original PS2 timing. With it ON, press **L2 + R2** together during active
-  Arcade gameplay or Arcade Practice to switch between normal and forced half-speed. Release the chord
-  before pressing it again. Returning to the frontend clears half-speed, so the next run starts at
-  normal speed. This build provides the manual test.
-  Automatic arcade slowdown is still being calibrated. [MAME findings](../research/phase22/README.md#check-the-draw-deadline-in-mame) · [Original PS2 checklist](../tests/manual/ARCADE_SLOWDOWN_PS2.md)
-* **Practice loadout.** Press Circle on BOMB STOCK to choose 0–4 bombs, or DEFAULT to use the starting
+* **Arcade slowdown** is out of this build (no SLOWDOWN row, no L2 + R2 test). It will return as one option for
+  all three modes. [MAME findings](../research/phase22/README.md#check-the-draw-deadline-in-mame)
+* **Added rows use the game's own lists.** Every row we add (CONFIG's RANK GAUGE, AUTO BOMB and HEALTH BARS,
+  Arrange CONFIG's PLAYER STOCK, BOMB STOCK, EXTEND, CONTINUE, AUTO BOMB and HEALTH BARS, Practice's BOMB STOCK and
+  WEAPONS) opens the same drop-down list as the original rows: Up / Down to choose, Circle to set, Cross to cancel.
+* **Practice loadout.** BOMB STOCK chooses 0–4 bombs, or DEFAULT to use the starting
   stock from CONFIG or Play Data. Arcade's WEAPONS row offers DEFAULT, NONE, and all seven individual
   weapons. Arrange and Noir offer ALL (default, with MG equipped) or NONE. Selections are separate
   per mode and apply again on Restart. Arcade and Arrange can still select a Play Data slot.
@@ -63,13 +62,12 @@ deleted if it doesn't match. Keep it to yourself: it contains the game.
   choice.
 * **KURO key config:** KURO plays with Arrange's button layout (the fourth button changes weapon). Its CONFIG → KEY
   CONFIG shows and edits that layout, and the change is shared with Arrange.
-* **Arrange CONFIG rows:** ARRANGE → CONFIG also has PLAYER STOCK, BOMB STOCK, EXTEND and CONTINUE (Circle changes
-  the value). The defaults play as the original Arrange: 3 ships, 1 bomb, first extend at
+* **Arrange CONFIG rows:** ARRANGE → CONFIG also has PLAYER STOCK, BOMB STOCK, EXTEND and CONTINUE. The defaults play as the original Arrange: 3 ships, 1 bomb, first extend at
   10,000,000 and every 10,000,000 after (EXTEND = 10M EVERY), no continue.
-* **Added CONFIG settings.** Health Bars, Auto Bomb, Arcade/Noir Rank Gauge, Arcade Slowdown, and Arrange's
+* **Added CONFIG settings.** Health Bars, Auto Bomb, Arcade/Noir Rank Gauge, and Arrange's
   stock, extend, and continue settings save to the existing separate memory-card file
   `BISLPM-66301KURO/AUTOBOMB.DAT`. Existing Auto Bomb choices carry forward. The updated format is written
-  when a setting changes. The L2 + R2 half-speed latch still resets when you leave the run.
+  when a setting changes. A Slowdown value saved by an older build is ignored.
 * **KURO saves:** KURO skips the retail ranking and autosave flow. Leaving KURO restores the retail game,
   pad settings and Practice selections so changes made in KURO stay out of a later retail save.
 * **KURO ship select screen** (with `--bl-rom`): starting a KURO game (player 1) opens Black Label's 武機選択

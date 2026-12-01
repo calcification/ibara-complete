@@ -70,6 +70,13 @@ const char *practice_value(const char *retail, u32 row)
 	return retail ? retail : "";
 }
 
+#define EDIT_ROW   0x00338F5Cu /* $gp-28052: the row being edited (-1 none) */
+#define EDIT_ID    0x00339498u /* $gp-26712: row + 1 (the rows below make room) */
+#define EDIT_LINES 0x003394A0u /* $gp-26704: values - 1 (lines to open) */
+#define EDIT_VALUE 0x00339490u /* $gp-26720: the highlighted value */
+struct practice_popup { u32 count; const char *const *names; };
+const struct practice_popup *practice_popup_for(u32 row);
+
 /* Keep the native Play Data popup and Exit paths. Extra rows cycle on Circle.
  * The retail handlers for rows 0-2 (start, STAGE SELECT, START POSITION) branch back into the row compare chain and
  * reach this hook too, after opening their popup or starting the game: as retail, they go on to the menu loop.
@@ -83,16 +90,48 @@ u32 practice_accept(u32 row)
 		return 0x001CB478u;
 	if (row == bomb_row + 2u)
 		return 0x001CB384u;
-	if (row == bomb_row) {
-		const u32 value = practice_bombs[mode] + 1u;
-		practice_bombs[mode] = value == sizeof bomb_values / sizeof *bomb_values ? 0u : (u8)value;
-	} else {
-		const u32 value = practice_weapons[mode] + 1u;
-		const u32 count = mode ? sizeof stock_values / sizeof *stock_values :
-		                         sizeof arcade_weapon_values / sizeof *arcade_weapon_values;
-		practice_weapons[mode] = value == count ? 0u : (u8)value;
+	/* BOMB STOCK and WEAPONS open the retail edit popup, as STAGE SELECT does: the edit state below, the list from
+	 * practice_popup_for (practice_popup_entry, 0x001CAE3C) and the commit in practice_popup_commit
+	 * (practice_commit_entry, 0x001CB18C, ahead of the retail chain whose row 3 is Play Data). The entry stub plays
+	 * the accept sound. */
+	{
+		const struct practice_popup *popup = practice_popup_for(row);
+		EE_RAM(u32, EDIT_ROW) = row;
+		EE_RAM(u32, EDIT_ID) = row + 1u;
+		EE_RAM(u32, EDIT_LINES) = popup->count - 1u;
+		EE_RAM(u32, EDIT_VALUE) = row == bomb_row ? practice_bombs[mode] : practice_weapons[mode];
 	}
 	return 0u;
+}
+
+const struct practice_popup *practice_popup_for(u32 row)
+{
+	static const struct practice_popup bombs = {sizeof bomb_values / sizeof *bomb_values, bomb_values};
+	static const struct practice_popup stock = {sizeof stock_values / sizeof *stock_values, stock_values};
+	static const struct practice_popup arcade = {sizeof arcade_weapon_values / sizeof *arcade_weapon_values,
+	                                             arcade_weapon_values};
+	const u32 mode = practice_mode(), bomb_row = mode == 2u ? 3u : 4u;
+	if (row == bomb_row)
+		return &bombs;
+	if (row == bomb_row + 1u)
+		return mode ? &stock : &arcade;
+	return 0;
+}
+
+/* 1 if the row was ours (committed), else 0 (the retail chain handles it) */
+u32 practice_popup_commit(u32 row, u32 value)
+{
+	const struct practice_popup *popup = practice_popup_for(row);
+	const u32 mode = practice_mode(), bomb_row = mode == 2u ? 3u : 4u;
+	if (!popup)
+		return 0u;
+	if (value < popup->count) {
+		if (row == bomb_row)
+			practice_bombs[mode] = (u8)value;
+		else
+			practice_weapons[mode] = (u8)value;
+	}
+	return 1u;
 }
 
 void practice_apply_loadout(void)
@@ -158,5 +197,40 @@ __asm__(
 	"\tnop\n"
 	"1:\tjr $t0\n"
 	"\tli $v0,3\n"
+	/* replaces `slti v0,s0,2` / `bnez v0,0x001CAE84` at 0x001CAE3C: our row's list in s3 / s0 */
+	".globl practice_popup_entry\n"
+	"practice_popup_entry:\n"
+	"\taddiu $sp,$sp,-16\n"
+	"\tsd $ra,0($sp)\n"
+	"\tjal practice_popup_for\n"
+	"\tlw $a0,-28052($gp)\n"
+	"\tld $ra,0($sp)\n"
+	"\tbeqz $v0,1f\n"
+	"\taddiu $sp,$sp,16\n"
+	"\tlw $s0,0($v0)\n"
+	"\tlw $s3,4($v0)\n"
+	"1:\tslti $v0,$s0,2\n"
+	"\tbnez $v0,2f\n"
+	"\tnop\n"
+	"\tj 0x001CAE48\n"
+	"\tnop\n"
+	"2:\tj 0x001CAE84\n"
+	"\tnop\n"
+	/* replaces `lw v0,-28052(gp)` / `li v1,1` at 0x001CB18C, the Circle commit chain's start */
+	".globl practice_commit_entry\n"
+	"practice_commit_entry:\n"
+	"\taddiu $sp,$sp,-16\n"
+	"\tsd $ra,0($sp)\n"
+	"\tlw $a0,-28052($gp)\n"
+	"\tjal practice_popup_commit\n"
+	"\tlw $a1,-26720($gp)\n"
+	"\tld $ra,0($sp)\n"
+	"\tbnez $v0,1f\n"
+	"\taddiu $sp,$sp,16\n"
+	"\tlw $v0,-28052($gp)\n"
+	"\tj 0x001CB194\n"
+	"\tli $v1,1\n"
+	"1:\tj 0x001CB1F0\n"
+	"\tnop\n"
 	".set pop\n"
 );

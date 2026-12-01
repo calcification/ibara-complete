@@ -187,7 +187,8 @@ class BuildTests(unittest.TestCase):
         leaf = {"frame_hook", "kuro_frame", "kuro_set", "isolate_config", "isolate_practice", "kuro_enter", "kuro_leave", "kuro_enter_entry",
                 "kuro_leave_entry", "xtc_reset", "video_frame", "video_apply", "fix_one_env", "fix_full_frame_env",
                 "opt_set", "cfg_value", "cfg_set_noir", "cfg_toggle_row",
-                "cfg_toggle", "arr_practice", "cfg_accept_entry", "arrcfg_value", "arrcfg_cycle", "arr_rules_apply",
+                "cfg_toggle", "arr_practice", "cfg_accept_entry", "arrcfg_value", "arrcfg_open", "arrcfg_popup_for", "arrcfg_popup_commit",
+                "cfg_open_row", "cfg_popup_for", "cfg_popup_commit", "arr_rules_apply",
                 "arrcfg_accept_entry", "arr_rules_entry", "prac_start", "prac_exit_state", "arr_accept_entry",
                 "hdr_state", "bomb_d_kind", "frontend_rank_bar", "bl_rank_bar", "bl_rank_bar_off", "sel_menu", "sel_start_stub",
                 "sel_banner_stub", "sel_begin", "sel_pause", "kuro_weapon_bar", "practice_wrap_entry", "practice_accept", "practice_value"}

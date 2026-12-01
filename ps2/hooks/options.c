@@ -27,7 +27,26 @@ static const u32 g_word[2][5] = {
 	{0x00000000u, 0x24845F40u, 0x24845F40u, 0x24845F40u, 0x24845F40u}, /* ON: draw, blank PRESS START */
 };
 
-const char rank_label[] = "RANK GAUGE"; /* label-table word 0x002A9238 */
+const char rank_label[] = "RANK GAUGE";
+
+#ifdef CONFIG_ROWS
+/* The retail edit popup's state (CONFIG and ARRANGE MODE > CONFIG share it) */
+#define EDIT_ROW   0x00338F5Cu /* $gp-28052: the row being edited (-1 none) */
+#define EDIT_ID    0x00339498u /* $gp-26712: row + 1 (the rows below make room) */
+#define EDIT_LINES 0x003394A0u /* $gp-26704: values - 1 (lines to open) */
+#define EDIT_VALUE 0x00339490u /* $gp-26720: the highlighted value */
+struct cfg_popup { u32 count; const char *const *names; };
+static const struct cfg_popup on_off = {2u, (const char *const *)ON_OFF_NAMES};
+
+static void open_popup(u32 row, u32 count, u32 value)
+{
+	EE_RAM(u32, EDIT_ROW) = row;
+	EE_RAM(u32, EDIT_ID) = row + 1u;
+	EE_RAM(u32, EDIT_LINES) = count - 1u;
+	EE_RAM(u32, EDIT_VALUE) = value;
+	GAME_SOUND(95, 36);
+}
+#endif /* label-table word 0x002A9238 */
 /* Help text, Shift-JIS: "ランクゲージの表示を" / (retail) "設定できます。" */
 #ifdef CONFIG_ROWS
 #ifdef AUTO_BOMB_CONFIG
@@ -163,12 +182,6 @@ void cfg_toggle(void)
  * $gp-26712 row + 1 (the rows below make room), $gp-26704 the values - 1 (lines to open), $gp-26720 the current value.
  * The popup's list comes from cfg_popup_for (cfg_popup_entry, after the retail per-row list choice at 0x001CBC48),
  * and its Circle commit reaches cfg_popup_commit (cfg_commit_entry, the retail commit's common exit 0x001CC0E0). */
-#define EDIT_ROW   0x00338F5Cu /* $gp-28052 */
-#define EDIT_ID    0x00339498u /* $gp-26712 */
-#define EDIT_LINES 0x003394A0u /* $gp-26704 */
-#define EDIT_VALUE 0x00339490u /* $gp-26720 */
-struct cfg_popup { u32 count; const char *const *names; };
-static const struct cfg_popup on_off = {2u, (const char *const *)ON_OFF_NAMES};
 
 /* The value (0 OFF, 1 ON) of one of our rows, or 2 for a retail row. */
 static u32 cfg_row_value(u32 row)
@@ -193,11 +206,7 @@ void cfg_open_row(u32 row)
 	const u32 value = cfg_row_value(row);
 	if (value > 1u)
 		return;
-	EE_RAM(u32, EDIT_ROW) = row;
-	EE_RAM(u32, EDIT_ID) = row + 1u;
-	EE_RAM(u32, EDIT_LINES) = on_off.count - 1u;
-	EE_RAM(u32, EDIT_VALUE) = value;
-	GAME_SOUND(95, 36);
+	open_popup(row, on_off.count, value);
 }
 
 void cfg_popup_commit(u32 row, u32 value)
@@ -439,6 +448,81 @@ const char *arrcfg_value(u32 row)
 	return 0;
 }
 
+#ifdef CONFIG_ROWS
+/* ARRANGE MODE > CONFIG: our rows open the retail edit popup too (arrcfg_open from the accept handler; the list from
+ * arrcfg_popup_for at 0x001CCCBC; the commit at the common exit 0x001CCF7C). */
+static const struct cfg_popup arr_stock_popup = {6u, (const char *const *)0x002A9290u};
+static const struct cfg_popup arr_bomb_popup = {6u, (const char *const *)0x002A92B0u};
+static const struct cfg_popup arr_extend_popup = {8u, arr_extend_names};
+
+const struct cfg_popup *arrcfg_popup_for(u32 row)
+{
+	switch (row) {
+	case 2u: return &arr_stock_popup;
+	case 3u: return &arr_bomb_popup;
+	case 4u: return &arr_extend_popup;
+	case 5u:
+#ifdef AUTO_BOMB_CONFIG
+	case 7u:
+#endif
+#ifdef HEALTH_BARS_CONFIG
+	case 8u:
+#endif
+		return &on_off;
+	}
+	return 0;
+}
+
+static u32 arrcfg_get(u32 row)
+{
+	switch (row) {
+	case 2u: return arr_stock;
+	case 3u: return arr_bomb;
+	case 4u: return arr_extend;
+	case 5u: return arr_continue;
+#ifdef AUTO_BOMB_CONFIG
+	case 7u: return opt_auto_bomb_bits >> 1 & 1u;
+#endif
+#ifdef HEALTH_BARS_CONFIG
+	case 8u: return opt_health_bars >> 1 & 1u;
+#endif
+	}
+	return 0;
+}
+
+void arrcfg_open(u32 row)
+{
+	const struct cfg_popup *popup = arrcfg_popup_for(row);
+	if (popup)
+		open_popup(row, popup->count, arrcfg_get(row));
+}
+
+void arrcfg_popup_commit(u32 row, u32 value)
+{
+	const struct cfg_popup *popup = arrcfg_popup_for(row);
+	if (!popup || value >= popup->count)
+		return;
+	if (row == 2u)
+		arr_stock = (u8)value;
+	else if (row == 3u)
+		arr_bomb = (u8)value;
+	else if (row == 4u)
+		arr_extend = (u8)value;
+	else if (row == 5u)
+		arr_continue = (u8)value;
+#ifdef AUTO_BOMB_CONFIG
+	else if (row == 7u)
+		opt_auto_bomb_bits = (opt_auto_bomb_bits & ~2u) | value << 1;
+#endif
+#ifdef HEALTH_BARS_CONFIG
+	else if (row == 8u)
+		opt_health_bars = (opt_health_bars & ~2u) | value << 1;
+#endif
+#ifdef AUTO_BOMB_CONFIG
+	settings_changed();
+#endif
+}
+#else
 void arrcfg_cycle(u32 row)
 {
 	if (row == 2u)
@@ -464,6 +548,7 @@ void arrcfg_cycle(u32 row)
 #endif
 	GAME_SOUND(95, 36);
 }
+#endif
 
 /* (address, retail word); the Arrange words are built in arr_rules_apply */
 static const u32 rule_addr[12] = {
@@ -527,11 +612,50 @@ __asm__(
 	".globl arrcfg_accept_entry\n"
 	".type arrcfg_accept_entry, @function\n"
 	"arrcfg_accept_entry:\n"
+#ifdef CONFIG_ROWS
+	"	jal	arrcfg_open\n"
+#else
 	"	jal	arrcfg_cycle\n"
+#endif
+
 	"	move	$4, $3\n"
 	"	j	0x001CCDB0\n"
 	"	nop\n"
 	".size arrcfg_accept_entry, . - arrcfg_accept_entry\n"
+#ifdef CONFIG_ROWS
+	/* replaces `andi v0,s2,1` / `bnez v0,0x001CCF34` at 0x001CCCBC: our row's list in s3 / s0 */
+	".globl arrcfg_popup_entry\n"
+	"arrcfg_popup_entry:\n"
+	"	addiu	$29, $29, -16\n"
+	"	sd	$31, 0($29)\n"
+	"	jal	arrcfg_popup_for\n"
+	"	lw	$4, -28052($28)\n"
+	"	ld	$31, 0($29)\n"
+	"	beqz	$2, 1f\n"
+	"	addiu	$29, $29, 16\n"
+	"	lw	$16, 0($2)\n"
+	"	lw	$19, 4($2)\n"
+	"1:	andi	$2, $18, 1\n"
+	"	bnez	$2, 2f\n"
+	"	nop\n"
+	"	j	0x001CCCC8\n"
+	"	nop\n"
+	"2:	j	0x001CCF34\n"
+	"	nop\n"
+	/* replaces `li v0,1` at 0x001CCF7C (delay slot `li a0,95` runs first): the commit's common exit */
+	".globl arrcfg_commit_entry\n"
+	"arrcfg_commit_entry:\n"
+	"	addiu	$29, $29, -16\n"
+	"	sd	$31, 0($29)\n"
+	"	lw	$4, -28052($28)\n"
+	"	jal	arrcfg_popup_commit\n"
+	"	lw	$5, -26720($28)\n"
+	"	ld	$31, 0($29)\n"
+	"	addiu	$29, $29, 16\n"
+	"	li	$2, 1\n"
+	"	jr	$31\n"
+	"	li	$4, 95\n"
+#endif
 	/* replaces the player set-up's first word `addiu sp,sp,-32` (0x0012D840; a0 = side) */
 	".globl arr_rules_entry\n"
 	".type arr_rules_entry, @function\n"

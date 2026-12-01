@@ -195,6 +195,10 @@ CONFIG_POPUP_PATCHES = [
     (0x001CBC48, 0x32420001, "j", "cfg_popup_entry"),   # andi v0,s2,1 -> list for rows 6+
     (0x001CBC4C, 0x14400103, "raw", 0x00000000),         # bnez v0,0x001CC05C (now in cfg_popup_entry)
     (0x001CC0E0, 0x24020001, "jal", "cfg_commit_entry"),  # li v0,1 (delay slot li a0,95 stays)
+    # ARRANGE MODE > CONFIG, the same two points
+    (0x001CCCBC, 0x32420001, "j", "arrcfg_popup_entry"),
+    (0x001CCCC0, 0x1440009C, "raw", 0x00000000),
+    (0x001CCF7C, 0x24020001, "jal", "arrcfg_commit_entry"),
 ]
 BL_SYM_PATCHES = [(0x001342D8, 0x9064026A, "jal", "pod_mode_entry"),
                   # BL rose rank table (ps2/hooks/bl_player.c bl_rose_rank; research/phase24)
@@ -587,6 +591,11 @@ PRACTICE_LOADOUT_PATCHES = [
     (0x001CB32C, 0xAF869794, "raw", 0),
     (0x001CB368, 0x24020003, "j", "practice_accept_entry"),
     (0x001CB36C, 0x10620042, "raw", 0),
+    # BOMB STOCK / WEAPONS open the retail edit popup: their list, and their commit ahead of the retail chain
+    (0x001CAE3C, 0x2A020002, "j", "practice_popup_entry"),
+    (0x001CAE40, 0x14400010, "raw", 0),
+    (0x001CB18C, 0x8F82926C, "j", "practice_commit_entry"),
+    (0x001CB190, 0x24030001, "raw", 0),
 ]
 
 # Noir Practice uses DEFAULT play data and cannot open the shared slot picker or deletion menu.
