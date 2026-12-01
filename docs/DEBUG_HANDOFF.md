@@ -21,7 +21,8 @@ Tests: `TEST_MATRIX.csv` (K-rows = KURO).
 
 ```bash
 python3 -m pytest -q tests                      # 48 tests; includes the 16-byte stack-frame check
-python3 scripts/build_ee_hooks.py               # rebuilds hooks + refreshes ps2/prebuilt/*.json (commit those)
+python3 scripts/build_ee_hooks.py               # rebuilds hooks + refreshes ps2/prebuilt/*.json (commit those);
+                                                # refreshes only with PINNED_TOOLCHAIN (gcc 12.4.0 / binutils 2.42)
 python3 scripts/build_black_label_iso.py 'Ibara (Japan).iso' --output built.iso [--bl-rom ibarablk.zip]
 python3 scripts/make_patch.py 'Ibara (Japan).iso' built.iso --output patcher/ibara_kuro.patch --note "..."
 python3 patcher/apply_kuro_patch.py 'Ibara (Japan).iso' out.iso --bl-rom ibarablk.zip   # must equal built --bl-rom disc (cmp)

@@ -17,6 +17,7 @@ Safety rules (fail closed):
 from __future__ import annotations
 
 import argparse
+import copy
 import json
 import shutil
 import struct
@@ -641,6 +642,27 @@ KURO_EXPORTED_SYMS = ("kuro_row", "video_enabled", "kuro_tab", "kuro_tab_n", "op
                       "cfg_rank_enabled", "cfg_desc", "cfg_label")
 
 EXTRA_DEFINES: list[str] = []  # --define NAME (test builds only; never for committed profiles)
+# The committed profiles, as defined above. Research builders change HOOKS (defines, sources, patches) in place;
+# _load_hook compiles those, and uses the committed prebuilt image for an unchanged profile.
+STOCK_HOOKS = copy.deepcopy(HOOKS)
+
+# One toolchain builds the committed prebuilt images (ps2/prebuilt/*.json record it): two compilers give different
+# code for the same sources, so a disc and its patch reproduce only from one of them. Ubuntu 24.04 packages
+# gcc-mips-linux-gnu and binutils-mips-linux-gnu.
+PINNED_TOOLCHAIN = "mips-linux-gnu-gcc (Ubuntu 12.4.0-2ubuntu1~24.04) 12.4.0 | GNU ld (GNU Binutils for Ubuntu) 2.42"
+_toolchain: list[str] = []
+
+
+def toolchain_id() -> str:
+    """The local cross toolchain as '<gcc --version line> | <ld --version line>', or '' without one."""
+    if not _toolchain:
+        if not have_toolchain():
+            _toolchain.append("")
+        else:
+            first = lambda tool: subprocess.run([CROSS + tool, "--version"], capture_output=True,
+                                                text=True).stdout.splitlines()[0].strip()
+            _toolchain.append(f"{first('gcc')} | {first('ld')}")
+    return _toolchain[0]
 
 
 def set_sym_word(built: dict, sym: str, value: int) -> None:
@@ -911,6 +933,7 @@ def export_bake(built: dict) -> dict:
     syms = built.get("syms", {})
     if "kuro_tab" in syms:
         out["syms"] = {k: f"{syms[k]:08X}" for k in KURO_EXPORTED_SYMS}
+    out["toolchain"] = toolchain_id()
     return out
 
 
@@ -951,11 +974,20 @@ def patch_retail_words(elf: bytes, edits) -> bytes:
 
 
 def _load_hook(key: str) -> tuple[dict, str]:
-    if have_toolchain() and not EXTRA_DEFINES:
+    """A profile changed by a research builder is compiled. An unchanged one is compiled only with the toolchain that
+    built its committed prebuilt image; otherwise the committed image is used, so every machine builds the same disc
+    (and the same patch) from one commit."""
+    path = PREBUILT / f"{key}.json"
+    spec = json.loads(path.read_text()) if path.exists() else None
+    stock = HOOKS.get(key) == STOCK_HOOKS.get(key) and not EXTRA_DEFINES
+    if have_toolchain() and not EXTRA_DEFINES and (not stock or spec is None or
+                                                   spec.get("toolchain") == toolchain_id()):
         with tempfile.TemporaryDirectory() as tmp:
             return build_hook(key, Path(tmp), BAKE_BASE, BAKE_END), "built from ps2/hooks with mips-linux-gnu-gcc"
-    path = PREBUILT / f"{key}.json"
-    return import_bake(json.loads(path.read_text())), f"prebuilt {path.relative_to(ROOT)}"
+    note = f"prebuilt {path.relative_to(ROOT)}"
+    if have_toolchain() and stock:
+        note += f" (built with {spec.get('toolchain') or 'an unrecorded toolchain'}; local {toolchain_id()})"
+    return import_bake(spec), note
 
 
 def _select_sites(baked: dict, video: str, rank_gauge: bool) -> dict:
@@ -1038,6 +1070,8 @@ def main(argv=None) -> int:
     ap.add_argument("--output", type=Path, default=ROOT / "pnach" / "hooks")
     ap.add_argument("--listing-dir", type=Path, default=ROOT / "build" / "ee_hooks")
     ap.add_argument("--define", action="append", default=[], help="extra -D for test bakes (blocks PNACH output)")
+    ap.add_argument("--any-toolchain", action="store_true",
+                    help="refresh ps2/prebuilt with a toolchain other than PINNED_TOOLCHAIN (changes the release disc)")
     ap.add_argument("--bake-video", default="retail",
                     help="video profile for the baked copy (research/phase04 VIDEO_PROFILES: retail, 240p_core, "
                          "240p_halfpixel, 240p_cave_beta, auto); match the launcher's --video-profile")
@@ -1076,11 +1110,16 @@ def main(argv=None) -> int:
                 check_ram(dump, built)
             miss = pending(h)
             if h.get("bake_only"):
-                if not EXTRA_DEFINES:
+                if EXTRA_DEFINES:
+                    print(f"{h['test_id']} {key}: built {built['size']} bytes (bake-only, test defines: prebuilt kept)")
+                elif toolchain_id() != PINNED_TOOLCHAIN and not args.any_toolchain:
+                    print(f"{h['test_id']} {key}: built {built['size']} bytes; prebuilt image NOT refreshed: local "
+                          f"toolchain is {toolchain_id()!r}, the pinned one is {PINNED_TOOLCHAIN!r} (--any-toolchain)")
+                else:
                     PREBUILT.mkdir(parents=True, exist_ok=True)
                     baked_pre = build_hook(key, Path(tmp), BAKE_BASE, BAKE_END)
                     (PREBUILT / f"{key}.json").write_text(json.dumps(export_bake(baked_pre), indent=0) + "\n")
-                print(f"{h['test_id']} {key}: built {built['size']} bytes (bake-only, no PNACH; prebuilt image refreshed)")
+                    print(f"{h['test_id']} {key}: built {built['size']} bytes (bake-only, no PNACH; prebuilt image refreshed)")
                 continue
             folder = args.output / key
             target = folder / build_pnach.NAME

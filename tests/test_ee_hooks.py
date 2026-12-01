@@ -136,12 +136,33 @@ class BuildTests(unittest.TestCase):
         jumps = {site: new for site, _o, new in b["sites"] if site == 0x00122120}
         self.assertEqual(jumps[0x00122120], 0x08000000 | (b["syms"]["bl_fire_timer"] >> 2) & 0x03FFFFFF)
 
-    def test_prebuilt_bl_mode_matches_sources(self):
+    def _check_prebuilt(self, key):
+        # Two compilers give different code for the same sources, so the committed image is compared only with the
+        # toolchain recorded in it (scripts/build_ee_hooks.py PINNED_TOOLCHAIN).
         import json
-        b = hooks.build_hook("bl_mode", Path(self.tmp.name), hooks.BAKE_BASE, hooks.BAKE_END)
-        committed = json.loads((ROOT / "ps2/prebuilt/bl_mode.json").read_text())
+        committed = json.loads((ROOT / f"ps2/prebuilt/{key}.json").read_text())
+        if committed.get("toolchain") != hooks.toolchain_id():
+            self.skipTest(f"ps2/prebuilt/{key}.json was built with {committed.get('toolchain') or 'an unrecorded toolchain'}"
+                          f"; local is {hooks.toolchain_id()}")
+        b = hooks.build_hook(key, Path(self.tmp.name), hooks.BAKE_BASE, hooks.BAKE_END)
         self.assertEqual(hooks.export_bake(b), committed,
-                         "ps2/prebuilt/bl_mode.json is stale: run python3 scripts/build_ee_hooks.py")
+                         f"ps2/prebuilt/{key}.json is stale: run python3 scripts/build_ee_hooks.py")
+
+    def test_prebuilt_bl_mode_matches_sources(self):
+        self._check_prebuilt("bl_mode")
+
+    def test_prebuilt_kuro_matches_sources(self):
+        self._check_prebuilt("kuro")
+
+    def test_release_disc_uses_committed_prebuilt(self):
+        # An unchanged profile is compiled only with the toolchain that built its committed image.
+        import json
+        spec = json.loads((ROOT / "ps2/prebuilt/kuro.json").read_text())
+        _built, note = hooks._load_hook("kuro")
+        if spec.get("toolchain") == hooks.toolchain_id():
+            self.assertIn("built from ps2/hooks", note)
+        else:
+            self.assertTrue(note.startswith("prebuilt ps2/prebuilt/kuro.json"), note)
 
     def test_video_hook_is_leaf_safe(self):
         import re

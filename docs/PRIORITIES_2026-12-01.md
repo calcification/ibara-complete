@@ -1,0 +1,54 @@
+# Priorities, 1 December 2026
+
+Mainline: `claude/ibara-black-label-ps2-rm9qnw`, fast-forwarded to Codex's candidate (its handoff
+[HANDOFF_TO_CLAUDE_2026-12-01.md](HANDOFF_TO_CLAUDE_2026-12-01.md), hardware candidate `0288d3a`). Both agents work
+from this branch.
+
+## P0: unblock the hardware candidate
+
+1. **Hardware pass on `0288d3a`** (user):
+   * the saved Noir card replay through Stage 2
+   * H22: Stage 3 boss into Stage 4
+   * H23: boss erase
+   * the CONFIG save prompt and its title; retail save untouched
+2. ~~One mainline branch~~ (done: fast-forward to Codex's handoff).
+3. ~~Reproducible build~~ (done). The committed patch reproduces from the committed prebuilt images: target
+   SHA-256 `c11f58b7…a90b`. Two compilers had produced different code from the same sources.
+   * Release discs now use the committed images.
+   * Images record their toolchain and refresh only with `PINNED_TOOLCHAIN` (Ubuntu 24.04 gcc-mips-linux-gnu 12.4.0,
+     binutils 2.42).
+   * The committed images predate the pin ("unrecorded"). The next refresh, after the hardware pass, rebuilds them
+     with the pinned toolchain, which changes the disc. Retest briefly after that.
+   * Codex: install the same packages, or ask before refreshing with `--any-toolchain`.
+
+## P1: correctness before more features
+
+4. **RAM map through Stages 5–6, the ending and 2P.**
+   * Confirm the replay buffer (0x01D00000, 1.5 MB) and the memory card buffers (0x01E80000) stay clear of stage data,
+     which reached 0x01740000 at Stage 4.
+   * Check the new settings save's buffers.
+   * Use a `LIVES_TEST` build.
+5. **Move the replay trace buffers (0x01650000–0x016F0000) above 0x01740000**, then run the full-length replay campaign:
+   each mode through every stage transition, with per-update checkpoints and pool hashes. The traces overlap Stage 4's
+   data today, so they are Stage 1 only.
+6. **Patch literal budget:** 78.8 KB of the 80 KiB cap. Shrink the hook image rather than raising the cap again.
+7. **Hardware regressions:**
+   * a fresh replay after Pause → Restart; a replay after an Arcade finish
+   * early exit and delete
+   * an Arrange replay with changed stock settings
+   * a 2P Noir replay
+   * Auto Bomb
+   * Practice loadouts
+   * health bars
+
+## P2: parity and content
+
+8. Decide whether replays carry the Arcade slowdown and rank gauge settings.
+9. Gameplay parity:
+   * BL's rose drops during the boss bullet cancel
+   * Stage 6 rose-form duration and barrage
+   * player damage and pod fire measurements
+10. Slowdown model: pin the MAME reference version, then the PCB tap reference windows (research/phase22).
+11. Title art (with slowdown, the content gate before Full Bloom 1.0).
+
+**Parked:** MemCard PRO2 loading (depended on the SD card); the Mushihimesama follow-on.

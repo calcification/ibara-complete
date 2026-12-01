@@ -27,8 +27,11 @@ Windows: `py -3 scripts\build_black_label_iso.py "Ibara (Japan).iso" --output "I
 * ARRANGE MODE has its own **PRACTICE** row (GAME START, PRACTICE, CONFIG, EXIT), like ARCADE MODE: the same
   practice menu (stage select, start position, play data) under the ARRANGE MODE header, playing Arrange. Inside
   KURO's rules are practised from KURO → PRACTICE.
-* No MIPS compiler needed: the committed `ps2/prebuilt/kuro.json` is used (byte-identical to a source
-  build; a test keeps it in sync). With `gcc-mips-linux-gnu` installed the hooks are rebuilt from `ps2/hooks`.
+* No MIPS compiler needed: the committed `ps2/prebuilt/*.json` images are used, so every machine builds the same
+  disc from one commit. The images are compiled with one pinned toolchain (Ubuntu 24.04 `gcc-mips-linux-gnu` 12.4.0
+  and `binutils-mips-linux-gnu` 2.42; `PINNED_TOOLCHAIN` in `scripts/build_ee_hooks.py`), recorded in each image.
+  A different compiler produces different code for the same sources. With the toolchain that built an image installed, the
+  hooks are compiled from `ps2/hooks` (a test checks they match). Research builders that change a profile always compile.
 * Output is ~3.7 GB and contains game data: keep it local; never upload it.
 
 ## Playing it
