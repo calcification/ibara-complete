@@ -655,7 +655,8 @@ HOOKS["kuro"] = {
     "frontend": True,  # sites include words of the launcher builder's dispatcher (not in the retail executable)
 }
 KURO_EXPORTED_SYMS = ("kuro_row", "video_enabled", "kuro_tab", "kuro_tab_n", "opt_gauge",
-                      "cfg_rank_enabled", "cfg_desc", "cfg_label")
+                      "cfg_rank_enabled", "cfg_desc", "cfg_label",
+                      "rpl_stat", "rpl_gate_stat")  # read from savestates by tools/replay_check.py
 
 EXTRA_DEFINES: list[str] = []  # --define NAME (test builds only; never for committed profiles)
 # The committed profiles, as defined above. Research builders change HOOKS (defines, sources, patches) in place;

@@ -106,6 +106,7 @@ static u32 fighter_base(const struct rpl_head *h)
 }
 
 u32 rpl_stat[8];             /* plays: updates, end mismatch, stream errors, (debug) */
+extern u32 rpl_gate_stat[5]; /* loader gates, below */
 
 #define HEAD ((struct rpl_head *)RPL_BUF)
 
@@ -401,6 +402,8 @@ static void game_start(void)
 		for (i = 0; i < FIELDS; i++)
 			next[i] = 0;
 		rpl_stat[0] = rpl_stat[1] = rpl_stat[2] = 0;
+		for (i = 0; i < 5u; i++) /* per playback (tools/replay_check.py reads both) */
+			rpl_gate_stat[i] = 0;
 		gates_on = h->version >= 4u;
 		ev_nx = 0;
 		gate_cnt[0] = gate_cnt[1] = gate_i = 0;

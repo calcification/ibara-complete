@@ -19,9 +19,11 @@ class PatchTest(unittest.TestCase):
         self.assertEqual(src_size, make_patch.SOURCE_SIZE)
         self.assertLessEqual(dst_size, src_size, "project rule: the ISO must never grow")
         self.assertEqual(src_md5, make_patch.SOURCE_MD5)
-        literal = [len(op[1]) for _a, _n, ops in records for op in ops if op[0] == 1]
-        self.assertLessEqual(max(literal), make_patch.MAX_DATA_RUN)
-        self.assertLessEqual(sum(literal), make_patch.MAX_DATA_TOTAL)
+        data = [bytes(op[1]) for _a, _n, ops in records for op in ops if op[0] == 1]
+        self.assertLessEqual(max(len(r) for r in data), make_patch.MAX_DATA_RUN)
+        ours, other = make_patch.split_data(data, make_patch.hook_image())
+        self.assertLessEqual(ours, make_patch.MAX_HOOK_DATA)
+        self.assertLessEqual(other, make_patch.MAX_OTHER_DATA, "data that is not our hook code: game data?")
         for at, length, ops in records:
             self.assertEqual(sum(op[2] if op[0] == 0 else len(op[1]) for op in ops), length)
             self.assertLessEqual(at + length, dst_size)
