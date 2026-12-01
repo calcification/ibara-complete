@@ -560,21 +560,32 @@ BL_SHIP_PATCHES = [
     # selector for its first ~2 s
     (0x0012E43C, 0x0C04EF8C, "jal", "sel_banner_stub"),
 ]
+# Extend the shared Practice menu while keeping its native stage and Play Data popups.
+PRACTICE_LOADOUT_PATCHES = [
+    (0x001CAF80, 0x3C15002B, "hi", "practice_labels"),
+    (0x001CAF90, 0x26B59030, "lo", "practice_labels"),
+    (0x001CB0B8, 0x3C02002B, "hi", "practice_help"),
+    (0x001CB0BC, 0x24429190, "lo", "practice_help"),
+    (0x001CB0DC, 0x3C02002B, "hi", "practice_help", 4),
+    (0x001CB0E0, 0x24429194, "lo", "practice_help", 4),
+    (0x001CB080, 0x10800007, "jal", "practice_value"),
+    (0x001CB084, 0x00000000, "raw", 0x0200282D),  # a1 = row (s0)
+    (0x001CB088, 0x00162E3C, "raw", 0x0040202D),  # a0 = value text (v0)
+    (0x001CB090, 0x00052E3F, "raw", 0x02C0282D),  # a1 = label row position (s6)
+    (0x001CB0A4, 0x2A020005, "raw", 0x2A020007),
+    (0x001CB298, 0x28410005, "raw", 0x28410007),
+    (0x001CB328, 0x1000FFFA, "j", "practice_wrap_entry"),
+    (0x001CB32C, 0xAF869794, "raw", 0),
+    (0x001CB368, 0x24020003, "j", "practice_accept_entry"),
+    (0x001CB36C, 0x10620042, "raw", 0),
+]
+
 # Noir Practice uses DEFAULT play data and cannot open the shared slot picker or deletion menu.
 # The mode switch saves and restores the three retail Practice choices (ps2/hooks/kuro.c).
 NOIR_MENU_PATCHES = [
-    (0x002A903C, 0x00301CA0, "word", 0x00301C50),  # replace PLAY DATA with EXIT in the visible menu
-    (0x001CB0A4, 0x2A020005, "raw", 0x2A020004),  # render four rows
-    (0x001CB298, 0x28410005, "raw", 0x28410004),  # Down wraps at four rows
-    (0x001CB328, 0x1000FFFA, "j", "noir_practice_wrap"),
-    (0x001CB32C, 0xAF869794, "raw", 0x00000000),
-    (0x001CB058, 0x24020003, "raw", 0x24020004),  # skip the PLAY DATA value renderer
-    (0x001CB36C, 0x10620042, "raw", 0x10620005),  # accept row 3 as EXIT
     (0x001CB1AC, 0x14430010, "raw", 0x10000010),  # never enter the slot screen from an edit popup
     (0x002A90E0, 0x00301D50, "word", "noir_start_help"),   # main submenu > GAME START help
     (0x002A9128, 0x00301EF0, "word", "noir_return_help"),  # difficulty > EXIT help
-    (0x002A91A8, 0x00302010, "word", "noir_return_help"),  # Practice's new EXIT row
-    (0x002A91AC, 0x00302030, "word", 0x00301F10),
     # Retail CONFIG help table when the optional RANK GAUGE row is absent.
     (0x002A9340, 0x003023E0, "word", 0x003023F2),
     (0x002A9348, 0x00302420, "word", 0x00302432),
@@ -586,17 +597,20 @@ HOOKS["kuro"] = {
     "title": "Instant KURO: one executable, Black Label switched at runtime (frontend executable)",
     "description": "Baked into the launcher's frontend executable; see ps2/hooks/kuro.c.",
     "sources": ["video.c", "options.c", "kuro.c", "xtc.c", "spawnlog.c", "bl_enemy.c", "bl_player.c",
-                "bl_ship.c", "bl_tex.c", "bl_rankbar.c", "bl_select.c", "bl_select_data.c", "bl_glow_data.c", "arcade_slowdown.c", "game_start.c", "rpl.c", "mcfile.c", "endrun.c", "replaymenu.c", "auto_bomb.c", "boss_health.c", "settings.c"],
+                "bl_ship.c", "bl_tex.c", "bl_rankbar.c", "bl_select.c", "bl_select_data.c", "bl_glow_data.c", "arcade_slowdown.c", "game_start.c", "rpl.c", "mcfile.c", "endrun.c", "replaymenu.c", "auto_bomb.c", "boss_health.c", "settings.c", "practice_loadout.c"],
     "defines": ["KURO_PRESENTATION", "ARCADE_SLOWDOWN_CONFIG", "SLOWDOWN_HARDWARE", "AUTO_BOMB_CONFIG", "HEALTH_BARS_CONFIG"],
     "stubs": [("video_entry", 0x0010E480, "frame_hook", "leaf"), ("xtc_entry", 0x0012AC60, "xtc_frame"),
-              ("boss_health_entry", 0x00128960, "boss_health_draw")],
+              ("boss_health_entry", 0x00128960, "boss_health_draw"),
+              ("practice_loadout_entry", 0x00113C40, "practice_apply_loadout")],
     "sites": [(VIDEO_SITE, 0x0C043920, "video_entry"),
-              (0x0012E424, 0x0C04A258, "boss_health_entry")] + VIDEO_APPLY_SITES,
+              (0x0012E424, 0x0C04A258, "boss_health_entry"),
+              (0x0012E5BC, 0x0C044F10, "practice_loadout_entry"),
+              (0x0012DFE0, 0x0C044F10, "practice_loadout_entry")] + VIDEO_APPLY_SITES,
     "sym_patches": [p for p in RANK_OPTION_PATCHES if p[0] < 0x002A9220] + [
         (a, original, kind, {0x001CCEBC: 0x2A22000A, 0x001CCFC8: 0x2841000A,
                              0x001CCFB0: 0x24020009, 0x001CD098: 0x24020009}.get(a, target), *extra)
         for a, original, kind, target, *extra in PRACTICE_MODE_PATCHES_REPLAY
-    ] + KURO_PATCHES + REPLAY_MENU_PATCHES + [
+    ] + KURO_PATCHES + REPLAY_MENU_PATCHES + PRACTICE_LOADOUT_PATCHES + [
         (0x001CBE3C, 0x3C17002B, "hi", "cfg_label"),
         (0x001CBE4C, 0x26F79220, "lo", "cfg_label"),
         (0x00128AE4, 0x8F828E80, "j", "arrange_health_gate"),

@@ -169,7 +169,7 @@ class BuildTests(unittest.TestCase):
                 "cfg_toggle", "arr_practice", "cfg_accept_entry", "arrcfg_value", "arrcfg_cycle", "arr_rules_apply",
                 "arrcfg_accept_entry", "arr_rules_entry", "prac_start", "prac_exit_state", "arr_accept_entry",
                 "hdr_state", "bomb_d_kind", "frontend_rank_bar", "bl_rank_bar", "bl_rank_bar_off", "sel_menu", "sel_start_stub",
-                "sel_banner_stub", "sel_begin", "sel_pause", "kuro_weapon_bar", "noir_practice_wrap"}
+                "sel_banner_stub", "sel_begin", "sel_pause", "kuro_weapon_bar", "practice_wrap_entry", "practice_accept", "practice_value"}
         cur, bad = None, []
         for line in b["listing"].splitlines():
             m = re.match(r"^[0-9a-f]+ <(\w+)>:", line)
@@ -198,14 +198,16 @@ class BuildTests(unittest.TestCase):
         self.assertNotIn(0x001CA7F0, addrs)
         by_site = {site: (original, replacement) for site, original, replacement in rows}
         self.assertEqual(by_site[0x002A8E40], (0xD0000003, 0x70700003))  # Arcade header UV, Noir while active
-        self.assertEqual(by_site[0x002A903C], (0x00301CA0, 0x00301C50))  # PLAY DATA becomes EXIT
-        self.assertEqual(by_site[0x001CB36C], (0x10620042, 0x10620005))  # row 3 confirms EXIT
         self.assertEqual(by_site[0x001CB1AC], (0x14430010, 0x10000010))  # bypass shared slot screen
         self.assertEqual(by_site[0x002A90E0], (0x00301D50, b["syms"]["noir_start_help"]))
         # state 8's call: no longer a KURO-only word; endrun.c owns it in every mode (KURO still skips state 8)
         self.assertNotIn(0x00113610, by_site)
         static = {site: (original, replacement) for site, original, replacement in b["sites"]}
         self.assertEqual(static[0x00113610][1], hooks.jal(b["syms"]["endrun_state8"]))
+        self.assertEqual(static[0x001CB0A4], (0x2A020005, 0x2A020007))
+        self.assertEqual(static[0x001CB298], (0x28410005, 0x28410007))
+        for site in (0x0012E5BC, 0x0012DFE0):
+            self.assertEqual(static[site], (hooks.jal(0x00113C40), hooks.jal(b["syms"]["practice_loadout_entry"])))
         for site in (0x001155A8, 0x0012CEC0):
             self.assertEqual(static[site], (hooks.jal(0x0013DE90), hooks.jal(b["syms"]["frontend_stage_name"])))
         self.assertEqual(by_site[0x001285EC], (0x106000D0, 0))

@@ -82,6 +82,7 @@ const char noir_return_help[] = /* ノワールモードのメニューへ */
 	"\x83\x6d\x83\x8f\x81\x5b\x83\x8b\x83\x82\x81\x5b\x83\x68\x82\xcc\x83\x81\x83\x6a\x83\x85\x81\x5b\x82\xd6";
 #ifdef ARCADE_SLOWDOWN_CONFIG
 void cfg_set_noir(u32 noir);
+void practice_layout(u32 noir);
 void arcade_slowdown_reset_manual(void);
 #else
 extern const char *cfg_desc[20];
@@ -141,6 +142,7 @@ static void kuro_set(u32 on)
 	isolate_practice(on);
 #ifdef ARCADE_SLOWDOWN_CONFIG
 	cfg_set_noir(on);
+	practice_layout(on);
 #else
 	/* Config's extended table when RANK GAUGE is present. The retail table is switched with the other words. */
 	cfg_desc[14] = (const char *)(on ? 0x003023F2u : 0x003023E0u); /* FIGHTER TYPE: omit the Arcade prefix */
@@ -291,12 +293,4 @@ __asm__(
 	"	jr	$31\n"
 	"	li	$2, 1\n"
 	".size kuro_leave_entry, . - kuro_leave_entry\n"
-	/* Up from the first Practice row wraps to EXIT (row 3). */
-	".globl noir_practice_wrap\n"
-	".type noir_practice_wrap, @function\n"
-	"noir_practice_wrap:\n"
-	"\tli\t$2, 3\n"
-	"\tj\t0x001CB314\n"
-	"\tsw\t$2, -26732($28)\n"
-	".size noir_practice_wrap, . - noir_practice_wrap\n"
 	".set pop\n");

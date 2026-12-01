@@ -51,9 +51,10 @@ deleted if it doesn't match. Keep it to yourself: it contains the game.
   before pressing it again. Returning to the frontend clears half-speed, so the next run starts at
   normal speed. This build provides the manual test.
   Automatic arcade slowdown is still being calibrated. [MAME findings](../research/phase22/README.md#check-the-draw-deadline-in-mame) · [Original PS2 checklist](../tests/manual/ARCADE_SLOWDOWN_PS2.md)
-* **Practice in every mode:** ARRANGE MODE now has PRACTICE (row 2), like ARCADE MODE. For Black Label, choose
-  NOIR MODE → PRACTICE. Noir can select a stage and uses the default start data. PLAY DATA LIST is
-  available in Arcade and Arrange Practice.
+* **Practice loadout.** Press Circle on BOMB STOCK to choose 0–4 bombs, or DEFAULT to use the starting
+  stock from CONFIG or Play Data. Arcade's WEAPONS row offers DEFAULT, NONE, and all seven individual
+  weapons. Arrange and Noir offer ALL (default, with MG equipped) or NONE. Selections are separate
+  per mode and apply again on Restart. Arcade and Arrange can still select a Play Data slot.
 * **KURO Black Label RANK bar** (with `--bl-rom`): shown when enabled, centred under the high score as in Black
   Label — fill length, rank colours, the white flash at maximum rank and the fade when your ship is near it follow
   Black Label's code. The frame and plate use your ROM's artwork. KURO hides the stage-name line with either gauge.
