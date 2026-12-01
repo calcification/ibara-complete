@@ -3,6 +3,7 @@
 
 #define MAIN_STATE 0x00338B08u
 #define FRONT_STATE 0x00338F58u
+#define RETAIL_SAVE 0x00338F8Cu /* 2 queued, 3 running */
 #define AUTO_BOMB_MAGIC 0x31424149u /* IAB1: the original three Auto Bomb bits */
 #define OPTIONS_MAGIC 0x32424149u  /* IAB2: packed preferences below */
 #define OPTIONS_DIR "BISLPM-66301KURO"
@@ -22,7 +23,7 @@ void kuro_apply_rank_flags(u32 flags);
 void arcade_slowdown_apply(u32 active);
 
 static struct { u32 magic, bits; } card_options;
-static u8 dirty;
+static u8 dirty, retail_queued;
 enum { OPT_COLD, OPT_IDLE, OPT_LOAD, OPT_SAVE };
 static u8 card_state;
 /* The Browser expects full-width Shift-JIS, as in the retail icon title. */
@@ -76,19 +77,31 @@ u32 settings_frame(void)
 		if (!mc_busy()) {
 			if (card_state == OPT_LOAD && mc_done() && mc_loaded() == sizeof card_options)
 				apply_options();
+			if (retail_queued) {
+				EE_RAM(u32, RETAIL_SAVE) = 2;
+				retail_queued = 0;
+			}
 			card_state = OPT_IDLE;
 		}
 		return 1;
 	}
 	if (EE_RAM(u32, MAIN_STATE) != 9u || mc_busy())
 		return 0;
-	if (card_state == OPT_COLD && EE_RAM(u32, FRONT_STATE) == 1u) {
+	const u32 front = EE_RAM(u32, FRONT_STATE);
+	if (card_state == OPT_COLD && front == 1u) {
 		if (mc_load(OPTIONS_DIR, OPTIONS_FILE, &card_options, sizeof card_options))
 			card_state = OPT_LOAD;
-	} else if (dirty && card_state == OPT_IDLE) {
+	} else if (dirty && card_state == OPT_IDLE &&
+	           (front == 2u || front == 9u) && EE_RAM(u32, RETAIL_SAVE) <= 2u) {
+		/* States 6/10 and their submenus are still editing. Wait for the
+		 * mode menu. If stock also queued a write on exit, keep its job
+		 * pending until this write releases the shared card service. */
 		card_options.magic = OPTIONS_MAGIC;
 		card_options.bits = current_options();
 		if (mc_save_settings(OPTIONS_DIR, OPTIONS_FILE, &card_options, sizeof card_options, options_title, OPTIONS_TITLE_BREAK)) {
+			retail_queued = EE_RAM(u32, RETAIL_SAVE) == 2u;
+			if (retail_queued)
+				EE_RAM(u32, RETAIL_SAVE) = 0;
 			card_state = OPT_SAVE;
 			dirty = 0;
 		}

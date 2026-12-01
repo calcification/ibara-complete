@@ -601,6 +601,7 @@ HOOKS["kuro"] = {
         (0x001CBE4C, 0x26F79220, "lo", "cfg_label"),
         (0x00128AE4, 0x8F828E80, "j", "arrange_health_gate"),
         (0x00128AE8, 0x04410003, "raw", 0),
+        (0x00139A4C, 0x0C04EBF0, "jal", "rpl_bomb_entry"),
         (0x0012A8E4, 0x0C04E5D4, "jal", "auto_bomb_entry"),
         (0x0012AB7C, 0x0C04E5D4, "jal", "auto_bomb_entry"),
     ],

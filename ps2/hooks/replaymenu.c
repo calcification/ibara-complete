@@ -71,7 +71,9 @@ static const u8 t_none[] = "\x83\x8A\x83\x76\x83\x8C\x83\x43\x82\xAA\x82\xA0\x82
 static const u8 t_fail[] = "\x83\x8D\x81\x5B\x83\x68\x82\xC9\x8E\xB8\x94\x73\x82\xB5\x82\xDC\x82\xB5\x82\xBD\x81\x42"; /* ロードに失敗しました。 */
 static const u8 t_card[] = "\x83\x81\x83\x82\x83\x8A\x81\x5B\x83\x4A\x81\x5B\x83\x68\x81\x69\x82\x6F\x82\x72\x82\x51\x81\x6A\x82\xAA\x8D\xB7\x82\xB3\x82\xEA\x82\xC4\x82\xA2\x82\xDC\x82\xB9\x82\xF1\x81\x42"; /* メモリーカード（ＰＳ２）が差されていません。 */
 
-static const u8 t_delete[] = "\x83\x8A\x83\x76\x83\x8C\x83\x43\x82\xF0\x8D\xED\x8F\x9C\x82\xB5\x82\xDC\x82\xB7\x82\xA9\x81\x48";
+static const u8 t_delete[] = "\x8D\xED\x8F\x9C\x82\xB5\x82\xDC\x82\xB7\x82\xA9\x81\x48"; /* 削除しますか？ */
+static const u8 t_delete_title[] = "\x83\x8A\x83\x76\x83\x8C\x83\x43"; /* リプレイ */
+static const u8 t_delete_keys[] = "\x82\x6E\x81\x40\x8C\x88\x92\xE8\x81\x40\x82\x77\x81\x40\x96\xDF\x82\xE9"; /* Ｏ 決定 Ｘ 戻る (the retail font has O/X glyphs) */
 static const u8 t_deleting[] = "\x8D\xED\x8F\x9C\x92\x86\x82\xC5\x82\xB7\x81\x42";
 static const u8 t_del_fail[] = "\x8D\xED\x8F\x9C\x82\xC9\x8E\xB8\x94\x73\x82\xB5\x82\xDC\x82\xB5\x82\xBD\x81\x42";
 enum { R_OFF, R_LIST, R_HEADS, R_SHOW, R_LOAD, R_MSG, R_START, R_CONFIRM, R_DELETE };
@@ -87,6 +89,7 @@ void rm_restart_noir(u32 side, u32 players)
 u32 rpl_play_difficulty(void);
 static u32 st, n, k, found, cur, top, wait;
 static u8 delete_yes;
+#define SAVE_QUESTION 0x002A9948u /* native message 11 */
 static u32 back_to_menu; /* a playback started from here: come back to this menu (its state), on REPLAY */
 static u32 menu_state;   /* 2 ARCADE / NOIR MODE, 9 ARRANGE MODE */
 #define ARRANGE_MENU 9u
@@ -434,6 +437,17 @@ void rm_flush(u32 a0, u32 a1)
 	u32 settings_card_saving(void);
 	if (settings_card_saving()) {
 		GAME_CALL2(0x001D05C0u, 14u, 0); /* retail memory-card SAVING dialog */
+	} else if (st == R_CONFIRM) {
+		/* Use the same native box and rose cursor as the replay save prompt.
+		 * Substitute its question only for this draw. */
+		const u32 old_title = EE_RAM(u32, SAVE_QUESTION + 4u);
+		const u32 old_question = EE_RAM(u32, SAVE_QUESTION + 8u);
+		EE_RAM(u32, SAVE_QUESTION + 4u) = (u32)t_delete_title;
+		EE_RAM(u32, SAVE_QUESTION + 8u) = (u32)t_delete;
+		GAME_CALL2(0x001D05C0u, 11u, !delete_yes);
+		EE_RAM(u32, SAVE_QUESTION + 4u) = old_title;
+		EE_RAM(u32, SAVE_QUESTION + 8u) = old_question;
+		replay_text(t_delete_keys, 136, 224, 0x00808080u);
 	} else if (st != R_OFF && st != R_START) {
 		u32 i, y = 152;
 		((void (*)(u32, u32, u32, u32, u32))PANEL)(88, 136, 496, 176, 0x00808080u);
@@ -443,12 +457,6 @@ void rm_flush(u32 a0, u32 a1)
 			for (i = 0; i < SHOWN && top + i < n; i++)
 				draw_entry(top + i, y + 16u * i, top + i == cur ? 0x00808080u : 0x00404040u);
 			replay_label("SQUARE DELETE", 152, y + 16u * SHOWN, 0x00808080u);
-		} else if (st == R_CONFIRM) {
-			draw_entry(cur, y, 0x00808080u);
-			replay_text(t_delete, 136, y + 24u, 0x00808080u);
-			replay_label("YES", 212, y + 54u, delete_yes ? 0x00808080u : 0x00404040u);
-			replay_label("NO", 362, y + 54u, delete_yes ? 0x00404040u : 0x00808080u);
-			replay_label("CIRCLE OK  CROSS BACK", 136, y + 96u, 0x00808080u);
 		} else {
 			((void (*)(u32, const u8 *, u32, u32, u32, u32))TEXT)(2, msg, 136, y, 0x00808080u, 0);
 		}

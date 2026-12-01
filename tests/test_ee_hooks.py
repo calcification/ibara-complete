@@ -219,6 +219,7 @@ class BuildTests(unittest.TestCase):
         self.assertFalse({0x0012C394, 0x0012C3BC} & set(by_site))  # native score calls, no fixed XTC text
         self.assertEqual(static[0x0012E1E4], (0x144000F9, 0x144000F9))
         self.assertEqual(static[0x0012E47C], (0x14400022, 0x14400022))
+        self.assertEqual(static[0x00139A4C], (hooks.jal(0x0013AFC0), hooks.jal(b["syms"]["rpl_bomb_entry"])))
         self.assertEqual(static[0x0012CF2C], (0x0000302D, 0x24060002))
         self.assertEqual(static[0x0012C31C], (0x24030002, 0x24030004))
         self.assertEqual(by_site[0x0012E1AC], (hooks.jal(0x0012C220), hooks.jal(b["syms"]["sel_pause"])))

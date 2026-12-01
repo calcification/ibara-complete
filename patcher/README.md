@@ -36,13 +36,14 @@ deleted if it doesn't match. Keep it to yourself: it contains the game.
   Stage 2 includes the boss's breakable armor. The display uses Arrange's original HUD sprites and gives
   the Stage 6 rose core a fresh bar.
 * **AUTO BOMB.** A hit can use a full bomb to save the ship and drains the player's entire bomb and fragment stock.
-  Fragments alone never trigger it. Protection follows the normal bomb's active object. The added CONFIG rows
-  show the game's saving dialog while their settings are written. The settings save appears as IBARA / SETTINGS in the PS2 Browser.
+  Fragments alone never trigger it. Protection follows the normal bomb's active object. The added CONFIG settings
+  are saved when you leave CONFIG, during the same menu exit as stock settings. The added settings save appears
+  as IBARA / SETTINGS in the PS2 Browser.
   An existing untitled entry gets its title the next time you change and save one of the added CONFIG options.
 * **Noir Restart.** In a normal game, Restart starts a fresh run from the takeoff and lets you choose the ship again.
   The ship selector plays its own theme where available. Practice retains its selected stage.
 * **Replays.** Restarting discards the previous attempt, and the new Noir run records from Stage 1. The replay menu
-  puts the date, stage, and score in separate columns. Square opens replay deletion with No selected.
+  puts the date, stage, and score in separate columns. Square opens the native confirmation dialog with No selected.
   Use Left / Right to choose, Circle to confirm, and Cross to back out. Exiting playback stops the stage music.
 * **Arcade slowdown test:** In ARCADE MODE → CONFIG, select SLOWDOWN and press Circle.
   It starts OFF and uses the original PS2 timing. With it ON, press **L2 + R2** together during active

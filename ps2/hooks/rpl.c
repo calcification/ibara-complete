@@ -24,10 +24,12 @@
 #define ATTRACT    0x00338E7Cu
 #define MAIN_STATE 0x00338B08u
 #define PADBLK     0x00341FA0u
-#define FIELDS     18u /* 2 ports x (current, pressed, repeat), 2 players x 5 words, rank change (2 halves) */
+#define LOADER_WAIT 0x00338F40u
+#define BOMB_WAIT_FIELD 18u
+#define FIELDS     19u /* pad words, player buttons, rank delta, bomb inhibition during loading */
 
 #define RPL_MAGIC  0x42464249u /* "IBFB" */
-#define RPL_FORMAT 7u           /* 7: full-bomb Auto Bomb rules, same header and stream */
+#define RPL_FORMAT 8u           /* 8: records whether loading inhibits bombs */
 /* header + stream, below the memory card buffers (mcfile.c, 0x01E80000). The game's stage data grows up from about
  * 0x00980000 and reached 0x01740000 at Stage 4 in PCSX2: a buffer at 0x01700000 (K63-K66) was overwritten by Stage 4's
  * load and the recorder's header writes corrupted it, freezing the game after the Stage 3 boss. */
@@ -124,12 +126,15 @@ static void fields(u16 *f, u32 rank_change)
 			f[6 + p * 5 + i] = EE_RAM(u16, PS2_PLAYER_BASE + p * PS2_PLAYER_STRIDE + PS2_PLAYER_HELD + 2u * i);
 	f[16] = (u16)rank_change;
 	f[17] = (u16)(rank_change >> 16);
+	f[BOMB_WAIT_FIELD] = EE_RAM(u32, LOADER_WAIT) != 0u;
 }
 
+static u8 bomb_wait_applied;
 static u16 prev_applied; /* the current word applied for port 0 at this update */
 static void apply(const u16 *f)
 {
 	prev_applied = f[0];
+	bomb_wait_applied = (u8)f[BOMB_WAIT_FIELD];
 	u32 p, i;
 	for (p = 0; p < 2; p++) {
 		EE_RAM(u32, PADBLK + p * 0x50u + 0x0u) = f[p * 3 + 0];
@@ -148,6 +153,25 @@ static void apply(const u16 *f)
 static u16 gate_ev[2][256];  /* recording: [0] this update's gates; playback: [ev_nx] the coming update's, else this one's */
 static u32 gate_cnt[2], gate_i;
 static u8 ev_nx, in_update, gates_on;
+
+u32 rpl_bomb_wait(void)
+{
+	if (cur == RPL_PLAY && in_update && HEAD->version >= 8u)
+		return bomb_wait_applied;
+	return EE_RAM(u32, LOADER_WAIT);
+}
+
+void rpl_bomb_trigger(u32 side)
+{
+	/* FF27 sets the real loader wait flag. The loader releases it on
+	 * its own clock. Match the recorded answer for the bomb routine
+	 * only, leaving the live flag in place for the loader itself. */
+	const u32 live = EE_RAM(u32, LOADER_WAIT);
+	EE_RAM(u32, LOADER_WAIT) = rpl_bomb_wait();
+	((void (*)(u32))0x0013AFC0u)(side);
+	EE_RAM(u32, LOADER_WAIT) = live;
+}
+
 
 static void decode(void)
 {
@@ -925,6 +949,7 @@ u32 rpl_may_update(void)
 __asm__(
 	".set push\n.set noreorder\n.set noat\n"
 	/* 0x00135D70's first word is `j rpl_res_entry` (its second, `dsll32 v0,a0,16`, runs in the delay slot) */
+	GATE_ENTRY("rpl_bomb_entry", "rpl_bomb_trigger")
 	GATE_ENTRY("rpl_res_entry", "rpl_gate_res")
 	GATE_ENTRY("rpl_gate_bg_entry", "rpl_gate_bg")
 	GATE_ENTRY("rpl_gate_queue_entry", "rpl_gate_queue")

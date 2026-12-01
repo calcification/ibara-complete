@@ -176,9 +176,9 @@ both players' scores as well as the seed and stage tick.
 
 ### Delete from the replay list
 
-Highlight a replay and press Square. The confirmation shows the
-selected save's date, stage and score. Use shot to delete or bomb to
-return to the list. The operation deletes that replay's recovery copy,
+Highlight a replay and press Square. The native confirmation dialog
+defaults to No. Use Left or Right to select an answer, Circle to
+confirm, or Cross to return to the list. The operation deletes that replay's recovery copy,
 main file and icon files, then removes its empty folder. It only
 accepts the game's replay folder names and refreshes the list from
 the card. An incomplete deletion can leave a folder. The replay list
@@ -213,3 +213,35 @@ The delete test used a copy of the Noir memory card. Cancel returned
 to the same replay row. Confirm removed the replay folder and produced
 the empty list message. The original retail save matched byte for byte
 and the memory-card allocation check found zero problems.
+
+## Format 8 and the Stage 1 bomb timing
+
+The K77 trace reproduced score drift in Noir after an Arcade run ended
+and after an Arcade run was exited. Cold Noir reproduced it too.
+During Stage 1, the first differing player field was the bomb charge
+byte at player offset `0x268` at update 377. The recording still had
+zero, while playback had one. The first score difference was at update
+415, with the same RNG, stage tick and zero input decoding errors.
+
+The script's texture-queue wait sets the native loading flag
+`0x00338F40`. Even when the replay matches the script's decisions, the
+flag can clear on a different gameplay update. The native bomb routine
+uses it to decide whether charging or releasing a bomb is allowed.
+Format 8 stores this condition in the existing three-byte change mask
+at bit 18. Manual and automatic bombing consult the recorded condition
+during playback. The script, texture loader and display continue to use
+the live flag. Older files remain readable and use their original logic
+because they lack the extra value.
+
+PCSX2 2.8.2 ran fresh Noir recordings through the real save and replay
+menus on disposable memory cards. The route held Bomb across the
+Stage 1 texture wait and changed direction several times. A diagnostic
+requested the normal game-over teardown. All eight gameplay pool hashes
+and the score, RNG and tick matched at every sampled update.
+
+| Before recording in Noir | Matching updates |
+| --- | ---: |
+| Cold boot | 1,480 |
+| Arcade run ended | 1,480 |
+| Arcade run exited from pause | 1,481 |
+| Arcade restarted, then exited from pause | 1,480 |

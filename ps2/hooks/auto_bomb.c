@@ -4,7 +4,6 @@
 #define MAIN_STATE 0x00338B08u
 #define ATTRACT 0x00338E7Cu
 #define SCENE 0x00338E9Cu
-#define LOADER_WAIT 0x00338F40u
 #define BOMB_RELEASED 0x252u
 #define BOMB_CHARGE 0x268u
 #define BOMB_BUTTON 0x20u
@@ -12,6 +11,8 @@
 extern u32 kuro_on;
 u32 rpl_auto_bomb(u32 mode, u32 live);
 u32 rpl_legacy_auto_bomb(void);
+u32 rpl_bomb_wait(void);
+void rpl_bomb_trigger(u32 side);
 static u32 protected_by[2];
 
 void auto_bomb_reset(void)
@@ -69,7 +70,7 @@ static u32 try_bomb(u32 side)
 	/* Force a normal release, even if the player was charging a Hadou. */
 	EE_RAM(u8, player + BOMB_CHARGE) = 0;
 	EE_RAM(u16, player + BOMB_RELEASED) = released | BOMB_BUTTON;
-	((void (*)(u32))0x0013AFC0u)(side);
+	rpl_bomb_trigger(side);
 	EE_RAM(u16, player + BOMB_RELEASED) = released;
 	if (EE_RAM(u8, player + PS2_PLAYER_BOMBS) == bombs &&
 	    EE_RAM(u8, player + PS2_PLAYER_FRAGS) == fragments) {
@@ -93,7 +94,7 @@ void auto_bomb_hit(u32 side, u32 site)
 {
 	const u32 mode = kuro_on ? 2u : EE_RAM(u32, 0x00338F44u) != 0u;
 	if (side < 2u && EE_RAM(u32, MAIN_STATE) == 5u && !EE_RAM(u8, ATTRACT) &&
-	    EE_RAM(u8, SCENE) >= 2u && !EE_RAM(u32, LOADER_WAIT) && auto_bomb_enabled(mode) && try_bomb(side)) {
+	    EE_RAM(u8, SCENE) >= 2u && !rpl_bomb_wait() && auto_bomb_enabled(mode) && try_bomb(side)) {
 #ifdef AUTO_BOMB_TEST
 		auto_bomb_test_hits[site == 0x0012AB84u]++;
 #else

@@ -10,7 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
 from p2s_tools import load_ee
 
 HEADERS = (0x01D00000, 0x01700000)
-HEADER_SIZES = {2: 1408, 3: 1416, 4: 2396, 5: 2408, 6: 2412, 7: 2412}
+HEADER_SIZES = {2: 1408, 3: 1416, 4: 2396, 5: 2408, 6: 2412, 7: 2412, 8: 2412}
 RECORD = 0x01EA0000
 PLAYBACK = 0x01EB0000
 CHECKPOINT = struct.Struct("<4I")
