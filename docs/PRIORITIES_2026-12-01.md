@@ -32,7 +32,7 @@ from this branch.
 5. ~~Move the replay trace buffers~~ (done: `TRACE_LO` 0x01900000). Next, the full-length replay campaign:
    each mode through every stage transition, with per-update checkpoints and pool hashes. The traces overlap Stage 4's
    data today, so they are Stage 1 only.
-6. **Patch literal budget:** 78.8 KB of the 80 KiB cap. Shrink the hook image rather than raising the cap again.
+6. ~~Patch literal budget~~ (done, K82: our hook image 75 KB of 128 KB; other data 3.8 KB of a 16 KB game-data guard). Original: 78.8 KB of the 80 KiB cap. Shrink the hook image rather than raising the cap again.
 7. **Hardware regressions:**
    * a fresh replay after Pause → Restart; a replay after an Arcade finish
    * early exit and delete
@@ -61,3 +61,11 @@ from this branch.
   DATA 1) one row lower and the stage stays 1; the highlight and the cursor row disagree in Noir's shortened menu
   (`practice_loadout.c`, `PRACTICE_LOADOUT_PATCHES`). START POSITION is probably affected the same way. P0 for the next
   K79 pass; add to the hardware list.
+
+## Replay checker (K82)
+
+`WORK=<pcsx2 work dir> python3 tools/replay_check.py CARD.ps2 PATCHED.iso` plays every replay on a card image
+through the REPLAY menu in PCSX2 (cold boot each, frame limiter off) and reports updates played, the end checkpoint
+(score, seed, stage tick), stream errors and loader-gate counts. First run (test card): Arcade format 8 (2,315
+updates), Arcade format 2 (2,809) and Noir format 8 (1,853) all played to a matching end with no unmatched loader
+checks. Next: the user's hardware recordings through Stage 6.
