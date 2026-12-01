@@ -9,8 +9,10 @@
 #define PLAYER_STILL_HELD 0x250u
 #define PLAYER_RELEASED 0x252u
 #define SHOT_AND_BOMB 0x0030u
-#ifdef SLOWDOWN_HARDWARE
+#if defined(SLOWDOWN_HARDWARE) || defined(SLOWDOWN_ROUTE)
 #define PAD1_BUTTONS 0x00341FA0u
+#endif
+#ifdef SLOWDOWN_HARDWARE
 #define TOGGLE_BUTTONS 0x0A00u /* L2 | R2 in the retail pad word */
 #endif
 #ifdef SLOWDOWN_CAPTURE
@@ -48,6 +50,15 @@ struct workload_sample {
 _Static_assert(sizeof(struct workload_sample) == 36, "workload capture format");
 _Static_assert(CAPTURE_BASE + CAPTURE_LIMIT * sizeof(struct workload_sample) <= PS2_CAVE_END,
 	       "workload capture exceeds research cave");
+
+#ifdef SLOWDOWN_ROUTE
+#define ROUTE_BASE (CAPTURE_BASE + CAPTURE_LIMIT * sizeof(struct workload_sample))
+struct route_sample {
+	u32 buttons, player_flags, score;
+};
+_Static_assert(ROUTE_BASE + CAPTURE_LIMIT * sizeof(struct route_sample) <= PS2_CAVE_END,
+	       "route capture exceeds research cave");
+#endif
 
 #ifdef SLOWDOWN_CYCLES
 #define CYCLE_BASE (CAPTURE_BASE + CAPTURE_LIMIT * sizeof(struct workload_sample))
@@ -110,6 +121,8 @@ volatile struct slowdown_probe arcade_slowdown __attribute__((section(".hookhdr"
 	.capture_signature = 0x35544C53u, /* SLT5 */
 #elif defined(SLOWDOWN_CYCLES)
 	.capture_signature = 0x34544C53u, /* SLT4 */
+#elif defined(SLOWDOWN_ROUTE)
+	.capture_signature = 0x36544C53u, /* SLT6 */
 #elif defined(SLOWDOWN_CAPTURE)
 	.capture_signature = 0x33544C53u, /* SLT3 */
 #endif
@@ -252,6 +265,12 @@ static inline void record_workload(u8 scene, u32 holding)
 	marks->complete = 0;
 	arcade_slowdown_cycle_row = (u32)marks;
 #endif
+#ifdef SLOWDOWN_ROUTE
+	volatile struct route_sample *route = (volatile struct route_sample *)ROUTE_BASE + index;
+	route->buttons = EE_RAM(u32, PAD1_BUTTONS);
+	route->player_flags = EE_RAM(u32, player);
+	route->score = EE_RAM(u32, player + PS2_PLAYER_SCORE);
+#endif
 	arcade_slowdown.samples = index + 1;
 }
 #endif
@@ -281,6 +300,13 @@ u32 arcade_slowdown_step(u32 native_update)
 			  EE_RAM(u32, PS2_PLAYER_BASE + PS2_PLAYER_STRIDE);
 
 	arcade_slowdown.holding = 0;
+#ifdef SLOWDOWN_ROUTE
+	/* The ordinary profiling capture omits invulnerability and transition
+	 * samples. Input comparisons need every Stage 1 gameplay update. */
+	if (recording && native_update && scene == 2u && !EE_RAM(u8, ATTRACT) && !EE_RAM(u32, ARRANGE))
+		record_workload(scene, 0);
+	return native_update;
+#endif
 	if (!native_update || scene < 2 || scene > 7 || EE_RAM(u8, ATTRACT) ||
 	    EE_RAM(u32, ARRANGE) || EE_RAM(u32, TRANSITION) || !(ships & PLAYER_CAN_BE_HIT)) {
 		arcade_slowdown.pending[0] = (struct pad_edges){0};

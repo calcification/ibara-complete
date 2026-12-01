@@ -364,6 +364,8 @@ results measure different builds. The post-release CI artifact download was unav
 
 ### Base Ibara Stage 1 reference
 
+For native MAME recording and PCSX2 playback, see the [300-frame input route](INPUT_ROUTE.md).
+
 Run from the repository root with a clean MAME configuration and NVRAM directory. The fixture
 coins in, starts P1, and captures 300 refresh intervals beginning at the first live hostile shot
 in Stage 1. It requests left, right, and shot on fixed refreshes and reads game state without

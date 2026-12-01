@@ -32,6 +32,7 @@ def main():
     parser.add_argument("--output", type=Path, required=True, help="PCSX2 cheats folder or hardware JSON path")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--capture", action="store_true", help="add the research workload recorder")
+    mode.add_argument("--capture-route", action="store_true", help="record Stage 1 inputs and workload through respawns")
     mode.add_argument("--measure-cycles", action="store_true", help="record workload and EE phase timing")
     mode.add_argument("--measure-draw-passes", action="store_true", help="record EE draw-pass timing and sprite slots")
     mode.add_argument("--export-hardware", action="store_true", help="export the controller-triggered hook")
@@ -41,9 +42,11 @@ def main():
         parser.error("the MIPS n32 cross toolchain is required")
     retail = pnach.load_elf(args.retail)
     profile = dict(PROFILE)
-    capture = args.capture or args.measure_cycles or args.measure_draw_passes
+    capture = args.capture or args.capture_route or args.measure_cycles or args.measure_draw_passes
     if capture:
         profile.update(title="Arcade slowdown workload recorder", defines=["SLOWDOWN_CAPTURE"])
+    if args.capture_route:
+        profile["defines"].append("SLOWDOWN_ROUTE")
     if args.measure_cycles or args.measure_draw_passes:
         profile["title"] = "Arcade slowdown EE cycle recorder"
         profile["defines"].append("SLOWDOWN_CYCLES")

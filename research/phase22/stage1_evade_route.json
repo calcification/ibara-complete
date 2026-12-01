@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "name": "ibara_arcade_stage1",
+  "anchor": "stage1_first_live_hostile_shot",
+  "segments": [
+    [8, []],
+    [72, ["left", "shot"]],
+    [50, ["right", "shot"]],
+    [15, ["shot"]],
+    [6, ["shot", "bomb"]],
+    [89, ["shot"]],
+    [60, []]
+  ]
+}

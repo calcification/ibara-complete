@@ -29,6 +29,8 @@ PRACTICE = 0x00338FA4
 ROW = struct.Struct("<IIIii6H4B")
 CYCLE_ROW = struct.Struct("<5I")
 DRAW_PASS_ROW = struct.Struct("<12I")
+ROUTE_ROW = struct.Struct("<3I")
+ROUTE_HEADER = ("raw_pad_buttons", "player_flags", "score")
 CYCLE_BASE = CAPTURE_BASE + CAPTURE_LIMIT * ROW.size
 HEADER = (
     "outer_loop", "gameplay_tick", "inverted_rank", "player_x_16_16", "player_y_16_16",
@@ -44,7 +46,7 @@ DRAW_PASS_HEADER = (
 
 def verify_probe(pine):
     signature = pine.read(CAPTURE_SIGNATURE)
-    if signature not in (0x31544C53, 0x32544C53, 0x33544C53, 0x34544C53, 0x35544C53):
+    if signature not in (0x31544C53, 0x32544C53, 0x33544C53, 0x34544C53, 0x35544C53, 0x36544C53):
         raise ValueError("load the S01 workload or cycle recorder")
     return (signature >> 24) - ord("0")
 
@@ -65,6 +67,8 @@ def cadence_mask(ticks):
 
 def arm(pine, bomb_delay=None, charge_ticks=0, shot_ticks=0, cadence=None):
     version = verify_probe(pine)
+    if version == 6 and bomb_delay is not None:
+        raise ValueError("the Stage 1 route recorder observes the controller; it does not inject bombs")
     if shot_ticks < 0 or (shot_ticks and bomb_delay is None):
         raise ValueError("use a nonnegative shot duration and schedule a bomb when firing")
     if shot_ticks and version < 2:
@@ -118,8 +122,10 @@ def read_sample_buffer(pine, base, layout, count):
     return rows
 
 
-def read_rows(pine, *, cycles=False, draw_passes=False):
+def read_rows(pine, *, cycles=False, draw_passes=False, route=False):
     version = verify_probe(pine)
+    if route != (version == 6):
+        raise ValueError("use --route exactly with the --capture-route profile")
     if draw_passes and version < 5:
         raise ValueError("draw-pass export requires the S01 profile built with --measure-draw-passes")
     if cycles and version < 4:
@@ -129,6 +135,9 @@ def read_rows(pine, *, cycles=False, draw_passes=False):
     if count > CAPTURE_LIMIT:
         raise ValueError("invalid sample count")
     rows = read_sample_buffer(pine, CAPTURE_BASE, ROW, count)
+    if route:
+        marks = read_sample_buffer(pine, CYCLE_BASE, ROUTE_ROW, count)
+        return [(*row, *mark) for row, mark in zip(rows, marks)]
     if not (cycles or draw_passes):
         return rows
     layout = DRAW_PASS_ROW if version >= 5 else CYCLE_ROW
@@ -193,6 +202,7 @@ def main():
     save = subcommands.add_parser("export", help="stop recording and write CSV")
     save.add_argument("csv", type=Path)
     format_flags = save.add_mutually_exclusive_group()
+    format_flags.add_argument("--route", action="store_true", help="include raw pads, player flags and score")
     format_flags.add_argument("--cycles", action="store_true", help="include timing from --measure-cycles")
     format_flags.add_argument("--draw-passes", action="store_true", help="include timing and sprite slots by draw pass")
     timing = subcommands.add_parser("timing", help="extract a timing window from a workload CSV")
@@ -221,8 +231,10 @@ def main():
                     cadence = next(iter(windows.values()))
                 arm(pine, args.bomb_delay, args.charge_ticks, args.shot_ticks, cadence)
             else:
-                rows = read_rows(pine, cycles=args.cycles, draw_passes=args.draw_passes)
+                rows = read_rows(pine, cycles=args.cycles, draw_passes=args.draw_passes, route=args.route)
                 columns = HEADER
+                if args.route:
+                    columns += ROUTE_HEADER
                 if args.cycles or args.draw_passes:
                     columns += CYCLE_HEADER
                 if args.draw_passes:
