@@ -27,9 +27,7 @@ score confirmed two writes at 0x0C07E48E in the rose pickup handler.
 
 The PS2 uses selector 0 at 0x00121FC0 for this visual change, which
 dispatches through the retail erase table at 0x00205690 and skips
-the item constructor. Porting the arcade boss-clear rose drops,
-including how the clear count sets their level, remains a separate
-gameplay item.
+the item constructor. See the [boss-clear rose tests](BOSS_CANCEL_ROSES.md) for the drop rule, smallest pickup tier, and score-popup delay.
 
 ## PS2 validation
 
