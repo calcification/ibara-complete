@@ -145,8 +145,9 @@ class BuildTests(unittest.TestCase):
             self.skipTest(f"ps2/prebuilt/{key}.json was built with {committed.get('toolchain') or 'an unrecorded toolchain'}"
                           f"; local is {hooks.toolchain_id()}")
         b = hooks.build_hook(key, Path(self.tmp.name), hooks.BAKE_BASE, hooks.BAKE_END)
-        self.assertEqual(hooks.export_bake(b), committed,
-                         f"ps2/prebuilt/{key}.json is stale: run python3 scripts/build_ee_hooks.py")
+        # (assertEqual's diff of two ~20,000-word images takes minutes)
+        self.assertTrue(hooks.export_bake(b) == committed,
+                        f"ps2/prebuilt/{key}.json is stale: run python3 scripts/build_ee_hooks.py")
 
     def test_prebuilt_bl_mode_matches_sources(self):
         self._check_prebuilt("bl_mode")
@@ -186,7 +187,6 @@ class BuildTests(unittest.TestCase):
         leaf = {"frame_hook", "kuro_frame", "kuro_set", "isolate_config", "isolate_practice", "kuro_enter", "kuro_leave", "kuro_enter_entry",
                 "kuro_leave_entry", "xtc_reset", "video_frame", "video_apply", "fix_one_env", "fix_full_frame_env",
                 "opt_set", "cfg_value", "cfg_set_noir", "cfg_toggle_row",
-                "arcade_slowdown_apply", "arcade_slowdown_reset_manual",
                 "cfg_toggle", "arr_practice", "cfg_accept_entry", "arrcfg_value", "arrcfg_cycle", "arr_rules_apply",
                 "arrcfg_accept_entry", "arr_rules_entry", "prac_start", "prac_exit_state", "arr_accept_entry",
                 "hdr_state", "bomb_d_kind", "frontend_rank_bar", "bl_rank_bar", "bl_rank_bar_off", "sel_menu", "sel_start_stub",

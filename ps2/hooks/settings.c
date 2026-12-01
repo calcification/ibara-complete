@@ -16,11 +16,10 @@ u32 mc_done(void);
 u32 mc_loaded(void);
 void mc_tick(void);
 
-extern u32 opt_auto_bomb_bits, opt_health_bars, opt_slowdown;
+extern u32 opt_auto_bomb_bits, opt_health_bars;
 extern u8 arr_stock, arr_bomb, arr_extend, arr_continue;
 u32 kuro_rank_flags(void);
 void kuro_apply_rank_flags(u32 flags);
-void arcade_slowdown_apply(u32 active);
 
 static struct { u32 magic, bits; } card_options;
 static u8 dirty, retail_queued;
@@ -36,7 +35,7 @@ void settings_changed(void) { dirty = 1; }
 static u32 current_options(void)
 {
 	return opt_auto_bomb_bits | opt_health_bars << 3 | kuro_rank_flags() << 6 |
-	       opt_slowdown << 8 | (u32)arr_stock << 9 | (u32)arr_bomb << 12 |
+	       (u32)arr_stock << 9 | (u32)arr_bomb << 12 |
 	       (u32)arr_extend << 15 | (u32)arr_continue << 18;
 }
 
@@ -54,13 +53,12 @@ static void apply_options(void)
 
 	opt_auto_bomb_bits = bits & 7u;
 	opt_health_bars = bits >> 3 & 7u;
-	opt_slowdown = bits >> 8 & 1u;
+	/* bit 8 was Arcade SLOWDOWN (removed until it returns as an all-modes option): ignored */
 	arr_stock = (u8)stock;
 	arr_bomb = (u8)bomb;
 	arr_extend = (u8)(bits >> 15 & 7u);
 	arr_continue = (u8)(bits >> 18 & 1u);
-	/* Loaded in Mode Select before gameplay. The rank setter flushes both code edits. */
-	arcade_slowdown_apply(opt_slowdown);
+	/* Loaded in Mode Select before gameplay. The rank setter flushes the code edits. */
 	kuro_apply_rank_flags(bits >> 6 & 3u);
 }
 

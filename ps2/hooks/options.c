@@ -29,8 +29,7 @@ static const u32 g_word[2][5] = {
 
 const char rank_label[] = "RANK GAUGE"; /* label-table word 0x002A9238 */
 /* Help text, Shift-JIS: "ランクゲージの表示を" / (retail) "設定できます。" */
-#ifdef ARCADE_SLOWDOWN_CONFIG
-const char slowdown_label[] = "SLOWDOWN";
+#ifdef CONFIG_ROWS
 #ifdef AUTO_BOMB_CONFIG
 const char auto_bomb_label[] = "AUTO BOMB";
 static const char auto_bomb_help[] = "\x83\x49\x81\x5B\x83\x67\x83\x7B\x83\x80\x82\xF0";
@@ -38,12 +37,9 @@ extern u32 opt_auto_bomb_bits;
 void auto_bomb_toggle(u32 mode);
 void settings_changed(void);
 #endif
-const char slowdown_help[] = "\x83\x58\x83\x8d\x81\x5b\x83\x5f\x83\x45\x83\x93\x82\xf0"; /* スローダウンを */
 extern const char noir_return_help[];
 extern u32 kuro_on;
-void arcade_slowdown_apply(u32 active);
 u32 cfg_rank_enabled = 1u;
-u32 opt_slowdown;
 #endif
 
 #ifdef HEALTH_BARS_CONFIG
@@ -55,7 +51,7 @@ const char *cfg_label[] = {
 	(const char *)0x00302110u, (const char *)0x00302120u,
 	(const char *)0x00302130u, (const char *)0x00302138u,
 	rank_label, (const char *)0x00301CC0u, (const char *)0x00301CE0u,
-	slowdown_label, auto_bomb_label, health_bars_label, (const char *)0x00301C50u,
+	auto_bomb_label, health_bars_label, (const char *)0x00301C50u, (const char *)0x00301C50u,
 };
 #endif
 
@@ -63,7 +59,7 @@ static const char rank_help[] = "\x83\x89\x83\x93\x83\x4e\x83\x51\x81\x5b\x83\x5
 
 /* Two help lines per row (retail 0x002A9310 holds 9 rows, with the next table right after it). */
 #ifdef KURO_PRESENTATION
-#ifdef ARCADE_SLOWDOWN_CONFIG
+#ifdef CONFIG_ROWS
 const char *cfg_desc[] = {
 #else
 const char *cfg_desc[20] = {
@@ -80,8 +76,7 @@ const char *const cfg_desc[20] = {
 	rank_help, (const char *)0x00302300u,                 /* RANK GAUGE */
 	(const char *)0x003023E0u, (const char *)0x00302400u, /* FIGHTER TYPE */
 	(const char *)0x00302420u, (const char *)0x00302400u, /* KEY CONFIG */
-#ifdef ARCADE_SLOWDOWN_CONFIG
-	slowdown_help, (const char *)0x00302300u,              /* SLOWDOWN */
+#ifdef CONFIG_ROWS
 #ifdef AUTO_BOMB_CONFIG
 	auto_bomb_help, (const char *)0x00302300u,
 #endif
@@ -109,18 +104,16 @@ void opt_set(u32 on)
 	flush_option_edits();
 }
 
-#ifdef ARCADE_SLOWDOWN_CONFIG
-/* Arcade and Noir share the retail CONFIG routine. Noir uses the shorter
- * list with AUTO BOMB in Arcade's SLOWDOWN slot. kuro_set flushes these edits.
+#ifdef CONFIG_ROWS
+/* Arcade and Noir share the retail CONFIG routine and one layout (Arcade's SLOWDOWN row is out until slowdown returns
+ * as an all-modes option); only the help texts differ. kuro_set flushes these edits.
  */
 void cfg_set_noir(u32 noir)
 {
 	const u32 fighter = 6u + cfg_rank_enabled;
-	const u32 slowdown = fighter + 2u;
-	const u32 auto_bomb = slowdown + !noir;
+	const u32 auto_bomb = fighter + 2u;
 	const u32 health_bars = auto_bomb + 1u;
 	const u32 exit = health_bars + 1u;
-	cfg_label[slowdown] = slowdown_label;
 	cfg_label[auto_bomb] = auto_bomb_label;
 	cfg_label[health_bars] = health_bars_label;
 	cfg_label[exit] = (const char *)0x00301C50u;
@@ -130,15 +123,12 @@ void cfg_set_noir(u32 noir)
 	EE_RAM(u32, 0x001CC290u) = 0x24020000u | exit;
 	cfg_desc[fighter * 2u] = (const char *)(noir ? 0x003023F2u : 0x003023E0u);
 	cfg_desc[(fighter + 1u) * 2u] = (const char *)(noir ? 0x00302432u : 0x00302420u);
-	cfg_desc[slowdown * 2u] = slowdown_help;
-	cfg_desc[slowdown * 2u + 1u] = (const char *)0x00302300u;
 	cfg_desc[auto_bomb * 2u] = auto_bomb_help;
 	cfg_desc[auto_bomb * 2u + 1u] = (const char *)0x00302300u;
 	cfg_desc[health_bars * 2u] = health_bars_help;
 	cfg_desc[health_bars * 2u + 1u] = (const char *)0x00302300u;
 	cfg_desc[exit * 2u] = noir ? noir_return_help : (const char *)0x00301EF0u;
 	cfg_desc[exit * 2u + 1u] = (const char *)0x00301F10u;
-	arcade_slowdown_apply(!noir && opt_slowdown);
 }
 #endif
 
@@ -149,12 +139,10 @@ const char *cfg_value(u32 row, u32 cont, const char *cur)
 	const char *const *names = (const char *const *)ON_OFF_NAMES;
 	if (row == 5u)
 		return names[cont];
-#ifdef ARCADE_SLOWDOWN_CONFIG
-	if (!kuro_on && row == 8u + cfg_rank_enabled)
-		return names[opt_slowdown];
-	if (row == 8u + cfg_rank_enabled + !kuro_on)
+#ifdef CONFIG_ROWS
+	if (row == 8u + cfg_rank_enabled)
 		return names[(opt_auto_bomb_bits >> (kuro_on ? 2u : 0u)) & 1u];
-	if (row == 9u + cfg_rank_enabled + !kuro_on)
+	if (row == 9u + cfg_rank_enabled)
 		return names[(opt_health_bars >> (kuro_on ? 2u : 0u)) & 1u];
 	if (cfg_rank_enabled && row == 6u)
 #else
@@ -170,27 +158,98 @@ void cfg_toggle(void)
 	GAME_SOUND(95, 36);
 }
 
-#ifdef ARCADE_SLOWDOWN_CONFIG
-void cfg_toggle_row(u32 row)
+#ifdef CONFIG_ROWS
+/* Our rows open the retail CONFIG edit popup, as CONTINUE does (0x001CC3C4): $gp-28052 the row being edited,
+ * $gp-26712 row + 1 (the rows below make room), $gp-26704 the values - 1 (lines to open), $gp-26720 the current value.
+ * The popup's list comes from cfg_popup_for (cfg_popup_entry, after the retail per-row list choice at 0x001CBC48),
+ * and its Circle commit reaches cfg_popup_commit (cfg_commit_entry, the retail commit's common exit 0x001CC0E0). */
+#define EDIT_ROW   0x00338F5Cu /* $gp-28052 */
+#define EDIT_ID    0x00339498u /* $gp-26712 */
+#define EDIT_LINES 0x003394A0u /* $gp-26704 */
+#define EDIT_VALUE 0x00339490u /* $gp-26720 */
+struct cfg_popup { u32 count; const char *const *names; };
+static const struct cfg_popup on_off = {2u, (const char *const *)ON_OFF_NAMES};
+
+/* The value (0 OFF, 1 ON) of one of our rows, or 2 for a retail row. */
+static u32 cfg_row_value(u32 row)
 {
-	if (row == 8u + cfg_rank_enabled + !kuro_on) {
-		auto_bomb_toggle(kuro_on ? 2u : 0u);
-		GAME_SOUND(95, 36);
-	} else if (row == 9u + cfg_rank_enabled + !kuro_on) {
-		opt_health_bars ^= kuro_on ? 4u : 1u;
-		GAME_SOUND(95, 36);
-	} else if (cfg_rank_enabled && row == 6u) {
-		cfg_toggle();
-	} else if (!kuro_on && row == 8u + cfg_rank_enabled) {
-		opt_slowdown ^= 1u;
-		arcade_slowdown_apply(opt_slowdown);
-		flush_option_edits();
-		GAME_SOUND(95, 36);
-	} else {
+	const u32 mode = kuro_on ? 2u : 0u;
+	if (row == 8u + cfg_rank_enabled)
+		return opt_auto_bomb_bits >> mode & 1u;
+	if (row == 9u + cfg_rank_enabled)
+		return opt_health_bars >> mode & 1u;
+	if (cfg_rank_enabled && row == 6u)
+		return opt_gauge & 1u;
+	return 2u;
+}
+
+const struct cfg_popup *cfg_popup_for(u32 row)
+{
+	return cfg_row_value(row) < 2u ? &on_off : 0;
+}
+
+void cfg_open_row(u32 row)
+{
+	const u32 value = cfg_row_value(row);
+	if (value > 1u)
 		return;
-	}
+	EE_RAM(u32, EDIT_ROW) = row;
+	EE_RAM(u32, EDIT_ID) = row + 1u;
+	EE_RAM(u32, EDIT_LINES) = on_off.count - 1u;
+	EE_RAM(u32, EDIT_VALUE) = value;
+	GAME_SOUND(95, 36);
+}
+
+void cfg_popup_commit(u32 row, u32 value)
+{
+	const u32 mode = kuro_on ? 2u : 0u;
+	if (cfg_row_value(row) > 1u)
+		return;
+	value &= 1u;
+	if (row == 8u + cfg_rank_enabled)
+		opt_auto_bomb_bits = (opt_auto_bomb_bits & ~(1u << mode)) | value << mode;
+	else if (row == 9u + cfg_rank_enabled)
+		opt_health_bars = (opt_health_bars & ~(1u << mode)) | value << mode;
+	else
+		opt_set(value);
 	settings_changed();
 }
+
+__asm__(
+	".set push\n.set noreorder\n"
+	/* replaces `andi v0,s2,1` / `bnez v0,0x001CC05C` at 0x001CBC48: our row's list in s3 (names) / s0 (count) */
+	".globl cfg_popup_entry\n"
+	"cfg_popup_entry:\n"
+	"	addiu	$29, $29, -16\n"
+	"	sd	$31, 0($29)\n"
+	"	jal	cfg_popup_for\n"
+	"	lw	$4, -28052($28)\n"
+	"	ld	$31, 0($29)\n"
+	"	beqz	$2, 1f\n"
+	"	addiu	$29, $29, 16\n"
+	"	lw	$16, 0($2)\n"
+	"	lw	$19, 4($2)\n"
+	"1:	andi	$2, $18, 1\n"
+	"	bnez	$2, 2f\n"
+	"	nop\n"
+	"	j	0x001CBC54\n"
+	"	nop\n"
+	"2:	j	0x001CC05C\n"
+	"	nop\n"
+	/* replaces `li v0,1` at 0x001CC0E0 (its delay slot `li a0,95` runs first): the commit's common exit */
+	".globl cfg_commit_entry\n"
+	"cfg_commit_entry:\n"
+	"	addiu	$29, $29, -16\n"
+	"	sd	$31, 0($29)\n"
+	"	lw	$4, -28052($28)\n"
+	"	jal	cfg_popup_commit\n"
+	"	lw	$5, -26720($28)\n"
+	"	ld	$31, 0($29)\n"
+	"	addiu	$29, $29, 16\n"
+	"	li	$2, 1\n"
+	"	jr	$31\n"
+	"	li	$4, 95\n"
+	".set pop\n");
 #endif
 
 /* Reached from the accept dispatcher for a row without a retail handler (v1 = cursor row). */
@@ -199,8 +258,8 @@ __asm__(
 	".globl cfg_accept_entry\n"
 	".type cfg_accept_entry, @function\n"
 	"cfg_accept_entry:\n"
-#ifdef ARCADE_SLOWDOWN_CONFIG
-	"	jal	cfg_toggle_row\n"
+#ifdef CONFIG_ROWS
+	"	jal	cfg_open_row\n"
 	"	move	$4, $3\n"
 #else
 	"	li	$2, 6\n"

@@ -189,6 +189,13 @@ ARRANGE_CONFIG_PATCHES = [
 PRACTICE_MODE_PATCHES += ARRANGE_CONFIG_PATCHES
 PRACTICE_MODE_SITES = {a for a, *_ in PRACTICE_MODE_PATCHES}
 RANK_OPTION_SITES = {a for a, *_ in RANK_OPTION_PATCHES}
+# CONFIG rows we add open the retail edit popup like CONTINUE (options.c, CONFIG_ROWS): their value list after the
+# retail per-row list choice, and their commit at the retail commit's common exit.
+CONFIG_POPUP_PATCHES = [
+    (0x001CBC48, 0x32420001, "j", "cfg_popup_entry"),   # andi v0,s2,1 -> list for rows 6+
+    (0x001CBC4C, 0x14400103, "raw", 0x00000000),         # bnez v0,0x001CC05C (now in cfg_popup_entry)
+    (0x001CC0E0, 0x24020001, "jal", "cfg_commit_entry"),  # li v0,1 (delay slot li a0,95 stays)
+]
 BL_SYM_PATCHES = [(0x001342D8, 0x9064026A, "jal", "pod_mode_entry"),
                   # BL rose rank table (ps2/hooks/bl_player.c bl_rose_rank; research/phase24)
                   (0x0012F6F4, 0x3C020021, "hi", "bl_rose_rank"), (0x0012F6F8, 0x2442BFD0, "lo", "bl_rose_rank"),
@@ -599,8 +606,8 @@ HOOKS["kuro"] = {
     "title": "Instant KURO: one executable, Black Label switched at runtime (frontend executable)",
     "description": "Baked into the launcher's frontend executable; see ps2/hooks/kuro.c.",
     "sources": ["video.c", "options.c", "kuro.c", "xtc.c", "spawnlog.c", "bl_enemy.c", "bl_player.c",
-                "bl_ship.c", "bl_tex.c", "bl_rankbar.c", "bl_select.c", "bl_select_data.c", "bl_glow_data.c", "arcade_slowdown.c", "game_start.c", "rpl.c", "mcfile.c", "endrun.c", "replaymenu.c", "auto_bomb.c", "boss_health.c", "settings.c", "practice_loadout.c"],
-    "defines": ["KURO_PRESENTATION", "ARCADE_SLOWDOWN_CONFIG", "SLOWDOWN_HARDWARE", "AUTO_BOMB_CONFIG", "HEALTH_BARS_CONFIG"],
+                "bl_ship.c", "bl_tex.c", "bl_rankbar.c", "bl_select.c", "bl_select_data.c", "bl_glow_data.c", "game_start.c", "rpl.c", "mcfile.c", "endrun.c", "replaymenu.c", "auto_bomb.c", "boss_health.c", "settings.c", "practice_loadout.c"],
+    "defines": ["KURO_PRESENTATION", "CONFIG_ROWS", "AUTO_BOMB_CONFIG", "HEALTH_BARS_CONFIG"],  # Arcade slowdown (arcade_slowdown.c) is out until it returns as an all-modes option
     "stubs": [("video_entry", 0x0010E480, "frame_hook", "leaf"), ("xtc_entry", 0x0012AC60, "xtc_frame"),
               ("boss_health_entry", 0x00128960, "boss_health_draw"),
               ("practice_loadout_entry", 0x00113C40, "practice_apply_loadout")],
@@ -612,7 +619,7 @@ HOOKS["kuro"] = {
         (a, original, kind, {0x001CCEBC: 0x2A22000A, 0x001CCFC8: 0x2841000A,
                              0x001CCFB0: 0x24020009, 0x001CD098: 0x24020009}.get(a, target), *extra)
         for a, original, kind, target, *extra in PRACTICE_MODE_PATCHES_REPLAY
-    ] + KURO_PATCHES + REPLAY_MENU_PATCHES + PRACTICE_LOADOUT_PATCHES + [
+    ] + KURO_PATCHES + REPLAY_MENU_PATCHES + PRACTICE_LOADOUT_PATCHES + CONFIG_POPUP_PATCHES + [
         (0x001CBE3C, 0x3C17002B, "hi", "cfg_label"),
         (0x001CBE4C, 0x26F79220, "lo", "cfg_label"),
         (0x00128AE4, 0x8F828E80, "j", "arrange_health_gate"),

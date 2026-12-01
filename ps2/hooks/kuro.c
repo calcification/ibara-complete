@@ -80,10 +80,9 @@ const char noir_start_help[] = /* ノワールモードでゲームを */
 	"\x83\x6d\x83\x8f\x81\x5b\x83\x8b\x83\x82\x81\x5b\x83\x68\x82\xc5\x83\x51\x81\x5b\x83\x80\x82\xf0";
 const char noir_return_help[] = /* ノワールモードのメニューへ */
 	"\x83\x6d\x83\x8f\x81\x5b\x83\x8b\x83\x82\x81\x5b\x83\x68\x82\xcc\x83\x81\x83\x6a\x83\x85\x81\x5b\x82\xd6";
-#ifdef ARCADE_SLOWDOWN_CONFIG
+#ifdef CONFIG_ROWS
 void cfg_set_noir(u32 noir);
 void practice_layout(u32 noir);
-void arcade_slowdown_reset_manual(void);
 #else
 extern const char *cfg_desc[20];
 #endif
@@ -140,7 +139,7 @@ static void kuro_set(u32 on)
 	u32 i, n = kuro_tab_n;
 	isolate_config(on);
 	isolate_practice(on);
-#ifdef ARCADE_SLOWDOWN_CONFIG
+#ifdef CONFIG_ROWS
 	cfg_set_noir(on);
 	practice_layout(on);
 #else
@@ -212,13 +211,6 @@ u32 kuro_off_why; /* diagnostics (read from a savestate): frontend state << 8 | 
 
 void kuro_frame(void)
 {
-#ifdef ARCADE_SLOWDOWN_CONFIG
-	/* The update branch is idle in the frontend. Clear this run's half
-	 * speed here. Pausing and continuing within a run keep the latch.
-	 */
-	if (EE_RAM(u32, MAIN_STATE) == 9u)
-		arcade_slowdown_reset_manual();
-#endif
 	game_start_frame();
 	{
 		void rm_frame(void);
