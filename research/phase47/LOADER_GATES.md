@@ -157,3 +157,22 @@ start of the final update, with zero unmatched loader checks and zero
 stream errors. The file format is
 unchanged. Replaying the same file on original PS2 hardware remains
 the hardware check.
+
+## RAM map (K80 test, 1 December 2026)
+
+A `RAM_CANARY` build (kuro.c) writes an address-keyed pattern over the RAM gaps at the first frontend frame;
+`tools/ram_canary.py` reports which blocks a savestate shows overwritten. One Noir game from Stage 1 with
+`LIVES_TEST`, a state every 4 minutes for 64 minutes (Stages 1–6, the ending, attract, title, a 2P game):
+
+| Range | Written by |
+| --- | --- |
+| below 0x017DA000 | the game's stage data; Stage 4 reached 0x01740000, Stage 6 0x017DA000 |
+| 0x017DA000–0x01D00000 | nothing |
+| 0x01D00000–0x01D81739 | the replay stream (134,061 updates, 528 KB, format 8) |
+| 0x01D81739–0x01E80000 | nothing |
+| 0x01EA0000–0x01F00000 | nothing |
+
+The replay buffer (0x01D00000, 1.5 MB) has about three times a full run's stream. The test traces moved to
+`TRACE_LO` = 0x01900000 (0x000A00C4 bytes), 1.1 MB above the Stage 6 peak; the RPL_TRACE areas at
+0x01EA0000–0x01EFFFFF stay. Not covered: Arcade and Arrange stage data (same stages, retail assets) and the Black
+Label ending variants.

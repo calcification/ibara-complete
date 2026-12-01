@@ -23,12 +23,13 @@ from this branch.
 
 ## P1: correctness before more features
 
-4. **RAM map through Stages 5–6, the ending and 2P.**
+4. ~~RAM map~~ (done, LOADER_GATES.md): stage data peaks at 0x017DA000 in Stage 6; the replay buffer and card
+   buffers are clear. Still to check: Arcade/Arrange stage data. Original item:
    * Confirm the replay buffer (0x01D00000, 1.5 MB) and the memory card buffers (0x01E80000) stay clear of stage data,
      which reached 0x01740000 at Stage 4.
    * Check the new settings save's buffers.
    * Use a `LIVES_TEST` build.
-5. **Move the replay trace buffers (0x01650000–0x016F0000) above 0x01740000**, then run the full-length replay campaign:
+5. ~~Move the replay trace buffers~~ (done: `TRACE_LO` 0x01900000). Next, the full-length replay campaign:
    each mode through every stage transition, with per-update checkpoints and pool hashes. The traces overlap Stage 4's
    data today, so they are Stage 1 only.
 6. **Patch literal budget:** 78.8 KB of the 80 KiB cap. Shrink the hook image rather than raising the cap again.
@@ -52,3 +53,10 @@ from this branch.
 11. Title art (with slowdown, the content gate before Full Bloom 1.0).
 
 **Parked:** MemCard PRO2 loading (depended on the SD card); the Mushihimesama follow-on.
+
+## Found on the way
+
+* **K79 regression: Noir Practice STAGE SELECT.** Confirming STAGE SELECT opens the old PLAY DATA popup (DEFAULT /
+  DATA 1) one row lower and the stage stays 1; the highlight and the cursor row disagree in Noir's shortened menu
+  (`practice_loadout.c`, `PRACTICE_LOADOUT_PATCHES`). START POSITION is probably affected the same way. P0 for the next
+  K79 pass; add to the hardware list.

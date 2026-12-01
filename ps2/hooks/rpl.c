@@ -35,14 +35,11 @@
  * 0x00980000 and reached 0x01740000 at Stage 4 in PCSX2: a buffer at 0x01700000 (K63-K66) was overwritten by Stage 4's
  * load and the recorder's header writes corrupted it, freezing the game after the Stage 3 boss. */
 #define RPL_BUF    ((u8 *)0x01D00000u)
-#if defined(RPL_TRACE) || defined(RPL_HASH_TRACE) || defined(RPL_HP_TRACE) || defined(RPL_POOL_AT)
-#define RPL_MAX    0x00080000u /* trace builds: the stream stops below TRACE_LO */
-#else
-#define RPL_MAX    0x00180000u
-#endif
-/* Test traces (Stage 1 tools, RPL_TRACE and friends): 0x000A0000 bytes from TRACE_LO, above the game's stage data
- * (research/phase47/LOADER_GATES.md, RAM map). They were at 0x01650000, inside Stage 4's data. */
-#define TRACE_LO   0x01D80000u
+#define RPL_MAX    0x00180000u /* a full one-credit Noir run (134,061 updates) took 528 KB */
+/* Test traces (RPL_TRACE and friends): 0x000A00C4 bytes from TRACE_LO. RAM map (research/phase47/LOADER_GATES.md):
+ * the game's stage data peaks at 0x017DA000 (Stage 6); 0x017DA000..0x01D00000 stayed unwritten through the ending.
+ * They were at 0x01650000, inside Stage 4's data. */
+#define TRACE_LO   0x01900000u
 
 struct rpl_head {
 	u32 magic, sum, version, head_size;
