@@ -131,3 +131,29 @@ PCSX2 with a `LIVES_TEST` build in Noir Practice). The buffer is now at
 0x01D00000, 1.5 MB up to the memory card buffers at 0x01E80000. The
 trace switches above still use 0x01650000–0x016F0000 and are Stage 1
 tools only.
+
+## Extra queue polls on faster playback
+
+A format 8 Noir replay recorded on PS2 lost sync during the Stage 1
+texture wait when played on PCSX2. Its checksum and input stream were
+valid. In the trace, FF27 returned the recorded busy result. An extra
+call in the same update then fell through to the live ready result
+because the recorded answer had already been consumed. The stage
+script advanced before the recorded ready event.
+
+The replay gate now repeats a recorded busy answer for extra FF27 or
+FF28 polls in the same update. There is also a separate ready branch
+at `0x0013C050` in the native pre-update loader poll. During playback,
+its ready result is kept busy if the current update's last recorded
+check for that queue was busy. This prevents the native poll from
+decaying the transition timer or clearing the loading flag early.
+Live readiness still has to pass before that native branch can advance.
+
+The same card save went through the native Replay menu in PCSX2 2.8.2.
+The unmodified build stopped at update 5,862 in Stage 1. The corrected
+trace build and the patcher output both reached all 12,244 updates
+and Stage 2. Both matched the saved score, RNG and stage tick at the
+start of the final update, with zero unmatched loader checks and zero
+stream errors. The file format is
+unchanged. Replaying the same file on original PS2 hardware remains
+the hardware check.

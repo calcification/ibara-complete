@@ -490,6 +490,7 @@ KURO_PATCHES = [
     # replay loader gates (rpl.c; research/phase47/LOADER_GATES.md): the enemy texture residency check every factory
     # calls, and the stage script's commands that wait on or queue the loaders (its table 0x001EAC10, FF00 first)
     (0x00135D70, 0x27BDFFE0, "j", "rpl_res_entry"),
+    (0x0013C050, 0x10A0000D, "j", "rpl_queue_poll_entry"),
     (0x001EAC30, 0x00114E20, "word", "rpl_gate_bg_entry"),      # FF08: background textures resident
     (0x001EAC40, 0x00114B40, "word", "rpl_gate_req_entry"),     # FF0C: queue a texture group
     (0x001EAC50, 0x00114B20, "word", "rpl_gate_req2_entry"),    # FF10: queue a texture group

@@ -25,6 +25,7 @@
 #define MAIN_STATE 0x00338B08u
 #define PADBLK     0x00341FA0u
 #define LOADER_WAIT 0x00338F40u
+#define LOADER_WAIT_FOR_DISC 0x00338F9Cu
 #define BOMB_WAIT_FIELD 18u
 #define FIELDS     19u /* pad words, player buttons, rank delta, bomb inhibition during loading */
 
@@ -900,6 +901,11 @@ static u32 gate(u32 kind, u32 arg)
 				rpl_gate_stat[want ? 1 : 2]++;
 			return want;
 		}
+		/* A faster loader can run the interpreter between updates and poll a
+		 * queue again after the recorded check has already been consumed.
+		 * Keep the recorded wait in effect for the rest of this update. */
+		if ((kind == G_QUEUE || kind == G_QUEUES) && gate_i && ev[gate_i - 1u] == key)
+			return 0;
 	}
 	rpl_gate_stat[3]++;
 	return real;
@@ -937,6 +943,21 @@ u32 rpl_may_update(void)
 	return 1;
 }
 
+/* The main loop's pre-update loader poll can clear LOADER_WAIT before
+ * the stage interpreter uses the recorded queue result. Keep its busy
+ * path active through a recorded wait even if the local queue is ready. */
+u32 rpl_queue_poll(u32 ready)
+{
+	if (!ready || !started || cur != RPL_PLAY || !gates_on)
+		return ready;
+	const u32 key = (EE_RAM(u32, LOADER_WAIT_FOR_DISC) ? G_QUEUES : G_QUEUE) << 12;
+	const u16 *events = gate_ev[ev_nx ^ 1u];
+	for (u32 i = gate_cnt[ev_nx ^ 1u]; i > 0; i--)
+		if ((events[i - 1u] & ~1u) == key)
+			return events[i - 1u] & 1u;
+	return ready;
+}
+
 /* The gates' entries: the game's callers keep 128-bit s-registers; a0 passes through */
 #define GATE_ENTRY(name, fn) \
 	".globl " name "\n" name ":\n" \
@@ -948,8 +969,29 @@ u32 rpl_may_update(void)
 	"	lq $s1,0x20($sp)\n	lq $s0,0x10($sp)\n	lq $ra,0x00($sp)\n	jr $ra\n	addiu $sp,$sp,0xB0\n"
 __asm__(
 	".set push\n.set noreorder\n.set noat\n"
-	/* 0x00135D70's first word is `j rpl_res_entry` (its second, `dsll32 v0,a0,16`, runs in the delay slot) */
+	/* The native branch at 0x0013C050 tests a1 and has a nop delay slot. */
+	".globl rpl_queue_poll_entry\n"
+	"rpl_queue_poll_entry:\n"
+	"\taddiu $sp,$sp,-0x40\n"
+	"\tsq $ra,0x00($sp)\n"
+	"\tsq $gp,0x10($sp)\n"
+	"\tsq $a0,0x20($sp)\n"
+	"\tsq $a1,0x30($sp)\n"
+	"\tjal rpl_queue_poll\n"
+	"\tmove $a0,$a1\n"
+	"\tlq $ra,0x00($sp)\n"
+	"\tlq $gp,0x10($sp)\n"
+	"\tlq $a0,0x20($sp)\n"
+	"\tlq $a1,0x30($sp)\n"
+	"\tbeqz $v0,1f\n"
+	"\taddiu $sp,$sp,0x40\n"
+	"\tj 0x0013C058\n"
+	"\tnop\n"
+	"1:\n"
+	"\tj 0x0013C088\n"
+	"\tnop\n"
 	GATE_ENTRY("rpl_bomb_entry", "rpl_bomb_trigger")
+	/* 0x00135D70's first word is `j rpl_res_entry` (its second, `dsll32 v0,a0,16`, runs in the delay slot) */
 	GATE_ENTRY("rpl_res_entry", "rpl_gate_res")
 	GATE_ENTRY("rpl_gate_bg_entry", "rpl_gate_bg")
 	GATE_ENTRY("rpl_gate_queue_entry", "rpl_gate_queue")

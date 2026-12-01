@@ -222,6 +222,8 @@ class BuildTests(unittest.TestCase):
         self.assertEqual(static[0x0012E1E4], (0x144000F9, 0x144000F9))
         self.assertEqual(static[0x0012E47C], (0x14400022, 0x14400022))
         self.assertEqual(static[0x00139A4C], (hooks.jal(0x0013AFC0), hooks.jal(b["syms"]["rpl_bomb_entry"])))
+        queue_poll_jump = 0x08000000 | b["syms"]["rpl_queue_poll_entry"] >> 2
+        self.assertEqual(static[0x0013C050], (0x10A0000D, queue_poll_jump))
         self.assertEqual(static[0x0012CF2C], (0x0000302D, 0x24060002))
         self.assertEqual(static[0x0012C31C], (0x24030002, 0x24030004))
         self.assertEqual(by_site[0x0012E1AC], (hooks.jal(0x0012C220), hooks.jal(b["syms"]["sel_pause"])))
