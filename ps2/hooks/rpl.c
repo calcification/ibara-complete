@@ -35,7 +35,14 @@
  * 0x00980000 and reached 0x01740000 at Stage 4 in PCSX2: a buffer at 0x01700000 (K63-K66) was overwritten by Stage 4's
  * load and the recorder's header writes corrupted it, freezing the game after the Stage 3 boss. */
 #define RPL_BUF    ((u8 *)0x01D00000u)
+#if defined(RPL_TRACE) || defined(RPL_HASH_TRACE) || defined(RPL_HP_TRACE) || defined(RPL_POOL_AT)
+#define RPL_MAX    0x00080000u /* trace builds: the stream stops below TRACE_LO */
+#else
 #define RPL_MAX    0x00180000u
+#endif
+/* Test traces (Stage 1 tools, RPL_TRACE and friends): 0x000A0000 bytes from TRACE_LO, above the game's stage data
+ * (research/phase47/LOADER_GATES.md, RAM map). They were at 0x01650000, inside Stage 4's data. */
+#define TRACE_LO   0x01D80000u
 
 struct rpl_head {
 	u32 magic, sum, version, head_size;
@@ -404,13 +411,13 @@ static void game_start(void)
 			decode();
 	}
 #ifdef RPL_TRACE
-	/* TEST: the player, pod and pod-shot area 0x0044C380..0x0044D6C0 after the start state, at 0x016E8000 (record) /
-	 * 0x016EA000 (play) */
+	/* TEST: the player, pod and pod-shot area 0x0044C380..0x0044D6C0 after the start state, at TRACE_LO+0x98000 (record) /
+	 * TRACE_LO+0x9A000 (play) */
 	for (i = 0; i < 0x1340u / 4u; i++)
-		EE_RAM(u32, (cur == RPL_PLAY ? 0x016EA000u : 0x016E8000u) + 4u * i) = EE_RAM(u32, 0x0044C380u + 4u * i);
-	/* and the globals 0x00338B00..0x00339600 at 0x016EC000 / 0x016EE000 */
+		EE_RAM(u32, (cur == RPL_PLAY ? (TRACE_LO + 0x9A000u) : (TRACE_LO + 0x98000u)) + 4u * i) = EE_RAM(u32, 0x0044C380u + 4u * i);
+	/* and the globals 0x00338B00..0x00339600 at TRACE_LO+0x9C000 / TRACE_LO+0x9E000 */
 	for (i = 0; i < 0xB00u / 4u; i++)
-		EE_RAM(u32, (cur == RPL_PLAY ? 0x016EE000u : 0x016EC000u) + 4u * i) = EE_RAM(u32, 0x00338B00u + 4u * i);
+		EE_RAM(u32, (cur == RPL_PLAY ? (TRACE_LO + 0x9E000u) : (TRACE_LO + 0x9C000u)) + 4u * i) = EE_RAM(u32, 0x00338B00u + 4u * i);
 #endif
 }
 
@@ -712,12 +719,12 @@ void rpl_update(void)
 	}
 #ifdef RPL_HASH_TRACE
 	{ /* TEST: per update, a hash of each pool (players, pods, shots A, pod shots, shots, enemies, bullets, effects):
-	   * recording at 0x01650000, playback at 0x01660000, 8 words per update, 1,600 updates */
+	   * recording at TRACE_LO+0x00000, playback at TRACE_LO+0x10000, 8 words per update, 1,600 updates */
 		static const u32 rb[8] = {0x0044C380u, 0x00470A40u, 0x0044C9C0u, 0x0044D6C0u, 0x0044EA40u, 0x0045A840u, 0x00462F40u, 0x00468340u};
 		static const u32 re[8] = {0x0044C8A0u, 0x00470CE0u, 0x0044D6C0u, 0x0044EA40u, 0x00453A40u, 0x00462F40u, 0x00468340u, 0x00470A40u};
 		const u32 u = cur == RPL_REC ? HEAD->updates : rpl_stat[0];
 		if (u < 1600u && (cur == RPL_REC || cur == RPL_PLAY)) {
-			u32 *d = (u32 *)((cur == RPL_REC ? 0x01650000u : 0x01660000u) + u * 32u), k, a;
+			u32 *d = (u32 *)((cur == RPL_REC ? (TRACE_LO + 0x00000u) : (TRACE_LO + 0x10000u)) + u * 32u), k, a;
 			for (k = 0; k < 8u; k++) {
 				u32 h = 2166136261u;
 				for (a = rb[k]; a < re[k]; a += 4u)
@@ -728,19 +735,19 @@ void rpl_update(void)
 	}
 #endif
 #ifdef RPL_HP_TRACE
-	{ /* TEST: every enemy slot's (flags >> 16 | hp) per update: recording at 0x01650000 (1,800 updates); playback compares
-	   * and keeps its first difference (update, slot, recorded, played, the slot's 0xB4 bytes) at 0x016F0000 */
+	{ /* TEST: every enemy slot's (flags >> 16 | hp) per update: recording at TRACE_LO+0x00000 (1,800 updates); playback compares
+	   * and keeps its first difference (update, slot, recorded, played, the slot's 0xB4 bytes) at TRACE_LO+0xA0000 */
 		const u32 u = cur == RPL_REC ? HEAD->updates : rpl_stat[0];
 		u32 k;
 		if (u < 1600u && (cur == RPL_REC || cur == RPL_PLAY)) {
-			u16 *d = (u16 *)(0x01650000u + u * 384u);
+			u16 *d = (u16 *)((TRACE_LO + 0x00000u) + u * 384u);
 			for (k = 0; k < 192u; k++) {
 				const u32 e = 0x0045A840u + k * 0xB4u;
 				const u16 v = (u16)(EE_RAM(u32, e) & 0x80000000u ? 0x8000u | (EE_RAM(u32, e + 0x3Cu) & 0x7FFFu) : 0u);
 				if (cur == RPL_REC) {
 					d[k] = v;
-				} else if (d[k] != v && !EE_RAM(u32, 0x016F0000u)) {
-					u32 *o = (u32 *)0x016F0000u, j;
+				} else if (d[k] != v && !EE_RAM(u32, (TRACE_LO + 0xA0000u))) {
+					u32 *o = (u32 *)(TRACE_LO + 0xA0000u), j;
 					o[0] = 1u; o[1] = u; o[2] = k; o[3] = d[k] | (u32)v << 16;
 					for (j = 0; j < 0xB4u / 4u; j++)
 						o[4 + j] = EE_RAM(u32, e + 4u * j);
@@ -750,17 +757,17 @@ void rpl_update(void)
 	}
 #endif
 #ifdef RPL_POOL_AT
-	{ /* TEST: the whole enemy pool at the start of updates RPL_POOL_AT .. +3, at 0x01670000 (record) / 0x016A0000 */
+	{ /* TEST: the whole enemy pool at the start of updates RPL_POOL_AT .. +3, at TRACE_LO+0x20000 (record) / TRACE_LO+0x50000 */
 		const u32 u = cur == RPL_REC ? HEAD->updates : rpl_stat[0];
 		if ((cur == RPL_REC || cur == RPL_PLAY) && u >= RPL_POOL_AT && u < RPL_POOL_AT + 4u) {
-			u32 *d = (u32 *)((cur == RPL_REC ? 0x01670000u : 0x016A0000u) + (u - RPL_POOL_AT) * 192u * 0xB4u);
+			u32 *d = (u32 *)((cur == RPL_REC ? (TRACE_LO + 0x20000u) : (TRACE_LO + 0x50000u)) + (u - RPL_POOL_AT) * 192u * 0xB4u);
 			const u32 *e = (const u32 *)0x0045A840u;
 			u32 k;
 			for (k = 0; k < 192u * 0xB4u / 4u; k++)
 				d[k] = e[k];
-			if (u == RPL_POOL_AT + 1u) /* TEST: the globals before the spawn at 0x01692000 / 0x016C2000 */
+			if (u == RPL_POOL_AT + 1u) /* TEST: the globals before the spawn at TRACE_LO+0x42000 / TRACE_LO+0x72000 */
 				for (k = 0; k < 0xB00u / 4u; k++)
-					EE_RAM(u32, (cur == RPL_REC ? 0x01692000u : 0x016C2000u) + 4u * k) = EE_RAM(u32, 0x00338B00u + 4u * k);
+					EE_RAM(u32, (cur == RPL_REC ? (TRACE_LO + 0x42000u) : (TRACE_LO + 0x72000u)) + 4u * k) = EE_RAM(u32, 0x00338B00u + 4u * k);
 		}
 	}
 #endif

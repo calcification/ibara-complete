@@ -236,6 +236,22 @@ void kuro_frame(void)
 	if (EE_RAM(u32, MAIN_STATE) == 5u) /* TEST: player 1 never runs out of ships */
 		EE_RAM(u8, PS2_PLAYER_BASE + PS2_PLAYER_LIVES) = 5u;
 #endif
+#ifdef RAM_CANARY
+	{ /* TEST: at the first frontend frame, mark the RAM above the game's known stage data and between our own buffers
+	   * (replay 0x01D00000, card 0x01E80000, list 0x01E90000.., hooks 0x01F00000); tools/ram_canary.py reports which
+	   * marks the game overwrote */
+		static u8 marked;
+		static const u32 range[3][2] = {{0x01740000u, 0x01D00000u}, {0x01D80000u, 0x01E80000u},
+						{0x01EA0000u, 0x01F00000u}};
+		u32 r, a;
+		if (!marked && EE_RAM(u32, MAIN_STATE) == 9u) {
+			marked = 1;
+			for (r = 0; r < 3u; r++)
+				for (a = range[r][0]; a < range[r][1]; a += 4u)
+					EE_RAM(u32, a) = 0x5A17C0DEu ^ a;
+		}
+	}
+#endif
 	const u8 attract = EE_RAM(u8, ATTRACT);
 	if (kuro_on && (EE_RAM(u32, FRONT_STATE) == 1u || (attract && !attract_last))) {
 		kuro_off_why = EE_RAM(u32, FRONT_STATE) << 8 | (u32)attract << 1 | 1u;
