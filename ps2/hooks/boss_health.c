@@ -19,7 +19,8 @@
 #define TILE_LENGTH 44u
 
 /* End-of-stage cores, indexed by the stage byte (2 is Stage 1).
- * Stage 6's opening and rose cores share type 74, subtypes 0 and 2. */
+ * Stage 5's two forms share type 65 (subtypes 0 and 6, both on the boss-cancel list); Stage 6's opening and rose
+ * cores share type 74, subtypes 0 and 2. */
 static const u8 boss_kind[] = {0, 0, 5, 45, 51, 42, 65, 74};
 static u32 tracked_part, tracked_core, max_hp, last_tick, scan_tick;
 static u8 last_stage, revealed;
@@ -30,7 +31,7 @@ static u32 core_id(u32 part, u32 stage)
 	if (!(EE_RAM(u32, part) & 0x80000000u) || EE_RAM(u32, part + 4u) != boss_kind[stage])
 		return 0;
 	const u32 subtype = EE_RAM(u32, part + 8u);
-	return (!subtype || (stage == 7u && subtype == 2u)) ? subtype + 1u : 0;
+	return (!subtype || (stage == 6u && subtype == 6u) || (stage == 7u && subtype == 2u)) ? subtype + 1u : 0;
 }
 
 static u32 core_hp(u32 part)
@@ -133,10 +134,11 @@ void boss_health_draw(void)
 		hp += stage_two_armor_hp();
 	if (hp > max_hp)
 		max_hp = hp;
-	/* A boss can be allocated a long time before its portrait. Stage 6
-	 * keeps the reveal when the opening core gives way to the rose form. */
-	const u32 intro = EE_RAM(u32, RETAIL_BOSS_INTRO);
-	if (intro == 1u || intro == 2u)
+	/* A boss can be allocated a long time before its portrait. The portrait sets the retail gauge state to 1;
+	 * only Arrange's gauge steps it through 2 and 3, and in Arcade and Noir it is 4 for most of the fight (a
+	 * Stage 3 boss at 249 HP read 4), so any non-zero state reveals the bar. Stage 6 keeps the reveal when the
+	 * opening core gives way to the rose form. */
+	if (EE_RAM(u32, RETAIL_BOSS_INTRO))
 		revealed = 1;
 	if (revealed)
 		draw_gauge(hp, max_hp);

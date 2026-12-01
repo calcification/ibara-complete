@@ -20,7 +20,9 @@
 #define STATE8     0x0013D580u
 #define DIALOG     0x001D05C0u
 #define PAD_PRESSED 0x0010DDB0u /* (port): the pad block's pressed word */
-#define CLOCK      0x0010C530u /* (u8 buf[8]): [6] year - 2000, [5] month, [4] day, [2] hour, [1] minute */
+#define CLOCK_RAW  0x00339258u /* $gp-27288: the CD clock read every 30 frames (0x001AADF0): status, then BCD second,
+				   * minute, hour, -, day, month, year. The game's reader 0x0010C530 gives up (and leaves
+				   * garbage) when the status is non-zero, as on a user's PS2; PCSX2 reports 0. */
 #define REC_SAVE   0x002A9948u /* message 11's lines: header, blank, "セーブしますか？" */
 #define REC_FAIL   0x002A9998u /* message 17's lines: header, blank, "セーブに失敗しました。" */
 #define MIN_UPDATES 600u
@@ -90,21 +92,35 @@ static void two(char *p, u32 v)
 static void prepare(void)
 {
 	static const char *const modes[] = {"ARCADE", "ARRANGE", "NOIR"};
-	u8 clock[8], *p;
+	u8 *p;
 	u32 mode, stage, score, kb;
 	const char *pre = "BISLPM-66301R";
 	u32 i;
 	rpl_offer_info(&mode, &stage, &score);
 	/* folder BISLPM-66301R<mode letter A / R / N><YYMMDDhhmm>: each mode's REPLAY menu lists its own */
-	((void (*)(u8 *))CLOCK)(clock);
 	for (i = 0; pre[i]; i++)
 		dir[i] = pre[i];
 	dir[i++] = "ARN"[mode < 3u ? mode : 0];
-	two(dir + i, clock[6]);
-	two(dir + i + 2, clock[5]);
-	two(dir + i + 4, clock[4]);
-	two(dir + i + 6, clock[2]);
-	two(dir + i + 8, clock[1]);
+	{
+		/* YYMMDDhhmm from the clock's BCD fields, whatever its status; if any is not a valid value, ten digits of
+		 * the replay's checksum keep the name unique */
+		static const u8 field[5] = {7, 6, 5, 3, 2}, low[5] = {0, 1, 1, 0, 0}, high[5] = {99, 12, 31, 23, 59};
+		u32 k, ok = 1, v[5];
+		for (k = 0; k < 5u; k++) {
+			const u8 b = EE_RAM(u8, CLOCK_RAW + field[k]);
+			v[k] = (b >> 4) * 10u + (b & 15u);
+			if ((b >> 4) > 9u || (b & 15u) > 9u || v[k] < low[k] || v[k] > high[k])
+				ok = 0;
+		}
+		if (ok) {
+			for (k = 0; k < 5u; k++)
+				two(dir + i + 2u * k, v[k]);
+		} else {
+			u32 sum = ((const u32 *)rpl_data())[1];
+			for (k = 10; k-- > 0; sum /= 10u)
+				dir[i + k] = (char)('0' + sum % 10u);
+		}
+	}
 	dir[i + 10] = 0;
 	/* browser title: "イバラ　リプレイ" / "<MODE>  ST<n>  <score>" */
 	{

@@ -16,6 +16,36 @@ from pathlib import Path
 MAGIC = b"Sony PS2 Memory Card Format "
 
 
+def _parity(b: int) -> int:
+    return bin(b).count("1") & 1
+
+
+_PARITY = [_parity(b) for b in range(256)]
+_COLUMN = [sum(bit for mask, bit in ((0x55, 1), (0x33, 2), (0x0F, 4), (0xAA, 0x10), (0xCC, 0x20), (0xF0, 0x40))
+               if _parity(b & mask)) for b in range(256)]
+
+
+def ecc(chunk: bytes) -> bytes:
+    """3-byte ECC of a 128-byte chunk (mymc / PCSX2 CalculateECC)."""
+    column, line0, line1 = 0x77, 0x7F, 0x7F
+    for i, b in enumerate(chunk):
+        column ^= _COLUMN[b]
+        if _PARITY[b]:
+            line0 ^= ~i & 0xFF
+            line1 ^= i
+    return bytes((column, line0 & 0x7F, line1 & 0x7F))
+
+
+def add_ecc(data: bytes) -> bytes:
+    """An 8 MB card without ECC (MemCard PRO .mc2, .bin) as PCSX2's raw .ps2: 512-byte pages + 16 spare bytes."""
+    out = bytearray()
+    for p in range(0, len(data), 512):
+        page = data[p:p + 512]
+        out += page
+        out += b"".join(ecc(page[k:k + 128]) for k in range(0, 512, 128)) + b"\0\0\0\0"
+    return bytes(out)
+
+
 class Card:
     def __init__(self, data: bytes):
         if not data.startswith(MAGIC):
@@ -93,8 +123,14 @@ def main(argv=None) -> int:
     ap.add_argument("card", type=Path)
     ap.add_argument("--get", nargs=2, metavar=("PATH", "OUT"))
     ap.add_argument("--check", action="store_true")
+    ap.add_argument("--to-ps2", type=Path, metavar="OUT", help="write a PCSX2 .ps2 (with ECC) of an 8 MB card")
     a = ap.parse_args(argv)
-    c = Card(a.card.read_bytes())
+    raw = a.card.read_bytes()
+    if a.to_ps2:
+        a.to_ps2.write_bytes(add_ecc(raw) if len(raw) == 8 * 1024 * 1024 else raw)
+        print(f"{a.to_ps2}: {a.to_ps2.stat().st_size} bytes")
+        return 0
+    c = Card(raw)
     if a.get:
         for full, size, cl, _ in c.walk():
             if full == a.get[0] and size is not None:

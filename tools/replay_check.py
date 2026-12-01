@@ -32,7 +32,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 sys.path.insert(0, str(ROOT / "tools"))
 from p2s_tools import load_ee  # noqa: E402
-from mc_read import Card  # noqa: E402
+from mc_read import Card, add_ecc  # noqa: E402
 
 MAGIC = 0x42464249  # "IBFB"
 HEAD_RAM = 0x01D00000  # rpl.c RPL_BUF
@@ -153,6 +153,10 @@ def main() -> int:
     out = args.out or work / "replay_check"
     out.mkdir(parents=True, exist_ok=True)
     env = dict(os.environ, WORK=str(work))
+    raw = args.card.read_bytes()
+    if len(raw) == 8 * 1024 * 1024:  # no ECC (MemCard PRO .mc2): PCSX2 needs the raw layout
+        args.card = out / "card_with_ecc.ps2"
+        args.card.write_bytes(add_ecc(raw))
     by_sum = {r["sum"]: r for r in found}
     lines = []
     for letter in "ARN":
