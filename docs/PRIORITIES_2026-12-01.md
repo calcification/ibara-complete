@@ -56,7 +56,8 @@ from this branch.
 
 ## Found on the way
 
-* **K79 regression: Noir Practice STAGE SELECT.** Confirming STAGE SELECT opens the old PLAY DATA popup (DEFAULT /
+* ~~K79 regression: Noir Practice STAGE SELECT~~ fixed in K80 (all modes: the retail row 1-2 handlers fall
+  through to K79's hook, which sent them to PLAY DATA). Hardware check H31. Original note: Confirming STAGE SELECT opens the old PLAY DATA popup (DEFAULT /
   DATA 1) one row lower and the stage stays 1; the highlight and the cursor row disagree in Noir's shortened menu
   (`practice_loadout.c`, `PRACTICE_LOADOUT_PATCHES`). START POSITION is probably affected the same way. P0 for the next
   K79 pass; add to the hardware list.

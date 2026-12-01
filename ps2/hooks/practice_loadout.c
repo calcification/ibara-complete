@@ -70,10 +70,15 @@ const char *practice_value(const char *retail, u32 row)
 	return retail ? retail : "";
 }
 
-/* Keep the native Play Data popup and Exit paths. Extra rows cycle on Circle. */
+/* Keep the native Play Data popup and Exit paths. Extra rows cycle on Circle.
+ * The retail handlers for rows 0-2 (start, STAGE SELECT, START POSITION) branch back into the row compare chain and
+ * reach this hook too, after opening their popup or starting the game: as retail, they go on to the menu loop.
+ * (Sending them to the Play Data handler replaced the stage and position popups with Play Data's.) */
 u32 practice_accept(u32 row)
 {
 	const u32 mode = practice_mode(), bomb_row = mode == 2u ? 3u : 4u;
+	if (row < 3u)
+		return 0x001CAF40u;
 	if (row < bomb_row)
 		return 0x001CB478u;
 	if (row == bomb_row + 2u)

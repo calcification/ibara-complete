@@ -3388,5 +3388,6 @@
 "27BDFFE0",
 "087C0100"
 ]
-]
+],
+"toolchain": "mips-linux-gnu-gcc (Ubuntu 12.4.0-2ubuntu1~24.04) 12.4.0 | GNU ld (GNU Binutils for Ubuntu) 2.42"
 }
