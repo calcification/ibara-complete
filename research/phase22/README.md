@@ -405,6 +405,58 @@ with zero misses or extras. The 1,800-update cadence CSV SHA-256 is
 `3c2f0454430aca2031f5c552ba1a68819a74083270e047be9a8af59138011ec3`. For a PCB accuracy
 score, compare onset and held-refresh count on the same attack with matched inputs, rank, and ship.
 
+### Rank during arcade slowdown
+
+MAME 0.289 with DRC, original `ibara` set, default Normal step of 16. The Stage 6 fixture
+seeded rank once before Hadou release and left it under native control for the measured
+window. At max difficulty the inverse-rank floor hides creep, so choose a nonzero starting
+rank and exclude intervals at or below one creep step.
+
+| Route | Advancing refreshes above floor | Held refreshes above floor | Creep on advancing refreshes | Creep on held refreshes |
+| --- | ---: | ---: | ---: | ---: |
+| Bond C, left lane, seeded rank `0x200000` | 600 | 165 | 435 | 165 |
+| Bond C, same rank and inputs, repeat | 600 | 166 | 434 | 166 |
+| Bond C, left lane, seeded rank `0x180000` | 600 | 59 | 542 | 58 |
+| Dyne B, right lane, seeded rank `0x040000` | 174 | 1 | 173 | 1 |
+| Stage 1 control | 300 | 0 | — | 0 |
+
+Every Stage 6 window had one creep charge per gameplay update above the floor. The refresh
+on which that charge appeared varied. In the first Bond trace, the refresh completing
+update 201 applied 4,608 units of event cost, then the held refresh at tick 201 applied the
+16-unit creep. The repeat had one extra held refresh and one advancing sample captured two
+16-unit charges. Both traces ended at the identical rank after 600 updates. The `0x180000`
+route had one held refresh with zero rank change. Counters for creep charges and completed
+updates were at most one apart across all three Bond windows.
+
+A refresh boundary can split the observed rank charge and completion of a gameplay update.
+Charging every video refresh would overcharge the first Bond route by 2,640 units. The
+native main-loop call is `0x0C05A980`. The video IRQ needs no separate time-creep action.
+
+The classifier uses the low byte of the rank decrease to distinguish the 16-unit creep
+from the event costs on each Stage 6 route. Bond's event residues were 0 and 75. Dyne's
+were 0, 45 and 95 while above the floor. Those masks describe the sampled scenarios.
+For other routes, inspect their event costs before using the optional classification.
+The Stage 1 control shows 300 updates and 300 rank decreases with no held refreshes.
+The Dyne trace reaches the rank floor before the end, so 426 advances are excluded.
+
+For the PS2 slowdown implementation, apply time creep once per admitted gameplay update.
+The existing manual probe already skips creep on its draw-only holds through the branch
+at `0x0012E47C`. If an automatic hold is decided later than that branch, it must also
+prevent charging a second creep increment when the update resumes. Replays can still
+restore their recorded rank at the update boundary. This measurement used MAME 0.289
+because the pinned master build's artifact could not be fetched from the test workspace.
+Use the pinned build for release cadence calibration.
+
+Reproduce with the Stage 6 fixture above using `-drc`:
+
+```sh
+IBARA_CPU_ONLY=1 IBARA_POST_RELEASE=600 IBARA_SIDE=1 IBARA_RANK=200000 IBARA_TRACE=bond.csv \
+  mame ibara -rompath ROMS -cfg_directory FRESH_CFG -nvram_directory FRESH_NVRAM \
+  -noreadconfig -noplugins -drc -video none -sound none -nothrottle -skip_gameinfo \
+  -autoboot_delay 0 -autoboot_script research/phase22/cv1000_stage6.lua
+python3 research/phase22/assess_rank_cadence.py bond.csv --event-residue 0 --event-residue 75
+```
+
 ### Replay the MAME timing in PCSX2
 
 With `IBARA_POST_RELEASE=600`, the Bond fixture exports a window that fits the existing S01
