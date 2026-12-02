@@ -57,6 +57,10 @@ static const u8 bc_trig[][4] = { /* stage byte (2 = stage 1), type, subtype, HOL
 };
 static u16 bc_hp[EN_COUNT]; /* HP last frame, 0 when not alive */
 u32 bc_left; /* frames of clearing left (read by the BL_MIDLOG test logger) */
+#ifdef BL_BOSS_ROSE_PROBE
+void boss_rose_probe_frame(u32 clearing);
+void boss_rose_probe_reset(void);
+#endif
 
 /* A new game starts with no kill pending (game_start.c, at a game's first update): both persist across games. */
 void bl_enemy_reset(void)
@@ -65,6 +69,9 @@ void bl_enemy_reset(void)
 	for (i = 0; i < EN_COUNT; i++)
 		bc_hp[i] = 0;
 	bc_left = 0;
+#ifdef BL_BOSS_ROSE_PROBE
+	boss_rose_probe_reset();
+#endif
 }
 
 void bl_boss_cancel_frame(void)
@@ -84,6 +91,11 @@ void bl_boss_cancel_frame(void)
 		}
 		bc_hp[i] = alive ? (u16)hp : 0u;
 	}
+#ifdef BL_BOSS_ROSE_PROBE
+	const u32 clearing = bc_left != 0;
+	bc_left -= clearing;
+	boss_rose_probe_frame(clearing);
+#else
 	if (!bc_left)
 		return;
 	bc_left--;
@@ -94,6 +106,7 @@ void bl_boss_cancel_frame(void)
 		if (EE_RAM(u32, a) & BULLET_CAN_HIT)
 			GAME_CALL2(0x00121FC0u, a, 0u);
 	}
+#endif
 }
 
 /* BL stage-5 script (research/phase25). The stage scripts are time-ordered records (time, type, position,

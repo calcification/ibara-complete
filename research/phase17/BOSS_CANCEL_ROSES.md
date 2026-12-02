@@ -24,7 +24,7 @@ Two fresh runs of the initial ten Stage 1 trials produced byte-identical CSVs. T
 | 256 | 32 | 32 | 1–2 |
 | 256 | 200 | 200 | 1–12 |
 
-The assisted run logged 954 constructions through the Stage 6 midboss. The counts below describe that route. Shots and kill timing change the live pool even at a fixed rank. This first trace covered slots 0–128. The Stage 5 core reached that boundary, so its 129 is a lower bound. The current harness covers the 256 slots validated in the arcade allocator at `0x0C07C010`. Run the full-pool capture through the final Stage 6 boss next.
+The full 256-slot capture logged 1,346 successful constructions through the Stage 6 final clear. The counts describe the assisted route. Shots and kill timing change the live pool even at a fixed rank. The Stage 5 core produced 232 roses, resolving the earlier 129-drop lower bound.
 
 | Stage | Trigger | Roses, in trigger order |
 | --- | --- | --- |
@@ -35,8 +35,11 @@ The assisted run logged 954 constructions through the Stage 6 midboss. The count
 | 3 | Midboss parts, type 48 | 78, 0, 0, 0 |
 | 3 | Boss part and core, type 51 | 6, 27 |
 | 4 | Midboss and boss, types 41 and 42 | 75, 42 |
-| 5 | Type 65 cancels | 70, ≥129, 75 |
+| 5 | Type 65 cancels | 70, 232, 75 |
 | 6 | Midboss, type 69 | 64 |
+| 6 | Boss core and rose-form clear, type 74 | 227, 62 |
+
+The dense Stage 5 core clear used 232 consecutive ordinals with 239 occupied slots on the previous bullet pass. The count comes from the constructor's allocations. It includes roses that merge or get picked up in later updates.
 
 ## Reproduce
 
@@ -54,8 +57,24 @@ OUT="$out/cancels.log" ROSES_OUT="$out/roses.csv" END=90000 \
 
 The assisted route keeps P1 invincible with shot held and fixes starting rank for each update. The rose CSV logs successful constructions at the constructor's allocation write, before a player can collect the item. Its saved SH-3 return address filters out bomb roses and unrelated item spawns. The trigger log retains the existing frame labels and part IDs. Run again with fresh directories and set `TRIALS_OUT="$out/trials.csv"` to test scripted counts and previous occupancies in Stage 1. The controlled cases clear the local pools between trials and seed isolated copies of a live normal bullet at fixed positions.
 
-## PS2 probe and follow-up
+## PS2 probe
 
-The current PS2 boss-clear path passes selector 0 to the native erase helper at `0x00121FC0`. A local K84 test changed only that argument to 1, which resolves the same linked bullet and calls the type-7 item constructor `0x001306D0` before erasing. In PCSX2 2.8.2, arming `bc_left` for one frame against ten live Stage 1 roots produced ten subtype-0 roses and ten harmless type-5 erase records. The score stayed at 2,020 through the clear. This test uses a native bullet wave and a forced clear, with actual boss-trigger parity still open.
+The native PS2 erase helper at `0x00121FC0` takes selector 1 to resolve a linked bullet and construct a type-7 item before erasing. The probe uses that path and leaves the original erase animation in place. It tracks arcade rank units, XTC units, and the popup countdown per item. The retail merge operation selects the survivor and raises its level. The probe sums the two arcade score components into that survivor and preserves its countdown, matching the stores in arcade `0x0C07D400`.
 
-A follow-up that repositioned one rose over P1 produced no pickup in the observed window. The PS2’s 0x58-byte item record has a different layout. The Noir pickup handler takes the Black Label rank branch but retains Arcade scoring. Establish the correct per-item score and popup delay before changing the production clear. Include repeated clears, linked bullets, and a full pool in the PCSX2 validation. Pair actual boss kills across both emulators to compare successful drops against the eligible roots. Check replay compatibility with Claude before shipping, since new pickups change a run’s score and rank after boss clears.
+Build against a clean Japanese ISO with the cross toolchain on PATH. The generated disc and symbols are local test artifacts.
+
+```sh
+python3 research/phase17/build_boss_rose_probe.py "Ibara (Japan).iso" rose-probe.iso --symbols rose-probe.json
+```
+
+In PCSX2, enter Noir and pause on a live Stage 1 wave. Use the JSON symbol addresses with PINE. Set `bc_left` to 1 for a single clear, or let a real boss trigger the existing cancel. At `boss_rose_probe`, the eight 32-bit words are the P1 pickup request, spawn count, popup count, pickup count, last popup value, last pickup award, merge request, and tracked merge count. Write a one-based live slot to the pickup or merge request and step forward one game update. The requests enter the native item dispatch and merge functions. Check the native popup pool at `0x005006F0` (256 slots × 24 bytes, value at +20). The P1 XTC quarter counter is at the `xtc` symbol +8, and the lifetime is at +12 (16-bit).
+
+PCSX2 2.8.2 verified ten live roots creating ten small roses and no immediate score. With stored rank `0xD00000` and 20 displayed XTC, all ten native popup records contained 48 and appeared on updates 2 through 11 after the clear. A single rose awarded 580 and eased stored rank by `0x80000`. Two identical roses merged through the retail collision helper into a level-1 rose, awarded 1,160, and eased stored rank by `0xC0000` after resetting rank below the native cap. Both pickups went through the native type dispatcher.
+
+A second PCSX2 run entered Stage 1 using the native Noir Practice BOSS option. Setting the live core’s HP from 168 to zero activated the normal boss-clear hook. It cleared the wave of 40 live roots into 40 roses on the next update.
+
+The offline suite gave the same results as clean `cf4eb12` with the local compiler. Of 69 tests, 66 passed, two prebuilt-compiler identity checks skipped, and the existing XTC PNACH snapshot test failed.
+
+## Release work
+
+The probe is opt-in at build time. Before release, verify on-screen popup rendering, mixed merges between boss and ordinary roses, and normal damage and pickup paths through each boss kill. The probe lets mixed merges fall back to the current PS2 scoring path. Decide how the new drops are recorded for replay compatibility before enabling them in a release, since the drops change score and rank after boss clears.
