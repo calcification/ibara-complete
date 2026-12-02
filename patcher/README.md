@@ -39,7 +39,8 @@ deleted if it doesn't match. Keep it to yourself: it contains the game.
   240p with 240 active lines on NTSC output. Change the orientation in OPTION → SCREEN SETTING → SCREEN MODE.
 * **OPTION → GAME SETTING:** RNG, RANK and SLOWDOWN, each PS2 (default) or ARCADE, saved with the other settings and recorded in
   replays. RNG ARCADE starts each game from the arcade's random seed (the original Ibara's in Arcade and Arrange,
-  Black Label's in Noir), so the same play gives the same random choices. RANK ARCADE gives ARCADE MODE the original
+  Black Label's in Noir), so the same play gives the same random choices. In ARCADE MODE it also draws every random number
+  during the stages from that one seed, as the arcade does (the PS2 port used a second generator for some). RANK ARCADE gives ARCADE MODE the original
   arcade's rank: it keeps climbing while the disc loads, the time step is the arcade's, and Stage 1 starts at the
   arcade's rank (research/phase50). SLOWDOWN ARCADE slows ARCADE MODE where the original arcade
   slows: before each update it predicts the arcade board's CPU time from the game's objects and holds a refresh when

@@ -220,6 +220,10 @@ void kuro_frame(void)
 #endif
 	game_start_frame();
 	rank_arcade_frame(); /* RANK ARCADE's code words (rank_arcade.c) */
+	{
+		void rng_arcade_frame(void);
+		rng_arcade_frame(); /* RNG ARCADE's call sites (rng_arcade.c) */
+	}
 #ifdef SLOWDOWN_ARCADE
 	{
 		void arcade_slowdown_frame(void);

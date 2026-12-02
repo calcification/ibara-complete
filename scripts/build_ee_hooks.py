@@ -63,7 +63,7 @@ FACTS = {
 }
 
 # Sources behind HOOK_AFTER_LEAF stubs (no callee-saved register preservation): keep the compiler off s0-s7/fp.
-LEAF_SOURCES = {"video.c", "options.c", "game_options.c", "rank_arcade.c", "kuro.c", "bl_rankbar.c", "bl_tex.c", "bl_select.c", "arcade_slowdown.c",
+LEAF_SOURCES = {"video.c", "options.c", "game_options.c", "rank_arcade.c", "rng_arcade.c", "kuro.c", "bl_rankbar.c", "bl_tex.c", "bl_select.c", "arcade_slowdown.c",
                 "arcade_cost.c"}
 LEAF_CFLAGS = [f"-ffixed-s{i}" for i in range(8)] + ["-ffixed-fp"]
 
@@ -640,7 +640,7 @@ HOOKS["kuro"] = {
     "title": "Instant KURO: one executable, Black Label switched at runtime (frontend executable)",
     "description": "Baked into the launcher's frontend executable; see ps2/hooks/kuro.c.",
     "sources": ["video.c", "options.c", "kuro.c", "xtc.c", "spawnlog.c", "bl_enemy.c", "bl_boss_roses.c", "bl_player.c",
-                "bl_ship.c", "bl_tex.c", "bl_rankbar.c", "bl_select.c", "bl_select_data.c", "bl_glow_data.c", "game_start.c", "rpl.c", "mcfile.c", "endrun.c", "replaymenu.c", "auto_bomb.c", "boss_health.c", "settings.c", "practice_loadout.c", "game_options.c", "rank_arcade.c",
+                "bl_ship.c", "bl_tex.c", "bl_rankbar.c", "bl_select.c", "bl_select_data.c", "bl_glow_data.c", "game_start.c", "rpl.c", "mcfile.c", "endrun.c", "replaymenu.c", "auto_bomb.c", "boss_health.c", "settings.c", "practice_loadout.c", "game_options.c", "rank_arcade.c", "rng_arcade.c",
                 "arcade_slowdown.c", "arcade_cost.c"],
     # SLOWDOWN_ARCADE: OPTION > GAME SETTING > SLOWDOWN ARCADE holds updates as the original arcade does (research/phase51)
     "defines": ["KURO_PRESENTATION", "CONFIG_ROWS", "AUTO_BOMB_CONFIG", "HEALTH_BARS_CONFIG", "SLOWDOWN_ARCADE"],
@@ -669,7 +669,9 @@ HOOKS["kuro"] = {
                 # RANK ARCADE's runtime words (rank_arcade.c): retail preimages
                 (0x0012E478, 0x8F829250, 0x8F829250), (0x00129DC0, 0x8F839250, 0x8F839250),
                 (0x00129DF0, 0x8F839250, 0x8F839250), (0x0012CCBC, 0x8F829250, 0x8F829250),
-                (0x0012CD08, 0x00621821, 0x00621821)],
+                (0x0012CD08, 0x00621821, 0x00621821),
+                # RNG ARCADE's runtime word (rng_arcade.c): the library rand's first instruction
+                (0x0015C228, 0x27BDFFF0, 0x27BDFFF0)],
     "dynamic": {
         "sites": [(0x0012E62C, 0x0C04AB18, "xtc_entry")],
         # the pause-menu call 0x0012E778 is a static site here (rpl_pause_menu, REPLAY_MENU_PATCHES): it runs sel_menu

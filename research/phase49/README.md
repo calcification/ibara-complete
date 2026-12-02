@@ -306,3 +306,51 @@ draw to `0xD9502852`, through the caller at `0x0C0580DA` (return
 make that third draw the next call to isolate. The score first differs at
 745 and the bullet count at 795 on this run. The hit changes remain local
 diagnostics. A release would need Arcade RNG gating and replay versioning.
+
+## One generator: RNG ARCADE redirects the library rand (K92)
+
+The arcade has a single random generator. 0x0C0AFE40 is the C library's `rand` itself (gcc output, `srand` next to
+it at 0x0C0AFE90; seed 0x0C1F6178, LCG 0x41C64E6D / 0x3039, result bits 16–30 of seed + 1), and every gameplay draw
+goes through it: 102 literal pools in the program name it. The PS2 port added a gameplay generator with the same
+LCG (0x00110FE0, seed 0x00337D08, the bounded `rand(n)`) but left 149 calls on the library's own `rand`
+(0x0015C228: newlib's 64-bit LCG, a separate state). Every one of those that the arcade makes through its `rand`
+puts the arcade's seed ahead. Codex's six call sites above are such calls, and so is the next one: at update 704
+the arcade's target-player pick 0x0C0580D0 (`rand() & 1`, the other player if that one is not in play, stored at
+enemy +0x9E) is the PS2's 0x00136DC0, which calls the library at 0x00136DCC.
+
+So `ps2/hooks/rng_arcade.c` points the library `rand` itself at the gameplay seed with RNG ARCADE: its first word
+becomes a jump to `rng_arcade_draw` (the arcade's raw draw) during Arcade stages (scenes 2–7, not the attract demo,
+Arrange or Noir). Replay format 13 marks recordings made with it; format 12 recordings keep the library draws.
+
+Lockstep routes (Arcade NORMAL, RNG and RANK ARCADE, loader gates; PCSX2 against MAME master `50a26b44`, recompiler;
+the same script, but each run's inputs differ a little, so rank and score are per route):
+
+| Build | Seed identical through | Rank through | Score through |
+| --- | ---: | ---: | ---: |
+| Before (L3) | 621 | 853 | 682 |
+| Codex's six call sites (L4) | 703 | 720 | 740 |
+| Library rand redirected (L5) | 706 | 973 | 740 |
+
+### Update 707: a type-4 effect the PS2 does not spawn
+
+`research/phase49/arcade_rng_tap.lua` logs every arcade draw (a write tap on the seed; on master, where
+`arcade_rng_trace.lua`'s debugger console is gone). In update 706 → 707 the arcade makes 252 draws. The PS2 makes
+the same first 248, in order, through 0xBDFADF78; the arcade's last four are one effect constructor
+(0x0C0AC8C0: `rand & 7` + 8, `rand & 15` + 4, a raw draw at +32, `rand & 63` − 32 at +36). The PS2 has the same
+constructor (spawner 0x0011DD00, draws at 0x0011DE48–0x0011DE84, same on-screen bounds ±0xA00000 / ±0x780000 and
+the same 512-slot allocation 0x00120AB0) but does not run it then. The effect counts show it: from 707 on, the arcade
+adds one type-4 effect per update and the PS2 none (PS2 130 effects at 707 with two of type 4, arcade 131 with three;
+the table is far from full on both). Something in the arcade emits a type-4 effect each update from 707 on and the
+PS2's counterpart does not call the spawner; the PS2 has 111 call sites into it. Next: a PS2-side call trace of
+0x0011DD00 around tick 1273 against the arcade's spawner calls.
+
+### Reproduce
+
+```sh
+# PS2: a trace disc with RNG ARCADE (RPL_XTRACE_LOADER), the lockstep route, then
+python3 tools/arcade_trace_ps2.py L5.p2s L5/
+# MAME: the arcade's draws in ticks 1020-1030
+IBARA_PROBE=probe.txt IBARA_PROBE_EVENTS=tick:0c21f880:0 RNG_OUT=draws.txt RNG_FIRST_TICK=1020 RNG_LAST_TICK=1030 \
+  MAXUPD=712 REPLAY=L5/inputs.txt LOADER_GATES=L5/gates.tsv MATCH_RESIDENCY=1 OUT=arc.txt \
+  cv1k ibara -drc ... -autoboot_script research/phase49/arcade_rng_tap.lua
+```
