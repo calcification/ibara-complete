@@ -1,7 +1,8 @@
--- Optional damage trace for tools/stage_compare/bl_stage_log.lua. Run with -nodrc.
-return function(cpu, directory, stage_frame)
+-- Optional boss damage trace for bl_stage_log.lua or the Phase 34 boss runner. Run with -nodrc.
+return function(cpu, directory, stage_frame, boss_kind)
   local space = cpu.spaces["program"]
   local first, stride, count = 0x0C286578, 0xB4, 192
+  boss_kind = boss_kind or 74
   local trace_start = tonumber(os.getenv("CONTACT_START") or "10000")
   local out = assert(io.open(directory .. "/contacts.txt", "w"))
   local core_writes = assert(io.open(directory .. "/core-writes.txt", "w"))
@@ -53,11 +54,11 @@ return function(cpu, directory, stage_frame)
     if lane(mask, shift, bits) ~= bitmask then return end
     busy = true
     local kind = space:read_u32(part + 4)
-    if kind == 74 or kind == 79 then
+    if kind == boss_kind or (boss_kind == 74 and kind == 79) then
       local hp = space:read_u16(part + 0x3C)
       local value = lane(data, shift, bits)
       local subtype = space:read_u32(part + 8)
-      if action == "H" and kind == 74 and (subtype == 0 or subtype == 2) and value < hp then
+      if action == "H" and kind == boss_kind and (subtype == 0 or (boss_kind == 74 and subtype == 2)) and value < hp then
         core_writes:write(string.format("%d %d %d %d %d %08X %08X\n",
           stage_frame(), (part - first) // stride, subtype, hp, value, pc, raw_caller))
       end
