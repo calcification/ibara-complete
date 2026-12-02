@@ -30,7 +30,7 @@
 #define FIELDS     19u /* pad words, player buttons, rank delta, bomb inhibition during loading */
 
 #define RPL_MAGIC  0x42464249u /* "IBFB" */
-#define RPL_FORMAT 10u          /* 10: checkpoints every 512 updates; 9: frames without an update; 8: bomb wait */
+#define RPL_FORMAT 11u          /* 11: boss-clear roses; 10: checkpoints every 512 updates; 9: frames without an update; 8: bomb wait */
 /* header + stream, below the memory card buffers (mcfile.c, 0x01E80000). The game's stage data grows up from about
  * 0x00980000 and reached 0x01740000 at Stage 4 in PCSX2: a buffer at 0x01700000 (K63-K66) was overwritten by Stage 4's
  * load and the recorder's header writes corrupted it, freezing the game after the Stage 3 boss. */
@@ -678,7 +678,15 @@ static void exit_to_menu(void)
 }
 
 u32 sel_menu(void);
+extern u32 sel_active;
+#define PAUSE_STATE 0x00338B34u /* $gp-29116: the pause menu's state, 0 until it opens */
 void rm_restart_noir(u32 side, u32 players);
+/* bl_enemy.c: boss clears make roses, except while a replay recorded before them (format 10 or older) plays */
+u32 rpl_boss_roses(void)
+{
+	return cur != RPL_PLAY || HEAD->version >= 11u;
+}
+
 u32 rpl_legacy_auto_bomb(void)
 {
 	return cur == RPL_PLAY && started && HEAD->version == 6u;
@@ -691,6 +699,14 @@ u32 rpl_pause_menu(void)
 		exit_music_pending = 1;
 		GAME_CALL2(0x001371A0u, 0u, 0u); /* close the current BGM stream before returning to the menu */
 		return 1; /* RETURN MENU */
+	}
+	if (cur == RPL_PLAY && started && !(kuro_on && sel_active)) {
+		/* A recorded pause: its menu frames had no update and every recorded pause ended in a resume (a restart or
+		 * a return to the menu ends the recording). Close it before it draws: the update runs in this frame, as on
+		 * the recorded frame that closed the menu, and decode() drops the gap frames the menu would have used. */
+		EE_RAM(u8, PAUSE_BYTE) = 0;
+		EE_RAM(u32, PAUSE_STATE) = 0;
+		return 0;
 	}
 	const u32 choice = kuro_on ? sel_menu() : GAME_CALL0(0x00128E10u);
 	if (choice == 3u && kuro_on && !EE_RAM(u32, 0x00338FA4u)) {

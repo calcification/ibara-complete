@@ -225,7 +225,11 @@ void kuro_frame(void)
 	}
 #endif
 #ifdef LIVES_TEST
-	if (EE_RAM(u32, MAIN_STATE) == 5u) /* TEST: player 1 never runs out of ships */
+	if (EE_RAM(u32, MAIN_STATE) == 5u
+#ifdef LIVES_TEST_STAGE1
+	    && EE_RAM(u8, 0x00338E9Cu) <= 2u /* TEST: only through Stage 1 (stage byte 2), then the game can end */
+#endif
+	    ) /* TEST: player 1 never runs out of ships */
 		EE_RAM(u8, PS2_PLAYER_BASE + PS2_PLAYER_LIVES) = 5u;
 #endif
 #ifdef RAM_CANARY

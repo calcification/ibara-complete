@@ -57,6 +57,11 @@ static const u8 bc_trig[][4] = { /* stage byte (2 = stage 1), type, subtype, HOL
 };
 static u16 bc_hp[EN_COUNT]; /* HP last frame, 0 when not alive */
 u32 bc_left; /* frames of clearing left (read by the BL_MIDLOG test logger) */
+/* bl_boss_roses.c and rpl.c (rpl_boss_roses: 0 while a replay recorded without roses plays); absent in the
+ * profiles without them, which clear without roses */
+void bl_roses_frame(u32 clearing) __attribute__((weak));
+void bl_roses_reset(void) __attribute__((weak));
+u32 rpl_boss_roses(void) __attribute__((weak));
 
 /* A new game starts with no kill pending (game_start.c, at a game's first update): both persist across games. */
 void bl_enemy_reset(void)
@@ -65,6 +70,8 @@ void bl_enemy_reset(void)
 	for (i = 0; i < EN_COUNT; i++)
 		bc_hp[i] = 0;
 	bc_left = 0;
+	if (bl_roses_reset)
+		bl_roses_reset();
 }
 
 void bl_boss_cancel_frame(void)
@@ -83,6 +90,12 @@ void bl_boss_cancel_frame(void)
 					bc_left = 16u;
 		}
 		bc_hp[i] = alive ? (u16)hp : 0u;
+	}
+	if (bl_roses_frame && (!rpl_boss_roses || rpl_boss_roses())) { /* Black Label: each cleared bullet root becomes a small rose */
+		const u32 clearing = bc_left != 0u;
+		bc_left -= clearing;
+		bl_roses_frame(clearing);
+		return;
 	}
 	if (!bc_left)
 		return;

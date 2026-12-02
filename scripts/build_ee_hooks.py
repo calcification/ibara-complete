@@ -511,6 +511,12 @@ KURO_PATCHES = [
     # K64: the end of a run offers to save its replay (ps2/hooks/endrun.c): state 8's call in the main state machine
     (0x00113610, 0x0C04F560, "jal", "endrun_state8"),
     # Move the P1 full bomb icon out of clipped column 0 in every mode.
+    # Black Label boss-clear roses (ps2/hooks/bl_boss_roses.c): type init after allocation, the type-7 update and
+    # pickup table words, and the merge of two roses. Pass-through for every item a boss clear did not make.
+    (0x001307B0, 0x0C04C228, "jal", "bl_roses_init"),
+    (0x0020BF1C, 0x00132BC0, "word", "bl_roses_update"),
+    (0x0020BF7C, 0x0012F680, "word", "bl_roses_pickup"),
+    (0x0012EB68, 0xADC00000, "j", "bl_roses_merge_entry"),
     (0x00337EA0, 0x00000000, "raw", 0x00000002),  # P1 bomb stock column
     # In Tate the first visible text column is 1. Start 1P at column 2 to leave a visible gutter.
     (0x0012CF2C, 0x0000302D, "raw", 0x24060002),  # Arcade 1P label
@@ -614,7 +620,7 @@ HOOKS["kuro"] = {
     "test_id": "K20",
     "title": "Instant KURO: one executable, Black Label switched at runtime (frontend executable)",
     "description": "Baked into the launcher's frontend executable; see ps2/hooks/kuro.c.",
-    "sources": ["video.c", "options.c", "kuro.c", "xtc.c", "spawnlog.c", "bl_enemy.c", "bl_player.c",
+    "sources": ["video.c", "options.c", "kuro.c", "xtc.c", "spawnlog.c", "bl_enemy.c", "bl_boss_roses.c", "bl_player.c",
                 "bl_ship.c", "bl_tex.c", "bl_rankbar.c", "bl_select.c", "bl_select_data.c", "bl_glow_data.c", "game_start.c", "rpl.c", "mcfile.c", "endrun.c", "replaymenu.c", "auto_bomb.c", "boss_health.c", "settings.c", "practice_loadout.c"],
     "defines": ["KURO_PRESENTATION", "CONFIG_ROWS", "AUTO_BOMB_CONFIG", "HEALTH_BARS_CONFIG"],  # Arcade slowdown (arcade_slowdown.c) is out until it returns as an all-modes option
     "stubs": [("video_entry", 0x0010E480, "frame_hook", "leaf"), ("xtc_entry", 0x0012AC60, "xtc_frame"),
@@ -656,7 +662,7 @@ HOOKS["kuro"] = {
 }
 KURO_EXPORTED_SYMS = ("kuro_row", "video_enabled", "kuro_tab", "kuro_tab_n", "opt_gauge",
                       "cfg_rank_enabled", "cfg_desc", "cfg_label",
-                      "rpl_stat", "rpl_gate_stat")  # read from savestates by tools/replay_check.py
+                      "rpl_stat", "rpl_gate_stat", "bl_roses_stat")  # read from savestates (tools/replay_check.py)
 
 EXTRA_DEFINES: list[str] = []  # --define NAME (test builds only; never for committed profiles)
 # The committed profiles, as defined above. Research builders change HOOKS (defines, sources, patches) in place;

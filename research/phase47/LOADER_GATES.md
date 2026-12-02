@@ -194,3 +194,19 @@ scene << 24 | stage tick), as the header's end checkpoint does for the last upda
 keeps the first mismatch (rpl_stat[4] update + 1, [5] which values, [6] checkpoints matched);
 `tools/replay_check.py` reports them. A recording made on original hardware therefore says where it first went wrong
 in PCSX2. Cost: 13 bytes per 512 updates (about 2 KB for a full run).
+
+## Pauses in playback (K86)
+
+A recorded pause opens the retail pause menu (0x00128E10, called from 0x0012E778 while the pause byte 0x00338F10 is
+set) on the frames after the update that saw Start. Every recorded pause ends in a resume: a restart or a return to the
+menu ends the recording. During playback `rpl_pause_menu` therefore clears the pause byte and the menu state
+(0x00338B34) at once and answers 0, so the update runs in that frame, as it did on the recorded frame that closed the
+menu, and the next update's decode drops the gap frames the menu used. The pause sound still plays; the menu is never
+drawn. The Noir ship select (also run through the pause path) is left alone. The continue+pause card (two Arcade
+replays, format 9) still plays both to a matching end.
+
+## Boss-clear roses (format 11, K86)
+
+Black Label turns each bullet root a boss clear erases into a small rose (research/phase17/BOSS_CANCEL_ROSES.md,
+ps2/hooks/bl_boss_roses.c). The roses change score and rank after every boss and midboss, so a recording keeps the rules
+it was made with: format 11 replays clear with roses, and formats 2–10 clear without them (`rpl_boss_roses`).
