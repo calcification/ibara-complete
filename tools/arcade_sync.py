@@ -39,10 +39,15 @@ def main() -> int:
         return 1
     t0p, t0a = int(ps2[common[0]][3]), int(arc[common[0]][3])
     names = ("seed", "scene", "tick", "x", "y", "score", "enemies", "bullets", "types", "rank")
+    compare_clock = all(len(ps2[n]) >= 15 and len(arc[n]) >= 15 for n in common)
+    if compare_clock:
+        names += ("scroll",)
     first = {}
     for n in common:
         p, a = ps2[n], arc[n]
         vals = (p[1] == a[1], p[2] == a[2], int(p[3]) - t0p == int(a[3]) - t0a) + tuple(p[k] == a[k] for k in range(4, 11))
+        if compare_clock:
+            vals += (int(p[12]) == int(a[13]),)
         for name, ok in zip(names, vals):
             if not ok and name not in first:
                 first[name] = n

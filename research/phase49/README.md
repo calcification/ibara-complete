@@ -58,3 +58,71 @@ The program ROM is stored as little-endian 16-bit words (32-bit literals have th
 | --- | ---: | --- |
 | a1 (PCSX2 Arcade NORMAL, shot held, weaving) | 2,351 | seed in step to update 277 after the auto-fire fix |
 | b1 (same route, wider trace) | 2,375 | seed to 277; enemies differ from 36 (loading); rank from 1 |
+
+## Stage 1 loading diagnostic
+
+A fresh 1,500-update Arcade Normal recording on PCSX2 2.8.2 reproduced the FF27 wait and the 34 failed
+residency checks. The route holds shot and makes four brief direction changes. The arcade runs use
+MAME 0.276 and the verified original `ibara` set. Each column reports the first differing update.
+Updates are zero-based.
+
+| Start state aligned to PS2 | Stage scroll | RNG seed | Live enemies | Score | Enemy bullets |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Start-state injection only | 32 | 278 | 36 | 315 | 376 |
+| Add FF27 wait | 544 | 597 | 355 | 679 | 679 |
+| Add FF27 wait and type-76 retry | Matches all 1,500 | 622 | 355 | 679 | 704 |
+
+* **FF27:** The PS2's script cursor remained at `0x001EB03E` with zero scroll while FF27 returned busy
+  on updates 5–346. Success is also in the update 346 gate list because the next pre-update loader poll
+  is stored with the preceding update. Holding the arcade script command at `0x0C1EEFDC` through 346
+  moved first scroll from update 32 to 351 and the first type-54 spawn from 36 to 355. The PS2 had two
+  type-54 enemies on update 355 and three on 356. The arcade created one per update and caught up at 357.
+* **Residency:** Type 76 retried the same PS2 script record `0x001EB064` once per update from 413
+  through 444. Its check succeeded at 445, and the wave was live at 446. With FF27 matched but no
+  residency barrier, the arcade's five type-76 enemies arrived at 414. Delaying the equivalent arcade
+  record `0x0C1EEFF0` until update 445 aligned their arrival, their disappearance and the scroll through
+  the entire sample. The remaining misses (type 13 at 594 and two type-15 checks at 1400) require
+  their individual factory sites to be mapped.
+* **First remaining RNG difference:** At update 622 both runs have two type-13 enemies and the same
+  integer scroll (520) and P1 position (66, 389). The PS2 type-13 check was ready at 621. The arcade
+  seed is exactly one LCG step ahead (`0x979ACDEB → 0xA6697748`). At 627 both advance twice and the
+  one-step difference persists. Trace the type-13 creation path and the arcade RNG caller before
+  changing spawn or seed behavior. The first score difference at 679 remains open.
+* **Rank:** The PS2 loader flag is still set through update 376, even after the FF27 cursor advances.
+  The retail EE rank path at `0x0012E478` reads the flag and branches past time creep when it is set.
+  In this run the stored rank first falls at update 378. The arcade starts its `0x10` per-update
+  decrement at update 1, including when its script is held. A script barrier reproduces command
+  timing while the rank update remains native on the arcade.
+
+The injected baseline and two-barrier runs each produced byte-identical logs on repeat. A separate
+`INJECT=0` run kept the native arcade seed, rank, position, auto-fire state and script. It had one
+game update per refresh throughout this route on MAME 0.276. Use the pinned CV1000 build documented
+in [MAME_REFERENCE.md](../../docs/MAME_REFERENCE.md) for slowdown measurements.
+
+### Reproduce the loading diagnostic
+
+Build a local source disc with `RPL_XTRACE_LOADER` using the EE cross toolchain on PATH. The trace has 12 little-endian words
+per update at `0x01900000` and room for 13,000 updates. Use the normal game-over or pause exit to finalize
+the replay, then save a PCSX2 state before starting another run. The trace and replay stay local.
+
+```sh
+python3 -c 'import sys; sys.path.insert(0, "scripts"); import build_black_label_iso as b; b.build_ee_hooks.HOOKS["kuro"]["defines"].append("RPL_XTRACE_LOADER"); raise SystemExit(b.main())' \
+  'Ibara (Japan).iso' --no-noir --output trace.iso
+python3 tools/arcade_trace_ps2.py arcade.p2s local-trace
+```
+
+Use fresh cfg and nvram directories for each MAME run:
+
+```sh
+REPLAY=local-trace/inputs.txt OUT=arcade.txt \
+LOADER_GATES=local-trace/gates.tsv MATCH_RESIDENCY=1 \
+mame ibara -rompath ROMS -nothrottle -video none -sound none -skip_gameinfo \
+  -noreadconfig -cfg_directory FRESH_CFG -nvram_directory FRESH_NVRAM -nonvram_save \
+  -autoboot_delay 0 -autoboot_script tools/arcade_sync.lua
+python3 tools/arcade_sync.py local-trace/ps2.txt arcade.txt
+```
+
+To repeat the control, omit both loader variables. For the native cadence control also set `INJECT=0`.
+The last MAME column is the refresh index. The optional barriers target only these two opening
+commands. The Lua script checks the cursor at each barrier endpoint so a different route or build
+that reaches the gate at a different update fails instead of silently shifting the result.

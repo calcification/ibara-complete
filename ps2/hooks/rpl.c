@@ -931,13 +931,18 @@ void rpl_update(void)
 		}
 	}
 #endif
-#ifdef RPL_XTRACE
+#if defined(RPL_XTRACE) || defined(RPL_XTRACE_LOADER)
 	{ /* TEST: per recorded update, for the arcade comparison (tools/arcade_sync.py): RNG seed, scene << 24 | stage tick,
 	   * P1 x << 16 | y (pixels), P1 score, live enemies, live enemy bullets, the sum of the live enemies' types,
-	   * stored rank; 32 bytes from TRACE_LO, 20,000 updates */
+	   * stored rank. LOADER adds the script cursor, scroll, live wait flag and row marker. */
 		const u32 u = HEAD->updates;
-		if (cur == RPL_REC && u < 20000u) {
-			u32 *c = (u32 *)(TRACE_LO + u * 32u), k, en = 0, ty = 0, bu = 0;
+#ifdef RPL_XTRACE_LOADER
+		const u32 words = 12u, limit = 13000u;
+#else
+		const u32 words = 8u, limit = 20000u;
+#endif
+		if (cur == RPL_REC && u < limit) {
+			u32 *c = (u32 *)(TRACE_LO + u * words * 4u), k, en = 0, ty = 0, bu = 0;
 			for (k = 0; k < 192u; k++)
 				if (EE_RAM(u32, 0x0045A840u + k * 0xB4u) & 0x80000000u) {
 					en++;
@@ -954,6 +959,12 @@ void rpl_update(void)
 			c[5] = bu;
 			c[6] = ty;
 			c[7] = EE_RAM(u32, RANK);
+#ifdef RPL_XTRACE_LOADER
+			c[8] = EE_RAM(u32, 0x00338E00u); /* stage script cursor */
+			c[9] = EE_RAM(u32, 0x00338DD0u); /* stage scroll, signed 16.16; high half is the script clock */
+			c[10] = EE_RAM(u32, LOADER_WAIT);
+			c[11] = u + 1u;
+#endif
 		}
 	}
 #endif

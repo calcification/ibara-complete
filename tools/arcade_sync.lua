@@ -9,13 +9,17 @@
 -- the disc, so Stage 1 (scene 2) starts there with the player already flown in. At the arcade's first Stage 1 update
 -- this script gives the arcade the PS2 replay's start state (seed, rank, P1 position), then feeds one recorded update
 -- per arcade game update (the gameplay tick 0x0C21F880). OUT: one line per update, the state at its start:
---   update seed scene tick x y score enemies bullets enemy_type_sum rank(hex) lives
+--   update seed scene tick x y score enemies bullets enemy_type_sum rank(hex) lives script(hex) clock refresh
 -- Environment: INJECT=0 skips the start state (to see the raw difference); MAXUPD stops early.
+-- LOADER_GATES=path (optional): use the Stage 1 FF27 interval from arcade_trace_ps2.py in a separate diagnostic run.
+-- MATCH_RESIDENCY=1 also delays the opening wave of enemy type 76 until its first recorded ready check.
+-- Its modified command timing makes that run unsuitable as the native arcade cadence reference.
 assert(emu.romname() == "ibara", "use the original Ibara arcade set (ibara)")
 local machine = manager.machine
 local sp = machine.devices[":maincpu"].spaces["program"]
 local ports = machine.ioport.ports
 local SEED, SCENE, LOGIC, RANK = 0x0C1F6178, 0x0C392B08, 0x0C21F880, 0x0C27DFF8
+local SCRIPT, CLOCK = 0x0C2859A0, 0x0C283CA4
 local P1, STRIDE = 0x0C283794, 0x280
 local SCORE, LIVES = 0x270, 0x26C  -- the PS2 record's +0x280 / +0x27C (its tail is 0x10 further on)
 
@@ -29,13 +33,57 @@ for line in io.lines(replay) do
   local w = {}
   for t in line:gmatch("%S+") do w[#w + 1] = t end
   if w[1] == "R" then runs[#runs + 1] = {tonumber(w[2]), tonumber(w[3]), tonumber(w[4])}
+  elseif w[1] == "mode" then cfg.mode = w[2]
   elseif w[1] ~= "check" then
     cfg[w[1]] = {}
     for i = 2, #w do cfg[w[1]][i - 1] = tonumber(w[i]) end
   end
 end
-assert(cfg.mode, "old input file: re-export with tools/replay_inputs.py")
+assert(cfg.mode == "arcade", "export an Arcade replay with tools/replay_inputs.py")
 local total = cfg.updates[1]
+local gate_path = os.getenv("LOADER_GATES")
+local match_residency = os.getenv("MATCH_RESIDENCY") == "1"
+assert(not match_residency or gate_path, "MATCH_RESIDENCY requires LOADER_GATES")
+local opening, type76 = {}, {}
+if gate_path then
+  for line in io.lines(gate_path) do
+    local n, kind, arg, ready = line:match("^(%d+)%s+(%d+)%s+(%d+)%s+([01])$")
+    if kind == "2" and arg == "0" and not opening.release then
+      if ready == "0" then opening.first = opening.first or tonumber(n)
+      elseif opening.first then opening.release = tonumber(n) + 1 end
+    elseif match_residency and opening.release and kind == "0" and arg == "76" and not type76.release then
+      if ready == "0" then type76.first = type76.first or tonumber(n)
+      elseif type76.first then type76.release = tonumber(n) end
+    end
+  end
+  assert(opening.release and opening.release > opening.first and opening.release < total,
+    "missing completed Stage 1 FF27 wait")
+  assert(not match_residency or (type76.release and type76.first > opening.release and type76.release < total),
+    "missing completed Stage 1 type-76 residency wait")
+end
+
+-- Move the next command timestamp out of reach while the controls, update clock and RNG keep running.
+local function barrier(n, gate, cursor, name)
+  if not gate.release then return end
+  if n == gate.first then
+    assert(sp:read_u8(SCENE) == 2 and sp:read_u32(SCRIPT) == cursor,
+      "the arcade did not reach the " .. name .. " command at the expected update")
+    gate.time = sp:read_u16(cursor)
+    sp:write_u16(cursor, 0x7fff)
+  elseif n == gate.release then
+    assert(gate.time and sp:read_u32(SCRIPT) == cursor and sp:read_u16(cursor) == 0x7fff,
+      "the arcade passed or replaced the " .. name .. " command early")
+    sp:write_u16(cursor, gate.time)
+    emu.print_info(string.format("Stage 1 %s barrier: held updates %d..%d; restored at %d",
+      name, gate.first, n - 1, n))
+  end
+end
+
+local function loader_barriers(n)
+  barrier(n, opening, 0x0C1EEFDC, "FF27")
+  barrier(n, type76, 0x0C1EEFF0, "type-76")
+end
+
 local run_i, run_at = 1, 0
 local function input_at(n)
   while run_i < #runs and run_at + runs[run_i][1] <= n do run_at = run_at + runs[run_i][1]; run_i = run_i + 1 end
@@ -63,9 +111,9 @@ local function row(n)
     if sp:read_u32(ENEMIES + k * 0xB4) & 0x80000000 ~= 0 then en = en + 1; ty = ty + sp:read_u32(ENEMIES + k * 0xB4 + 4) end
   end
   for k = 0, 255 do if sp:read_u32(BULLETS + k * 0x54) & 0x80000000 ~= 0 then bu = bu + 1 end end
-  out:write(string.format("%d %08x %d %d %d %d %d %d %d %d %x %d\n", n, sp:read_u32(SEED), sp:read_u8(SCENE),
+  out:write(string.format("%d %08x %d %d %d %d %d %d %d %d %x %d %08x %d %d\n", n, sp:read_u32(SEED), sp:read_u8(SCENE),
     sp:read_u32(LOGIC), sp:read_u32(P1 + 0x10) >> 16, sp:read_u32(P1 + 0x14) >> 16, sp:read_u32(P1 + SCORE),
-    en, bu, ty, sp:read_u32(RANK), sp:read_u8(P1 + LIVES)))
+    en, bu, ty, sp:read_u32(RANK), sp:read_u8(P1 + LIVES), sp:read_u32(SCRIPT), sp:read_i16(CLOCK), refresh))
 end
 emu.register_frame_done(function()
   refresh = refresh + 1
@@ -88,6 +136,7 @@ emu.register_frame_done(function()
     end
     base = sp:read_u32(LOGIC); last = base
     row(0)
+    loader_barriers(0)
     local a, b = input_at(0); set_word(1, a); set_word(2, b)
     return
   end
@@ -99,5 +148,6 @@ emu.register_frame_done(function()
   local n = lg - base
   row(n)
   if n >= total or n >= MAXUPD then out:close(); machine:exit(); return end
+  loader_barriers(n)
   local a, b = input_at(n); set_word(1, a); set_word(2, b)
 end)
