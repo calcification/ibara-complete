@@ -26,9 +26,17 @@ def main():
     profile = hooks.HOOKS["kuro"]
     profile["defines"].extend(("RPL_XTRACE_LOADER", "RPL_TRACE", "RANK_OPENING_TRACE"))
     args = sys.argv[1:]
+    if "--normalize-opening" in args and "--arcade-lane-rng" in args:
+        raise SystemExit("the opening and lane RNG probes use the same trace buffer")
     if "--normalize-opening" in args:
         args.remove("--normalize-opening")
         profile["defines"].append("RANK_OPENING_NORMALIZE")
+    if "--arcade-lane-rng" in args:
+        args.remove("--arcade-lane-rng")
+        profile["sources"].append(str(Path(__file__).with_name("arcade_lane_rng_probe.c")))
+        profile["sym_patches"].append((0x00115A6C, 0x0C05708A, "jal", "arcade_lane_rng_probe"))
+        profile["defines"].append("RPL_XTRACE_COMBAT")
+        profile["defines"].remove("RANK_OPENING_TRACE")
     profile["patches"].extend(RANK_WORDS)
     built, _ = hooks._load_hook("kuro")
     print(f"Test finish symbol {built['syms']['rpl_test_finish']:#x}", flush=True)
