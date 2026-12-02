@@ -33,7 +33,7 @@ class Route:
     updates: list[dict]
 
 
-def read_route(path, name=None):
+def read_route(path, name=None, extra_fields=()):
     opener = gzip.open if path.suffix == ".gz" else open
     with opener(path, "rt", newline="") as source:
         rows = list(csv.DictReader(source))
@@ -61,7 +61,7 @@ def read_route(path, name=None):
             raise ValueError(f"{path}: unexpected publication cadence at gameplay tick {tick}")
         complete = group[-1]
         draw = {field: int(complete[field]) for field in
-                ("draws", "visible_draws", "blended_draws", "upload_bytes", *DRAW_PHASES, *SIM_PHASES)}
+                ("draws", "visible_draws", "blended_draws", "upload_bytes", *DRAW_PHASES, *SIM_PHASES, *extra_fields)}
         draw["offscreen_draws"] = draw["draws"] - draw["visible_draws"]
         draw["draw_ms"] = sum(draw[key] for key in DRAW_PHASES)
         draw["simulation_ms"] = sum(draw[key] for key in SIM_PHASES)

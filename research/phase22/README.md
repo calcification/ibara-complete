@@ -405,6 +405,105 @@ with zero misses or extras. The 1,800-update cadence CSV SHA-256 is
 `3c2f0454430aca2031f5c552ba1a68819a74083270e047be9a8af59138011ec3`. For a PCB accuracy
 score, compare onset and held-refresh count on the same attack with matched inputs, rank, and ship.
 
+### Rank during arcade slowdown
+
+MAME 0.289 with DRC, original `ibara` set, default Normal step of 16. The Stage 6 fixture
+seeded rank once before Hadou release and left it under native control for the measured
+window. At max difficulty the inverse-rank floor hides creep, so choose a nonzero starting
+rank and exclude intervals at or below one creep step.
+
+| Route | Advancing refreshes above floor | Held refreshes above floor | Creep on advancing refreshes | Creep on held refreshes |
+| --- | ---: | ---: | ---: | ---: |
+| Bond C, left lane, seeded rank `0x200000` | 600 | 165 | 435 | 165 |
+| Bond C, same rank and inputs, repeat | 600 | 166 | 434 | 166 |
+| Bond C, left lane, seeded rank `0x180000` | 600 | 59 | 542 | 58 |
+| Dyne B, right lane, seeded rank `0x040000` | 174 | 1 | 173 | 1 |
+| Stage 1 control | 300 | 0 | — | 0 |
+
+Every Stage 6 window had one creep charge per gameplay update above the floor. The refresh
+on which that charge appeared varied. In the first Bond trace, the refresh completing
+update 201 applied 4,608 units of event cost, then the held refresh at tick 201 applied the
+16-unit creep. The repeat had one extra held refresh and one advancing sample captured two
+16-unit charges. Both traces ended at the identical rank after 600 updates. The `0x180000`
+route had one held refresh with zero rank change. Counters for creep charges and completed
+updates were at most one apart across all three Bond windows.
+
+A refresh boundary can split the observed rank charge and completion of a gameplay update.
+Charging every video refresh would overcharge the first Bond route by 2,640 units. The
+native main-loop call is `0x0C05A980`. The video IRQ needs no separate time-creep action.
+
+The classifier uses the low byte of the rank decrease to distinguish the 16-unit creep
+from the event costs on each Stage 6 route. Bond's event residues were 0 and 75. Dyne's
+were 0, 45 and 95 while above the floor. Those masks describe the sampled scenarios.
+For other routes, inspect their event costs before using the optional classification.
+The Stage 1 control shows 300 updates and 300 rank decreases with no held refreshes.
+The Dyne trace reaches the rank floor before the end, so 426 advances are excluded.
+
+For the PS2 slowdown implementation, apply time creep once per admitted gameplay update.
+The existing manual probe already skips creep on its draw-only holds through the branch
+at `0x0012E47C`. If an automatic hold is decided later than that branch, it must also
+prevent charging a second creep increment when the update resumes. Replays can still
+restore their recorded rank at the update boundary. This measurement used MAME 0.289
+because the pinned master build's artifact could not be fetched from the test workspace.
+Use the pinned build for release cadence calibration.
+
+Reproduce with the Stage 6 fixture above using `-drc`:
+
+```sh
+IBARA_CPU_ONLY=1 IBARA_POST_RELEASE=600 IBARA_SIDE=1 IBARA_RANK=200000 IBARA_TRACE=bond.csv \
+  mame ibara -rompath ROMS -cfg_directory FRESH_CFG -nvram_directory FRESH_NVRAM \
+  -noreadconfig -noplugins -drc -video none -sound none -nothrottle -skip_gameinfo \
+  -autoboot_delay 0 -autoboot_script research/phase22/cv1000_stage6.lua
+python3 research/phase22/assess_rank_cadence.py bond.csv --event-residue 0 --event-residue 75
+```
+
+### Predict using work available before the hold decision
+
+MAME 0.289 DRC, original `ibara` U4 `d5fb6657`. The pinned master build's download had
+been blocked from the test workspace. Each Stage 6 reference covers the first 600
+gameplay updates after Hadou release. Max-rank Bond had 200 holds, max-rank Dyne had
+4 and the reserved Bond route at rank `0x200000` had 166. The 300-update Stage 1
+control had zero. The draw-list publication and blitter-ready checks in
+`assess_draw_deadline.py` passed on all four captures.
+
+The regression estimates when the arcade will finish enough work to meet its deadline.
+The predictor for tick *t* uses the completed draw list and object counts sampled at
+*t−1*. A fourth model also gets the change from *t−2* to *t−1*. It receives no
+current-tick draw commands, CPU timings, or hold labels. The object features are active
+enemies, Rose Pods, hostile bullets and player shots, plus shot/enemy and shot/bullet
+pair counts in the combined model. The measurements here come from MAME. They test the
+predictor before the added uncertainty of mapping PS2 counters to the same workload.
+
+The physical cutoff is the approximately 16.66 ms video period. The alternate cutoff
+maximizes individual held-tick F1 on the training routes only. Both are scored on
+untouched routes by the project event scorer, which includes onset and duration.
+
+| Calibration → test | Predictor and cutoff | Correct hold ticks / reference | Extra hold ticks | Matched / missed / extra events | Event score |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Max-rank Bond → Dyne | Draw mix, video period | 0 / 4 | 0 | 0 / 3 / 0 | 0% |
+| Max-rank Dyne → Bond | Draw mix, video period | 169 / 200 | 17 | 0 / 6 / 5 | 0% |
+| Max-rank Dyne → Bond | Draw mix, trained cutoff | 197 / 200 | 117 | 0 / 6 / 3 | 0% |
+| Both max-rank routes → Bond `0x200000` | Draw mix, video period | 123 / 166 | 61 | 2 / 14 / 10 | 7.69% |
+| Both max-rank routes → Bond `0x200000` | Draw + objects, trained cutoff | 125 / 166 | 101 | 3 / 13 / 9 | 12% |
+
+All tested variants produced zero false holds on Stage 1. Lowering Dyne's cutoff recovered
+more Bond hold ticks at the cost of adding 100 false holds. Object-only and trend variants
+also stayed below 12% on the reserved route. These results leave the automatic selector
+without a validated predictor. The next measurement should capture the simulation and
+draw-list work within the update and identify which cost is changing at the start of an
+arcade slowdown event. Earlier completed-frame totals smooth over that boundary.
+
+To reproduce, use the Stage 6 and Stage 1 fixtures with output paths set in
+`IBARA_DEADLINE`, and enable `IBARA_DRAW_LIST=1 IBARA_DEADLINE_OBJECTS=1`.
+Capture Bond and Dyne at `IBARA_RANK=0`, and Bond again at `IBARA_RANK=200000`,
+each with `IBARA_POST_RELEASE=600 IBARA_CPU_ONLY=1`. Then run:
+
+```sh
+python3 research/phase22/assess_causal_deadline.py \
+  --train bond bond-deadline.csv --train dyne dyne-deadline.csv \
+  --test rank200000 rank200000-deadline.csv --test stage1 stage1-deadline.csv
+```
+
 ### Replay the MAME timing in PCSX2
 
 With `IBARA_POST_RELEASE=600`, the Bond fixture exports a window that fits the existing S01

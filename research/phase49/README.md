@@ -197,3 +197,112 @@ fresh MAME directories with `RANK_TRACE=local-trace/ps2.txt`. For the position e
 `TYPE13_LANE_TRACE=local-trace/combat.txt` and repeat with both rank settings. The detail logs
 cover updates 600–799. Enemy rows contain slot, flags, type, subtype, HP, X, Y and base score.
 Bullet rows contain slot, flags, type, X and Y. Coordinates are signed 16.16.
+
+## RNG split at update 622
+
+The MAME 0.276 SH-3 debugger caught the extra RNG call in the original Ibara set
+on native gameplay tick 941, between replay samples 621 and 622. At the raw RNG
+entry `0x0C0AFE40`, PR was `0x0C0613B6` and the parent's saved PR was
+`0x0C0A3A38`. The call instruction at `0x0C0613B2` is in the helper that places
+an enemy on the Y axis. The type-13 plane pair's constructor calls that helper
+at `0x0C0A3A34`.
+
+Both games' helpers accept a signed script Y. When it is zero they assign
+`448 + (random & 127)`. The generators differ at that fallback:
+
+| Engine | Placement helper and call | RNG state used |
+| --- | --- | --- |
+| Arcade | `0x0C061380`, call at `0x0C0613B2` to `0x0C0AFE40` | Main 32-bit gameplay LCG at `0x0C1F6178` |
+| PS2 | `0x00115A40`, call at `0x00115A6C` to `0x0015C228` | Separate 64-bit library LCG at the context pointer `[0x002176D0]` plus `0xA8` |
+
+The arcade call advances `0x979ACDEB → 0xA6697748`. Its low seven result bits
+are 105. The combat log records the plane and its companion at (368, 553),
+agreeing with 448 + 105. The adjacent calls before and after this one are
+normal shot draws through `rand(4)`. The PS2's main seed remains
+`0x979ACDEB` across that spawn. Its separate generator accounts for the
+split. The earlier type-13 residency miss at update 594 remains a separate event.
+The 559 coordinate in the combat experiment above came from a different
+initial seed.
+
+### Reproduce the caller trace
+
+Use the original Ibara, fresh MAME directories and the Phase 49 loader
+diagnostic with both barriers. Use MAME 0.276 with `-nodrc -debug -debugger none`
+and `-debugscript continue.mame` (one line containing `g`). Set
+`RNG_OUT=callers.txt MAXUPD=636` and use
+`-autoboot_script research/phase49/arcade_rng_trace.lua`. The default breakpoint
+window is native ticks 936–952. The script records the raw RNG return address,
+parent return address, previous seed and R4 argument without writing game state
+at the breakpoint.
+
+The local PS2 builder's `--arcade-lane-rng` flag changes only the zero-Y
+helper's random source within the existing rank probe. It records the combat
+window for export with `tools/arcade_trace_ps2.py --combat`. Play its replay
+in the usual MAME loader-aligned fixture. Keep `TYPE13_LANE_TRACE` unset and
+use the replay's own starting seed rather than writing it between updates.
+
+On the 1,500-update PCSX2 2.8.2 and MAME 0.276 comparison, both type-13 objects
+spawn at (368, 553) at update 622 with that single call change. The seed
+matches through update **702**. Rank matches through 966 and score through
+720. At update 703 another plane pair is created in both games. Starting from
+`0x88BB8B42`, the PS2's end seed is five LCG steps later at `0x8C0755AF`
+and the plane is at Y = 455. The arcade debugger logged 45 draws in the
+interval, ending at `0x4102A987` with Y = 450. The last draw is the same
+placement helper. Most preceding calls are in a type-23 effect constructor
+around `0x0C0AB138`, `0x0C0AB1A2`, `0x0C0AB1B2` and `0x0C0AB1D0`,
+interleaved with hit-effect draws near `0x0C05E994`. Use
+`RNG_FIRST_TICK=1019 RNG_LAST_TICK=1026 MAXUPD=711` on the modified replay
+to check that window. The equivalent PS2 effect calls still need to be traced.
+The first type-54 population mismatch at 355 remains.
+
+A released version would route just this call through the arcade generator
+when `RNG = ARCADE` in base Arcade. Version the placement change for playback
+so existing format 12 recordings made with K89/K90's `RNG = ARCADE` still
+use their original library path. Other calls to the library generator need
+individual attribution.
+
+### Impact effects at update 703
+
+A PCSX2 trace of both RNG streams confirms where the draws went. The two shot
+contacts happen during PS2 tick 1268 / arcade tick 1022, before the sample at
+update 703. Both versions add 20 to the score in that interval. The PS2 still
+does the hit-effect work, but five of its call sites use the library generator.
+
+| Draws in the interval | Arcade | PS2 with placement fix only |
+| --- | ---: | ---: |
+| Two type-23 particle bursts, one count draw per burst and three per particle | 38 (12 particles) | 35 library draws (11 particles) |
+| Two hit markers, three draws each | 6 | 4 gameplay draws and 2 library draws |
+| Plane pair's lane | 1 | 1 gameplay draw |
+| Total | 45 gameplay draws | 5 gameplay and 37 library draws |
+
+The arcade burst's four raw callers are `0x0C0AB138`, `0x0C0AB1A2`,
+`0x0C0AB1B2` and `0x0C0AB1D0`. Their PS2 counterparts are
+`0x0011F9AC`, `0x0011FA60`, `0x0011FA74` and `0x0011FA98`.
+The hit marker's random angle variation calls the library RNG at
+`0x0012BA50` on PS2, equivalent to the arcade call at `0x0C05E9B6`.
+The adjacent PS2 calls at `0x0012B984` and `0x0012BA70` already consume
+the gameplay RNG. The burst count depends on the raw random value, so a
+fixed 40-draw advance would synchronize only this particular sample.
+
+Build the lane probe with `--trace-rng` and export the finalized replay state
+with `tools/arcade_trace_ps2.py --combat --rng-calls` to reproduce the PS2
+caller trace. The row kind is 0 for the bounded gameplay RNG, 1 for the library
+RNG, and 2 for the diagnostic lane call. The gameplay seed is sampled after
+advance for kind 0 and before advance for kind 2. For kind 1 the last column is
+the library state low word before the draw. The argument column is the
+bound for kind 0 only.
+
+The optional `--arcade-hit-rng` build flag redirects those five calls to the
+same raw 32-bit RNG already used for the lane in the diagnostic. In a fresh
+930-update PCSX2 run compared against MAME with the same inputs and loader
+barriers, update 703 now has seed `0x4102A987` and the new plane at
+(368, 450) on both sides. The first two enemy bullets appear at the same
+coordinates at update 704. Rank and P1 position match on all 930 updates.
+
+The new first RNG mismatch is update 704. From `0x4102A987`, both games
+consume two draws through `0xAD5CD4DD`. The arcade then consumes one more
+draw to `0xD9502852`, through the caller at `0x0C0580DA` (return
+`0x0C0580DE`, parent return `0x0C0A67D2`). The matching bullet positions
+make that third draw the next call to isolate. The score first differs at
+745 and the bullet count at 795 on this run. The hit changes remain local
+diagnostics. A release would need Arcade RNG gating and replay versioning.
