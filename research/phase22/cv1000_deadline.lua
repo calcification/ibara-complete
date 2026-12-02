@@ -8,6 +8,22 @@ local timing_fields = {
     {"sim_a", 0x0c2175e0}, {"sim_b", 0x0c286060}, {"sim_c", 0x0c392e04},
 }
 
+local function object_counts(space)
+    local enemies, pods, bullets, shots = 0, 0, 0, 0
+    for index = 0, 191 do
+        local record = 0x0c26cd40 + index * 0xb4
+        if space:read_u32(record) & 0x80000000 ~= 0 then
+            enemies = enemies + 1
+            if space:read_u32(record + 4) == 0x4f and space:read_u32(record + 8) == 0 then pods = pods + 1 end
+        end
+    end
+    for index = 0, 255 do
+        if space:read_u32(0x0c27e0fc + index * 0x54) & 0x10004000 == 0x10000000 then bullets = bullets + 1 end
+        if space:read_u32(0x0c217a04 + index * 0x50) & 0x80000000 ~= 0 then shots = shots + 1 end
+    end
+    return enemies, pods, bullets, shots
+end
+
 function deadline.open(machine, path)
     if not path then return end
 
@@ -30,6 +46,8 @@ function deadline.open(machine, path)
         output:write(",", table.concat(workload.list_fields, ","))
         for _, field in ipairs(timing_fields) do output:write(",", field[1]) end
     end
+    local objects = os.getenv("IBARA_DEADLINE_OBJECTS") == "1"
+    if objects then output:write(",active_enemies,rose_pods,hostile_bullets,player_shots") end
     output:write("\n")
 
     return {
@@ -48,6 +66,7 @@ function deadline.open(machine, path)
                 end
                 for _, field in ipairs(timing_fields) do output:write(",", space:read_u32(field[2])) end
             end
+            if objects then output:write(string.format(",%d,%d,%d,%d", object_counts(space))) end
             output:write("\n")
         end,
         close = function() output:close() end,
