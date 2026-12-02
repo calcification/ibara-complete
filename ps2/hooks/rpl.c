@@ -931,6 +931,32 @@ void rpl_update(void)
 		}
 	}
 #endif
+#ifdef RPL_XTRACE
+	{ /* TEST: per recorded update, for the arcade comparison (tools/arcade_sync.py): RNG seed, scene << 24 | stage tick,
+	   * P1 x << 16 | y (pixels), P1 score, live enemies, live enemy bullets, the sum of the live enemies' types,
+	   * stored rank; 32 bytes from TRACE_LO, 20,000 updates */
+		const u32 u = HEAD->updates;
+		if (cur == RPL_REC && u < 20000u) {
+			u32 *c = (u32 *)(TRACE_LO + u * 32u), k, en = 0, ty = 0, bu = 0;
+			for (k = 0; k < 192u; k++)
+				if (EE_RAM(u32, 0x0045A840u + k * 0xB4u) & 0x80000000u) {
+					en++;
+					ty += EE_RAM(u32, 0x0045A840u + k * 0xB4u + 4u);
+				}
+			for (k = 0; k < PS2_BULLET_COUNT; k++)
+				bu += (EE_RAM(u32, PS2_BULLETS_BASE + k * PS2_BULLET_STRIDE) & 0x80000000u) != 0u;
+			c[0] = EE_RAM(u32, SEED);
+			c[1] = (u32)EE_RAM(u8, SCENE) << 24 | (EE_RAM(u32, TICK) & 0xFFFFFFu);
+			c[2] = (EE_RAM(u32, PS2_PLAYER_BASE + PS2_PLAYER_X) & 0xFFFF0000u) |
+			       (EE_RAM(u32, PS2_PLAYER_BASE + PS2_PLAYER_Y) >> 16);
+			c[3] = EE_RAM(u32, PS2_PLAYER_BASE + PS2_PLAYER_SCORE);
+			c[4] = en;
+			c[5] = bu;
+			c[6] = ty;
+			c[7] = EE_RAM(u32, RANK);
+		}
+	}
+#endif
 #if defined(RPL_TEST) || defined(RPL_TRACE)
 #ifndef RPL_CK_EVERY
 #define RPL_CK_EVERY 30u

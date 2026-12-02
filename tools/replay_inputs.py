@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Export the per-update inputs of every replay on a PS2 memory card image, one file per replay.
 
-    python3 tools/replay_inputs.py CARD.(ps2|mc2) OUT_DIR
+    python3 tools/replay_inputs.py CARD.(ps2|mc2)|REPLAY.DAT OUT_DIR
 
 CARD is an 8 MB PS2 card image (PCSX2 .ps2, or a MemCard PRO .mc2). Each replay save (BISLPM-66301R<A|R|N>...,
 REPLAY.DAT, ps2/hooks/rpl.c) becomes OUT_DIR/<folder>.json:
@@ -36,7 +36,7 @@ MODES = {0: "arcade", 1: "arrange", 2: "noir"}
 # struct rpl_head (rpl.c): magic, sum, version, head_size, length, updates, mode, stage, end_score, end_seed,
 # end_tick, difficulty, arcade[8], fighter[2], seed0, frames0, ...
 HEAD = struct.Struct("<12I8s2I2I")
-PLAYERS0, PLAYER_STRIDE, TICK0, START_SIDE = 96, 0x290, 1412, 2400  # struct rpl_head offsets: players0, start_side (format 5+)
+PLAYERS0, PLAYER_STRIDE, TICK0, START_SIDE, RANK0 = 96, 0x290, 1412, 2400, 88  # RANK0: stored rank 0x00338EB4  # struct rpl_head offsets: players0, start_side (format 5+)
 
 
 def decode(data: bytes):
@@ -89,6 +89,39 @@ def runs(values):
     return out
 
 
+def export_one(name: str, data: bytes, out_dir: Path):
+    """Write OUT_DIR/<name>.json (and .txt) for one REPLAY.DAT; None when the file is damaged."""
+    h = HEAD.unpack_from(data, 0)
+    if h[0] != MAGIC or adler(data[8:]) != h[1]:
+        print(f"{name}: damaged, skipped")
+        return None
+    version, updates, mode = h[2], h[5], h[6]
+    fields, checks, _ = decode(data)
+    rec = dict(folder=name, mode=MODES.get(mode & 3, mode & 3), practice=bool(mode & 0x100), format=version,
+               updates=updates, decoded=len(fields), fighters=[h[13], h[14]],
+               end=dict(score=h[8], seed=h[9], scene=h[10] >> 24, tick=h[10] & 0xFFFFFF),
+               checkpoints=checks,
+               inputs={f"p{p + 1}": runs([f[HELD[p]] for f in fields]) for p in range(2)})
+    rec["tick0"] = struct.unpack_from("<I", data, TICK0)[0] if version >= 3 else 0  # stage tick at the start
+    rec["start_side"] = struct.unpack_from("<I", data, START_SIDE)[0] if version >= 5 else 0
+    rec["players"] = [int(struct.unpack_from("<I", data, PLAYERS0 + p * PLAYER_STRIDE)[0] != 0) for p in range(2)]
+    if not rec["practice"]:  # Noir: tools/mame_replay.lua (ibarablk); Arcade: tools/arcade_sync.lua (ibara)
+        xy = struct.unpack_from("<2I", data, PLAYERS0 + 0x10)
+        lines = [f"mode {rec['mode']}", f"seed0 {h[15]}", f"frames0 {h[16]}", f"xy0 {xy[0]} {xy[1]}",
+                 f"rank0 {struct.unpack_from('<I', data, RANK0)[0]}",
+                 "fire0 " + " ".join(str(b) for b in data[PLAYERS0 + 607:PLAYERS0 + 614]),
+                 f"side {rec['start_side']}", f"tick0 {rec['tick0']}", f"players {rec['players'][0]} {rec['players'][1]}",
+                 f"fighter {h[13]} {h[14]}", f"updates {len(fields)}"]
+        lines += [f"check {c['update']} {c['score']}" for c in checks]
+        lines += [f"R {n} {a} {b}" for n, (a, b) in runs([(f[HELD[0]], f[HELD[1]]) for f in fields])]
+        (out_dir / f"{name}.txt").write_text("\n".join(lines) + "\n")
+    path = out_dir / f"{name}.json"
+    path.write_text(json.dumps(rec, separators=(",", ":")) + "\n")
+    print(f"{name}: {rec['mode']}{' practice' if rec['practice'] else ''}, format {version}, "
+          f"{len(fields)}/{updates} updates -> {path.name}")
+    return path
+
+
 def export(card: Card, out_dir: Path):
     out_dir.mkdir(parents=True, exist_ok=True)
     made = []
@@ -96,32 +129,9 @@ def export(card: Card, out_dir: Path):
         parts = full.split("/")
         if size is None or len(parts) != 2 or parts[1] != "REPLAY.DAT" or not parts[0].startswith("BISLPM-66301R"):
             continue
-        data = card.read(cl, size)
-        h = HEAD.unpack_from(data, 0)
-        if h[0] != MAGIC or adler(data[8:]) != h[1]:
-            print(f"{parts[0]}: damaged, skipped")
-            continue
-        version, updates, mode = h[2], h[5], h[6]
-        fields, checks, _ = decode(data)
-        rec = dict(folder=parts[0], mode=MODES.get(mode & 3, mode & 3), practice=bool(mode & 0x100), format=version,
-                   updates=updates, decoded=len(fields), fighters=[h[13], h[14]],
-                   end=dict(score=h[8], seed=h[9], scene=h[10] >> 24, tick=h[10] & 0xFFFFFF),
-                   checkpoints=checks,
-                   inputs={f"p{p + 1}": runs([f[HELD[p]] for f in fields]) for p in range(2)})
-        rec["tick0"] = struct.unpack_from("<I", data, TICK0)[0] if version >= 3 else 0  # stage tick at the start
-        rec["start_side"] = struct.unpack_from("<I", data, START_SIDE)[0] if version >= 5 else 0
-        rec["players"] = [int(struct.unpack_from("<I", data, PLAYERS0 + p * PLAYER_STRIDE)[0] != 0) for p in range(2)]
-        if rec["mode"] == "noir" and not rec["practice"]:
-            lines = [f"side {rec['start_side']}", f"tick0 {rec['tick0']}", f"players {rec['players'][0]} {rec['players'][1]}",
-                     f"fighter {h[13]} {h[14]}", f"updates {len(fields)}"]
-            lines += [f"check {c['update']} {c['score']}" for c in checks]
-            lines += [f"R {n} {a} {b}" for n, (a, b) in runs([(f[HELD[0]], f[HELD[1]]) for f in fields])]
-            (out_dir / f"{parts[0]}.txt").write_text("\n".join(lines) + "\n")
-        path = out_dir / f"{parts[0]}.json"
-        path.write_text(json.dumps(rec, separators=(",", ":")) + "\n")
-        made.append(path)
-        print(f"{parts[0]}: {rec['mode']}{' practice' if rec['practice'] else ''}, format {version}, "
-              f"{len(fields)}/{updates} updates -> {path.name}")
+        path = export_one(parts[0], card.read(cl, size), out_dir)
+        if path:
+            made.append(path)
     return made
 
 
@@ -131,6 +141,9 @@ def main() -> int:
     ap.add_argument("out", type=Path)
     args = ap.parse_args()
     raw = args.card.read_bytes()
+    if raw[:4] == struct.pack("<I", MAGIC):  # a bare REPLAY.DAT (e.g. read from RAM)
+        args.out.mkdir(parents=True, exist_ok=True)
+        return 0 if export_one(args.card.stem, raw, args.out) else 1
     if len(raw) == 8 * 1024 * 1024:  # MemCard PRO .mc2: no ECC
         from mc_read import add_ecc
         raw = add_ecc(raw)
