@@ -39,12 +39,12 @@ HEAD = struct.Struct("<12I8s2I2I")
 PLAYERS0, PLAYER_STRIDE, TICK0, START_SIDE, RANK0 = 96, 0x290, 1412, 2400, 88  # RANK0: stored rank 0x00338EB4  # struct rpl_head offsets: players0, start_side (format 5+)
 
 
-def decode(data: bytes):
+def decode(data: bytes, *, loader_gates=None):
     """(fields per update, checkpoints) from the stream after the header."""
     magic, _sum, version, head_size, length, updates = struct.unpack_from("<6I", data, 0)
     pos, end = head_size, head_size + length
     prev = [0] * FIELDS
-    out, checks, run = [], [], 0
+    out, checks = [], []
     while len(out) < updates and pos < end:
         op = data[pos]
         pos += 1
@@ -60,6 +60,9 @@ def decode(data: bytes):
             continue
         if op == 0x81:  # loader gate answers
             n = data[pos]
+            if loader_gates is not None:
+                for gate in struct.unpack_from(f"<{n}H", data, pos + 1):
+                    loader_gates.append((len(out), gate >> 12, (gate >> 1) & 0x7FF, gate & 1))
             pos += 1 + n * 2
             continue
         if op < 0x80:
