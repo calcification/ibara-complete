@@ -144,6 +144,43 @@ error splits and merges them; Bond's long events break on a few holds at their e
 Held refreshes per second of gameplay (60 updates), reference vs held-out prediction: Bond routes within 0.7–3.4 of
 60 on average (e.g. Bond 0x100000: 3 46 51 60 60 60 60 60 60 36 vs 8 46 50 60 60 60 60 60 60 37); Dyne 6 of 60.
 
+## Step 2c: loop counts from the routines themselves
+
+The leftover error was traced routine by routine (`routine_residuals.py`: each routine's sampled time fitted to the
+features, one route held out, ranked by its share of the summed error), and each top routine disassembled to find
+what its loops actually iterate over. `features2.lua` logs those counts per update:
+
+| Routine | What it does | Count that sets its time |
+| --- | --- | --- |
+| 0x0C05ED70 | shot hitboxes (table 0x0C217A04, flag 0x08000000) vs enemies | rectangles of the active hitboxes (each sweeps all 192 enemy slots) and rectangle x enemy pairs passing the flag mask (0x01000000 / 0x03000000 by hitbox bit 15) and byte +0xA9 >= +0xAB, times the enemy's rectangles |
+| 0x0C05F020 | hitboxes flagged 0x04000000 vs bullets (256 x 0x54 at 0x0C27E0FC) | their rectangles (each sweeps 256 bullets) x bullets flagged 0x01000000 x bullet rectangles (list at +32) |
+| 0x0C05E6E0 / 0x0C05EAA0 | player shots (16 per tick-parity bank at 0x0C285318; 48 per bank at 0x0C21F8A0) vs enemies | shot rectangles (through the sprite tables at 0x0C16BEAC) x enemies flagged 0x02000000 |
+| 0x0C06C730 | handler of group entries (256 x 0x54 at 0x0C38C064) in state 3 | one 256-entry sweep per state-3 entry |
+| 0x0C0AA550 / 0x0C0AA630 | effect allocator (512 x 56 at 0x0C275E1C) | scans from the cursor 0x0C275DC4 for free slots; once the table is full, a second pass from 0x0C393082 evicts entries: new slots, highest new slot, both cursors |
+| 0x0C06C850, 0x0C0AD2A0, 0x0C0AEA10 and more | sweep a whole table and work on the entries whose flags (and layer byte) match | per-bit counts of word 0 over each table's in-use entries (enemies, bullets, groups, effects, both hitbox banks) |
+
+`aggregate.py` dropped routines averaging under 0.02 ms over the whole 13,800-update run; a routine busy only in the
+600-update window (0x0C06C730 on six of seven routes) vanished from the profile. The cutoff is now 0.0005 ms.
+
+`cost_cv.py` tests the cost model on the exact (unsampled) costs, each route predicted by a ridge model trained on the
+others; `--lag` adds the previous update's counts (routines see the tables partway through an update).
+
+| Features | Cost error | Per-update hold accuracy | Events (score) | Slowdown per second, mean difference |
+| --- | ---: | ---: | --- | ---: |
+| step 2b (counts, emitter objects / pieces, area) | 0.60 ms | 92.2% | 5.7% | 2.7 of 60 |
+| + collision loop counts | 0.47 ms | 94.8% | 5.3% | 2.3 |
+| + effects table | 0.44 ms | 95.2% | 10.4% | 2.3 |
+| + per-bit flag counts, previous update | **0.36 ms** | **96.2%** | 14.3% | **1.8** |
+
+Per route (last row): Bond routes 97–99% per update and within 0.5–1.2 held refreshes per second; Dyne routes 91%
+and about 4 per second.
+
+**Only Stage 6.** Trained on these seven routes, the model misses a Stage 1 stretch from a replay by 4.3 ms (bias
++2.7 ms): the fixed costs differ between scenes. `features2.lua` with `AREA=path` now logs the blitter statistics
+itself, so any run can be used, and `cost_cv.py` keys updates by (occurrence, tick) because the gameplay tick restarts
+and counts down between scenes. Whole-game runs from replays (`tools/arcade_sync.lua` as the fixture) are the next
+training data: a run that drifts from the PS2 game is still a valid arcade run for the cost model.
+
 ## Next
 
 * Precision at the line: the event score needs the cost error near 16.57 ms well under 0.6 ms. Candidates: per-type
