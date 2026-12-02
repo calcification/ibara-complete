@@ -79,6 +79,14 @@ def menu_elf(original, video_profile='retail', position=5):
     Rows are drawn at fixed heights by index, so moving the entry permutes the label and description tables and the
     accept dispatcher (0x001CA798): with position 2, index 2 launches the payload and Gallery, Option and Exit move
     to indices 3, 4 and 5."""
+    if position is None:  # no added entry: retail Mode Select, only the video profile
+        elf = bytearray(original)
+        for address, before, after in VIDEO_PROFILES[video_profile]:
+            offset = address - RETAIL_BASE + RETAIL_LOAD_OFFSET
+            if struct.unpack_from('<I', elf, offset)[0] != before:
+                raise ValueError(f'Unexpected original word at EE address {address:08X}')
+            struct.pack_into('<I', elf, offset, after)
+        return elf
     if position not in (2, 5):
         raise ValueError('position must be 2 (third row) or 5 (bottom)')
     elf = bytearray(original)
@@ -344,8 +352,8 @@ def build(source, output, probe_path=None, *, label=DEFAULT_LABEL, video_profile
         (disc.ORIGINAL_ROOT_LBA * disc.SECTOR, root),
         *([(disc.NEW_FILE_LBA * disc.SECTOR, probe)] if payload else []),
         (boot_lba * disc.SECTOR, executable),
-        *label_writes(source, files, label),
-        *(header_writes(source, files) if noir_header else ()),
+        *(label_writes(source, files, label) if position is not None else ()),
+        *(header_writes(source, files) if noir_header and position is not None else ()),
     ]
     with source.open('rb') as original_iso, output.open('x+b') as target:
         try:

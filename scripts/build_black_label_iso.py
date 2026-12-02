@@ -49,6 +49,9 @@ def main(argv=None) -> int:
                     help="menu label for Black Label (default: NOIR MODE, assembled from retail art)")
     ap.add_argument("--position", type=int, choices=(2, 5), default=2,
                     help="menu row of the entry: 2 = third, right after Arcade and Arrange (default); 5 = bottom")
+    ap.add_argument("--no-noir", action="store_true",
+                    help="no NOIR MODE row (the disc the patcher makes without a Black Label ROM set): Arcade and "
+                         "Arrange with this project's changes only")
     ap.add_argument("--rank-gauge", choices=("arcade", "arrange"), default="arcade",
                     help="arcade (default): ARCADE MODE > CONFIG gets a RANK GAUGE ON/OFF row (starts ON) that shows "
                          "Arrange's RANK gauge in Arcade (launcher and KURO); arrange: retail behaviour, no row")
@@ -58,6 +61,9 @@ def main(argv=None) -> int:
 
     if args.output.exists():
         ap.error(f"{args.output} already exists; choose a new name")
+    if args.no_noir and args.bl_rom:
+        ap.error("--no-noir builds the disc without Black Label; leave out --bl-rom")
+    position = None if args.no_noir else args.position
     try:
         import build_menu_probe
     except ImportError as exc:
@@ -71,10 +77,10 @@ def main(argv=None) -> int:
 
     print("2/3 building the instant-KURO executable ...")
     hook = build_ee_hooks.frontend_video_hook(args.video_profile, rank_gauge=args.rank_gauge == "arcade",
-                                              position=args.position)
+                                              position=position)
     print("3/3 building the disc (this copies ~3.7 GB) ...")
     crc, sha = build_menu_probe.build(args.source, args.output, label=args.label, video_profile=args.video_profile,
-                                      position=args.position, executable_hook=hook, payload=False, noir_header=True)
+                                      position=position, executable_hook=hook, payload=False, noir_header=True)
     if args.bl_rom:
         import json
         sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "patcher"))
@@ -107,6 +113,9 @@ def main(argv=None) -> int:
             print("No ship-select theme: no sound ROMs (u23 / u24) next to the given ROM")
     print(f"\nCreated {args.output}")
     print(f"Launcher executable CRC {crc:08X}, SHA-256 {sha}")
+    if args.no_noir:
+        print("No NOIR MODE: Arcade and Arrange only.")
+        return 0
     print(f"Boot it, press Start at the title, move to {args.label} (row {args.position + 1}), and press Circle.")
     print("NOIR MODE opens with Black Label rules. EXIT returns to Mode Select.")
     return 0

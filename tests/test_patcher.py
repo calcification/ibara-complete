@@ -14,8 +14,12 @@ import native_menu_label  # noqa: E402
 
 class PatchTest(unittest.TestCase):
     def test_patch_is_small_and_has_no_game_data(self):
-        src_size, dst_size, src_md5, _sha, _note, records = apply_kuro_patch.read_patch(
-            ROOT / "patcher" / "ibara_kuro.patch")
+        for name in ("ibara_kuro.patch", "ibara_base.patch"):
+            with self.subTest(name):
+                self._check_patch(ROOT / "patcher" / name)
+
+    def _check_patch(self, path):
+        src_size, dst_size, src_md5, _sha, _note, records = apply_kuro_patch.read_patch(path)
         self.assertEqual(src_size, make_patch.SOURCE_SIZE)
         self.assertLessEqual(dst_size, src_size, "project rule: the ISO must never grow")
         self.assertEqual(src_md5, make_patch.SOURCE_MD5)
@@ -88,6 +92,30 @@ class PatchTest(unittest.TestCase):
             bad.write_bytes(b"\0" * 1024)
             with self.assertRaises(SystemExit):
                 apply_kuro_patch.read_bl_art(bad)
+
+    def test_whole_bl_set_is_required(self):
+        import tempfile
+        import zipfile
+        with tempfile.TemporaryDirectory() as d:
+            z = Path(d) / "ibarablk.zip"
+            with zipfile.ZipFile(z, "w") as out:  # only the small files, none of them right
+                out.writestr("ibarablk_u4", b"\0" * 0x200000)
+                out.writestr("u23", b"\0" * 0x400000)
+            with self.assertRaises(SystemExit) as caught:
+                apply_kuro_patch.check_bl_set(z)
+            for name in ("ibarablk_u4", "ibarablk_u2", "u23", "u24"):
+                self.assertIn(name, str(caught.exception))
+
+    def test_base_patch_has_no_noir_row(self):
+        """ibara_base.patch (no ROM set) carries no NOIR MODE label or header art and leaves the Mode Select
+        dispatcher to retail."""
+        import build_ee_hooks
+        for site in build_ee_hooks.NOIR_ROW_SITES:
+            self.assertTrue(any(p[0] == site for p in build_ee_hooks.KURO_PATCHES))
+        base = apply_kuro_patch.read_patch(ROOT / "patcher" / "ibara_base.patch")
+        kuro = apply_kuro_patch.read_patch(ROOT / "patcher" / "ibara_kuro.patch")
+        self.assertNotEqual(base[3], kuro[3])
+        self.assertLess(len(base[5]), len(kuro[5]))
 
     def test_rank_gauge_edits_are_word_aligned_and_distinct(self):
         import build_ee_hooks

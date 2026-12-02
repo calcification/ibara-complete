@@ -35,8 +35,9 @@ def read_sound_roms(path):
                 if i.file_size == 0x400000 and i.CRC in want:
                     want[i.CRC] = z.read(i)
     else:
+        folder = path if path.is_dir() else path.parent
         for name in ("u23", "u24"):
-            f = path.parent / name
+            f = folder / name
             if f.is_file() and f.stat().st_size == 0x400000:
                 d = f.read_bytes()
                 c = zlib.crc32(d)

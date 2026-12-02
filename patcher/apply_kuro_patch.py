@@ -3,8 +3,10 @@
 
     python3 apply_kuro_patch.py "Ibara (Japan).iso" "Ibara KURO.iso" [--bl-rom ibarablk.zip]
 
---bl-rom: your own Ibara Kuro Black Label arcade ROM set (MAME's ibarablk.zip, or its ibarablk_u2 file). The
-centred RANK bar's artwork is copied from it into the new ISO; without it KURO shows Arrange's RANK gauge.
+--bl-rom: your own complete Ibara Kuro Black Label arcade ROM set (MAME's ibarablk.zip, or the folder holding its
+ROMs). NOIR MODE, the Black Label mode, is built only with it: its ship select, RANK bar and select theme come from
+those ROMs, and every file of the set is checked. Without it the new ISO has Arcade and Arrange with this project's
+changes, and Mode Select stays as on the retail disc.
 
 Windows: drag your ISO onto apply_kuro_patch.bat (or run: py apply_kuro_patch.py "Ibara (Japan).iso" out.iso).
 Needs only Python 3.8+ (no extra packages) and ~3.7 GB of free disk space. Your ISO is only read.
@@ -111,20 +113,49 @@ def build_select_pages(rom_data, atlas):
     return bytes(pages)
 
 
-def read_bl_rom(path):
-    """The whole ibarablk_u2 (zip or file), checked by size and CRC."""
+# MAME's ibarablk set: every file must be present and intact, although the patch reads only u2, u23 and u24.
+BL_SET = (("ibarablk_u4", 0x200000, 0xEE1F1F77),   # program
+          ("ibarablk_u2", BL_U2_SIZE, BL_U2_CRC),  # graphics (NAND)
+          ("u23", 0x400000, 0xA436BB22),           # sound
+          ("u24", 0x400000, 0xD11AB6B6))           # sound
+
+
+def check_bl_set(path):
+    """Check the whole ibarablk set (a MAME zip, or a folder or file inside one with the ROMs side by side) by size and
+    CRC, matching files by content rather than name. Stops naming every missing or damaged ROM."""
     path = Path(path)
+    found = {}
     if zipfile.is_zipfile(path):
         with zipfile.ZipFile(path) as z:
-            names = [i for i in z.infolist() if i.file_size == BL_U2_SIZE]
-            if not names or names[0].CRC != BL_U2_CRC:
-                raise SystemExit(f"{path}: no Black Label ibarablk_u2 ({BL_U2_SIZE:,} bytes, CRC {BL_U2_CRC:08x})")
-            with z.open(names[0]) as f:
+            for i in z.infolist():
+                found.setdefault((i.file_size, i.CRC), i.filename)
+    else:
+        folder = path if path.is_dir() else path.parent
+        for f in sorted(folder.iterdir()):
+            if f.is_file() and f.stat().st_size in {size for _n, size, _c in BL_SET}:
+                found.setdefault((f.stat().st_size, zlib.crc32(f.read_bytes())), f.name)
+    missing = [f"{name} ({size:,} bytes, CRC {crc:08x})" for name, size, crc in BL_SET if (size, crc) not in found]
+    if missing:
+        raise SystemExit(f"{path}: not a complete Ibara Kuro Black Label ROM set (MAME ibarablk). Missing or "
+                         "damaged:\n  " + "\n  ".join(missing))
+
+
+def read_bl_rom(path):
+    """The whole ibarablk_u2 from a complete ibarablk set (check_bl_set)."""
+    path = Path(path)
+    check_bl_set(path)
+    if zipfile.is_zipfile(path):
+        with zipfile.ZipFile(path) as z:
+            i = next(i for i in z.infolist() if i.file_size == BL_U2_SIZE and i.CRC == BL_U2_CRC)
+            with z.open(i) as f:
                 return f.read()
-    data = path.read_bytes()
-    if len(data) != BL_U2_SIZE or zlib.crc32(data) != BL_U2_CRC:
-        raise SystemExit(f"{path} is not the Black Label ibarablk_u2 ({BL_U2_SIZE:,} bytes, CRC {BL_U2_CRC:08x})")
-    return data
+    folder = path if path.is_dir() else path.parent
+    for f in sorted(folder.iterdir()):
+        if f.is_file() and f.stat().st_size == BL_U2_SIZE:
+            data = f.read_bytes()
+            if zlib.crc32(data) == BL_U2_CRC:
+                return data
+    raise SystemExit(f"{path}: ibarablk_u2 not found")
 
 
 def inject_bl_select(iso, at, pages):
@@ -162,8 +193,8 @@ def main(argv):
         return 2
     source = Path(argv[0])
     output = Path(argv[1])
-    patch = Path(argv[2]) if len(argv) == 3 else HERE / "ibara_kuro.patch"
-    rom_data = read_bl_rom(rom) if rom else None
+    patch = Path(argv[2]) if len(argv) == 3 else HERE / ("ibara_kuro.patch" if rom else "ibara_base.patch")
+    rom_data = read_bl_rom(rom) if rom else None  # stops unless the whole ibarablk set is there
     art = read_bl_art(rom, rom_data) if rom else None
     if output.exists():
         raise SystemExit(f"{output} already exists; choose a new name")
@@ -220,9 +251,10 @@ def main(argv):
             print("No ship-select theme: your ROM set has no sound ROMs (u23 / u24).")
     elif art:
         print("Note: this patch has no place for the RANK bar artwork; it was not added.")
-    elif not rom_data and art_at is not None:
-        print("No Black Label artwork was added. Supply --bl-rom ibarablk.zip for KURO's ship select and rank bar.")
     print(f"Done: {output}")
+    if not rom:
+        print("No NOIR MODE: it needs your own Ibara Kuro Black Label ROM set (--bl-rom ibarablk.zip).")
+        return 0
     print("Boot it, press Start at the title, then choose the third row of Mode Select to enter Black Label.")
     return 0
 

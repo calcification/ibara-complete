@@ -6,18 +6,26 @@ this project has done so far. Your ISO is only read; no game data is in this fol
 
 ## Use
 
-* **Windows:** install Python 3 (python.org), then drag `Ibara (Japan).iso` onto `apply_kuro_patch.bat` — select
-  your `ibarablk.zip` too and drag both together to get the Black Label RANK bar and select screen artwork. `Ibara KURO.iso` appears
-  next to the ISO.
+* **Windows:** install Python 3 (python.org), then select `Ibara (Japan).iso` and your `ibarablk.zip` and drag both
+  onto `apply_kuro_patch.bat`. `Ibara KURO.iso` appears next to the ISO.
 * **Any system:** `python3 apply_kuro_patch.py "Ibara (Japan).iso" "Ibara KURO.iso" --bl-rom ibarablk.zip`
 
-**`--bl-rom` (optional):** your own Ibara Kuro Black Label arcade ROM set (MAME's `ibarablk.zip`, or the
-`ibarablk_u2` file from it; checked by size and CRC `5e46be44`). KURO's centred Black Label RANK bar and its ship
-select screen use that ROM's artwork, copied from your ROM into the new ISO after verification; nothing from that ROM
-is in this folder. If the same zip (or folder) also holds the sound ROMs `u23` and `u24` (CRCs `a436bb22`,
-`d11ab6b6`), the select screen also plays Black Label's ship-select theme: the patcher decodes it from those ROMs
-(about a minute) and stores it in the disc's resource archive; the disc does not grow. Without it, KURO shows Arrange's RANK gauge instead and has no select screen (FIGHTER TYPE in
-CONFIG still picks the ship).
+**`--bl-rom`:** your own complete Ibara Kuro Black Label arcade ROM set (MAME's `ibarablk.zip`, or the folder holding
+its ROMs). NOIR MODE is built only with it. Every file of the set is checked by size and CRC, and a missing or damaged
+one stops the patcher:
+
+| ROM | Bytes | CRC |
+| --- | ---: | --- |
+| `ibarablk_u4` (program) | 2,097,152 | `ee1f1f77` |
+| `ibarablk_u2` (graphics) | 138,412,032 | `5e46be44` |
+| `u23` (sound) | 4,194,304 | `a436bb22` |
+| `u24` (sound) | 4,194,304 | `d11ab6b6` |
+
+NOIR MODE's ship select screen, RANK bar and ship-select theme are converted from your ROMs into the new ISO (the
+theme takes about a minute); nothing from them is in this folder, and the disc does not grow.
+
+Without `--bl-rom` the patcher applies `ibara_base.patch` instead of `ibara_kuro.patch`: Arcade and Arrange with this
+project's changes, and Mode Select as on the retail disc, with no NOIR MODE.
 
 Needs ~3.7 GB of free space. The output is checked against the SHA-256 of the disc the patch was made from, and
 deleted if it doesn't match. Keep it to yourself: it contains the game.

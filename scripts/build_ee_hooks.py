@@ -1050,7 +1050,12 @@ def _arcade_config_sites(built: dict, rank_gauge: bool) -> None:
     ]
 
 
-def frontend_video_hook(video: str, rank_gauge: bool = False, position: int = 2):
+# The Mode Select NOIR MODE row's dispatcher and ARCADE MODE's two ways out to it (KURO_PATCHES); a build without the
+# row (no Black Label ROM set: build_black_label_iso.py --no-noir) leaves them retail, so Noir cannot be entered.
+NOIR_ROW_SITES = {0x001D42AC, 0x001CA958, 0x001CA968, 0x001CAAC4, 0x001CAAD4}
+
+
+def frontend_video_hook(video: str, rank_gauge: bool = False, position: int | None = 2):
     """Callable for build_menu_probe.build(executable_hook=...): bakes the instant-KURO image (ps2/hooks/kuro.c,
     with video.c and options.c) into the frontend executable: Black Label switched at runtime from the KURO row,
     PRACTICE in ARRANGE MODE, the runtime video switch with the auto profiles, ARCADE CONFIG > RANK GAUGE with the rank
@@ -1063,9 +1068,11 @@ def frontend_video_hook(video: str, rank_gauge: bool = False, position: int = 2)
     elif video not in VIDEO_HOOK_PROFILES:  # keep the per-frame call (KURO's switch-off); no video switching
         drop |= {a for a, _o, _e in VIDEO_APPLY_SITES}
         set_sym_word(built, "video_enabled", 0)
+    if position is None:  # no NOIR MODE row: the Noir entry and exit sites exist only with the added row
+        drop |= NOIR_ROW_SITES
     built["sites"] = [x for x in built["sites"] if x[0] not in drop]
     set_sym_word(built, "opt_gauge", 0)
-    set_sym_word(built, "kuro_row", position)
+    set_sym_word(built, "kuro_row", 0xFF if position is None else position)
     return lambda elf: bake_elf(elf, built, [select_art_segment()])
 
 

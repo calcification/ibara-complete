@@ -1,6 +1,6 @@
 @echo off
-rem Drag "Ibara (Japan).iso" onto this file (optionally together with your ibarablk.zip for the Black Label RANK bar
-rem artwork). Writes "Ibara KURO.iso" next to the ISO.
+rem Drag "Ibara (Japan).iso" onto this file, together with your ibarablk.zip for NOIR MODE (without the complete
+rem Black Label ROM set the disc has Arcade and Arrange only). Writes "Ibara KURO.iso" next to the ISO.
 if "%~1"=="" (echo Drag your "Ibara (Japan).iso" onto this file.& pause & exit /b 1)
 set ISO=%~1
 set ROM=
