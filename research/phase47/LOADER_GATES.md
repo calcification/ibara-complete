@@ -202,7 +202,8 @@ set) on the frames after the update that saw Start. Every recorded pause ends in
 menu ends the recording. During playback `rpl_pause_menu` therefore clears the pause byte and the menu state
 (0x00338B34) at once and answers 0, so the update runs in that frame, as it did on the recorded frame that closed the
 menu, and the next update's decode drops the gap frames the menu used. The pause sound still plays; the menu is never
-drawn. The Noir ship select (also run through the pause path) is left alone. The continue+pause card (two Arcade
+drawn. From the first skipped pause on, the replay overlay reads "REPLAY  <MODE> P" for the rest of the playback.
+The Noir ship select (also run through the pause path) is left alone. The continue+pause card (two Arcade
 replays, format 9) still plays both to a matching end.
 
 ## Boss-clear roses (format 11, K86)

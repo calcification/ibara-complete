@@ -80,6 +80,7 @@ static u8 exit_music_pending;
 static u32 last_recorded;    /* the buffer holds a finished recording (not a playback) */
 extern u32 kuro_on;
 static u8 active, started;
+static u8 play_paused;       /* the playback has passed a recorded pause (rpl_hud's P) */
 static u32 pos, run, play_left;
 static u16 prev[FIELDS], next[FIELDS], last_raw[2]; /* playback: next = the coming update, decoded ahead */
 static u16 pend[FIELDS];     /* recording: this update's fields, written after its loader gates at the next update */
@@ -511,6 +512,7 @@ static void game_start(void)
 		rpl_stat[0] = rpl_stat[1] = rpl_stat[2] = 0;
 		rpl_stat[4] = rpl_stat[5] = rpl_stat[6] = 0;
 		next_check_on = 0;
+		play_paused = 0;
 		for (i = 0; i < 5u; i++) /* per playback (tools/replay_check.py reads both) */
 			rpl_gate_stat[i] = 0;
 		gates_on = h->version >= 4u;
@@ -645,12 +647,14 @@ u32 rpl_play_side(void) { return HEAD->version >= 5u ? HEAD->start_side : 0u; }
 u32 rpl_play_difficulty(void) { return HEAD->difficulty; }
 
 /* the in-game HUD pass (bl_rankbar.c frontend_rank_bar): "REPLAY  <MODE>" while a replay plays, with the game's HUD
- * text writer 0x00111460(text, column, row, attributes) as its PRESS START */
+ * text writer 0x00111460(text, column, row, attributes) as its PRESS START. From the recording's first pause on
+ * (rpl_pause_menu skips it), " P" follows: the run was paused. */
 void rpl_hud(void)
 {
-	static const char *const label[] = {"REPLAY  ARCADE", "REPLAY  ARRANGE", "REPLAY  NOIR"};
+	static const char *const label[2][3] = {{"REPLAY  ARCADE", "REPLAY  ARRANGE", "REPLAY  NOIR"},
+						{"REPLAY  ARCADE P", "REPLAY  ARRANGE P", "REPLAY  NOIR P"}};
 	if (cur == RPL_PLAY && started)
-		GAME_CALL4(0x00111460u, (u32)label[HEAD->mode & 3u], 8u, 3u, 0xC040C000u);
+		GAME_CALL4(0x00111460u, (u32)label[play_paused][HEAD->mode & 3u], 8u, 3u, 0xC040C000u);
 }
 
 /* Noir's recorded fighters. Bit 2 means playback, bits 0–1 name
@@ -706,6 +710,7 @@ u32 rpl_pause_menu(void)
 		 * the recorded frame that closed the menu, and decode() drops the gap frames the menu would have used. */
 		EE_RAM(u8, PAUSE_BYTE) = 0;
 		EE_RAM(u32, PAUSE_STATE) = 0;
+		play_paused = 1;
 		return 0;
 	}
 	const u32 choice = kuro_on ? sel_menu() : GAME_CALL0(0x00128E10u);
