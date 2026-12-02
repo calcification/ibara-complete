@@ -89,12 +89,15 @@ def runs(values):
     return out
 
 
-def export_one(name: str, data: bytes, out_dir: Path):
-    """Write OUT_DIR/<name>.json (and .txt) for one REPLAY.DAT; None when the file is damaged."""
+def export_one(name: str, data: bytes, out_dir: Path, check: bool = True):
+    """Write OUT_DIR/<name>.json (and .txt) for one REPLAY.DAT; None when the file is damaged. check=False accepts a
+    recording read from RAM before its game ended (its checksum is written at the end)."""
     h = HEAD.unpack_from(data, 0)
-    if h[0] != MAGIC or adler(data[8:]) != h[1]:
+    if h[0] != MAGIC or (check and adler(data[8:]) != h[1]):
         print(f"{name}: damaged, skipped")
         return None
+    if adler(data[8:]) != h[1]:
+        print(f"{name}: checksum not final (read from RAM during a game?); exported anyway")
     version, updates, mode = h[2], h[5], h[6]
     fields, checks, _ = decode(data)
     rec = dict(folder=name, mode=MODES.get(mode & 3, mode & 3), practice=bool(mode & 0x100), format=version,
@@ -143,7 +146,7 @@ def main() -> int:
     raw = args.card.read_bytes()
     if raw[:4] == struct.pack("<I", MAGIC):  # a bare REPLAY.DAT (e.g. read from RAM)
         args.out.mkdir(parents=True, exist_ok=True)
-        return 0 if export_one(args.card.stem, raw, args.out) else 1
+        return 0 if export_one(args.card.stem, raw, args.out, check=False) else 1
     if len(raw) == 8 * 1024 * 1024:  # MemCard PRO .mc2: no ECC
         from mc_read import add_ecc
         raw = add_ecc(raw)

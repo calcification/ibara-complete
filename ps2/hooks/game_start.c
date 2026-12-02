@@ -8,7 +8,13 @@
  *   - the XTC graze test (xtc.c) alternates sides each update and keeps its phase.
  * At the first game update of each game (the update path starts at 0x0012E5CC, `jal 0x00138CD0`) these are reset
  * to what the item initialiser and a fresh start leave. Not in attract mode, whose demo must play as recorded.
- * kuro_frame clears the latch whenever no game is running (MAIN_STATE != 5). */
+ * kuro_frame clears the latch whenever no game is running (MAIN_STATE != 5).
+ *
+ * The random seed is set as the arcade sets it at each game start (research/phase49): the original Ibara 0x3039, Black
+ * Label 0, on the game's first update (the opening's tick 0); nothing draws a random number during the opening in
+ * either. The PS2 port never reset it, so each game started from whatever the menus and attract left. A retail restart
+ * (pause menu) starts a new game, so it sets the seed too (rpl.c rpl_restart_loaded). Replays restore their own
+ * recorded seed at their start point, so older recordings play as before. */
 #include "ibara_ps2.h"
 
 #define MAIN_STATE 0x00338B08u /* 5: a game is running */
@@ -26,6 +32,13 @@ void rpl_update(void);
 #endif
 
 static u8 gs_started;
+#define SEED 0x00337D08u /* $gp-32744, the LCG 0x00110FE0 */
+extern u32 kuro_on;
+
+void game_seed_reset(void)
+{
+	EE_RAM(u32, SEED) = kuro_on ? 0u : 0x3039u; /* Black Label (Noir); the original Ibara (Arcade, Arrange) */
+}
 
 void game_start_frame(void)
 {
@@ -71,6 +84,7 @@ void game_update(void)
 		return;
 	if (!gs_started) {
 		gs_started = 1;
+		game_seed_reset();
 		game_start_reset();
 	}
 #ifdef REPLAY_BUILD

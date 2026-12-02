@@ -838,7 +838,9 @@ volatile u32 rpl_test_finish; /* PCSX2 fixture: finish a recording before the ne
 /* Called only by the retail restart initializer, before gameplay resumes. */
 void rpl_restart_loaded(void)
 {
+	void game_seed_reset(void); /* game_start.c: a restart is a new game, seeded as the arcade seeds one */
 	GAME_CALL0(0x0012CD30u);
+	game_seed_reset();
 	if (restart_pending)
 		restart_pending = 2;
 }
