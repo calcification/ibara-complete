@@ -44,7 +44,7 @@ if os.getenv("AREA") then
   capture = workload.attach(manager.machine)
   capture.enabled = true
   area_out = assert(io.open(os.getenv("AREA"), "w"))
-  area_out:write("logic,draws,visible_draws,dest_vram_blocks,list_bytes\n")
+  area_out:write("logic,draws,visible_draws,dest_vram_blocks,list_bytes,upload_bytes\n")
 end
 local fx_prev = {}
 local function rects(list, cap)
@@ -65,8 +65,8 @@ emu.register_frame_done(function()
     for _, job in ipairs(capture:take_frame()) do
       if job.list and not area_seen[t] then
         area_seen[t] = true
-        area_out:write(string.format("%d,%d,%d,%d,%d\n", t, job.list.draws, job.list.visible_draws,
-          job.list.dest_vram_blocks, job.list.list_bytes))
+        area_out:write(string.format("%d,%d,%d,%d,%d,%d\n", t, job.list.draws, job.list.visible_draws,
+          job.list.dest_vram_blocks, job.list.list_bytes, job.list.upload_bytes))
         area_out:flush()
       end
     end

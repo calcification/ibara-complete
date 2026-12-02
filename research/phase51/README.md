@@ -181,11 +181,39 @@ itself, so any run can be used, and `cost_cv.py` keys updates by (occurrence, ti
 and counts down between scenes. Whole-game runs from replays (`tools/arcade_sync.lua` as the fixture) are the next
 training data: a run that drifts from the PS2 game is still a valid arcade run for the cost model.
 
+### Whole-game training runs
+
+`tools/arcade_sync.lua` with `INVINCIBLE=1` keeps P1 invincible (+0x269 = 240, as the Stage 6 fixture does), feeds
+through the scenes between stages and counts updates by tick changes, so a replay that has drifted from the PS2 game
+still plays to its end. With `FIXTURE=tools/arcade_sync.lua` under `features2.lua` (and `AREA=`) and the probe, the
+user's 84,618-update Arcade replay gives 85,304 measured updates through Stages 1–5 (scenes 2–6; 676 held
+refreshes), plus two Stage 1 replays.
+
+Stage 1 showed a spike every 7 updates (+7 ms): the CPU copying ~132 KB of graphics into the draw list (blitter upload
+commands). The draw list's size is now a feature (`list_bytes`; `features2.lua` also logs `upload_bytes`); with it the
+Stage 1 error fell from 1.5 to 0.5 ms.
+
+Leave-one-out over the Stage 6 routes, the two Stage 1 replays and the long run cut into six stretches
+(`cost_cv.py --whole ... --split wlong:6 --lag --lam 3`):
+
+| Held out | Held refreshes | Cost error | Per-update accuracy | Slowdown per second, mean difference |
+| --- | ---: | ---: | ---: | ---: |
+| Stage 6 Bond routes (5) | 346–496 | 0.35–0.54 ms | 93.7–96.8% | 1.3–2.9 of 60 |
+| Stage 6 Dyne routes (2) | 158–188 | 0.60 ms | 86.5–86.8% | 6.7 |
+| Stage 1 replays (2) | 2 | 0.47–0.57 ms | 99.9% | 0.1 |
+| Long run, stretches 1–6 | 0–217 | 0.30–0.77 ms | 97.4–100% | 0.0–1.6 |
+| All | | 0.71 ms | 96.3% | 1.8 |
+
+The model carries over between stages. What is left: Dyne's short bursts at the line, one stretch of the long run
+biased +0.9 ms, and a slight loss on Stage 6 once the other stages share the model.
+
 ## Next
 
-* Precision at the line: the event score needs the cost error near 16.57 ms well under 0.6 ms. Candidates: per-type
-  enemy and bullet counts (different handlers), the alternate-tick collision tables modelled per bank, and the routines
-  still unexplained (0x0C0AD2A0, 0x0C06C850).
-* More routes beyond Stage 6 (every stage and boss), generated with the replay feeder, as training and held-out data.
-* Step 3: the PS2 counters for the same work (hitboxes, enemies, bullets, shots, sprite objects and pieces walked,
-  area drawn), first checked on lockstep runs.
+* Step 3: the same counts on the PS2. The port keeps most layouts (shot hitboxes 128 x 0x50 per bank at 0x0044EA40,
+  bullets 256 x 0x54 at 0x00462F40, enemies 192 x 0xB4 at 0x0045A840, items 256 x 0x58 at 0x00453A40); still to find:
+  the effects table (512 x 56), the two player-shot tables, the draw-list size. Check each count against MAME on
+  lockstep runs (identical game to update ~620).
+* Then SLOWDOWN ARCADE: `ps2/hooks/arcade_slowdown.c` already holds an update (and carries the shot / bomb edges
+  over); its hold decision becomes "predicted arcade cost > 16.57 ms".
+* More replays (other players, Stage 6 through the whole game, two players) as training data; Dyne-heavy runs above
+  all.

@@ -63,7 +63,7 @@ def load(d, fs, route, lag=False, window=True):
     area, key = {}, Keys()
     for r in csv.DictReader(open(f"{d}/p{route}.csv")):
         if int(r["draws"] or 0) > 0:
-            area.setdefault(key(int(r["logic"])), float(r["dest_vram_blocks"]))
+            area.setdefault(key(int(r["logic"])), (float(r["dest_vram_blocks"]), float(r["list_bytes"])))
     cn = counts(f"{d}/p{route}_probe.txt")
     T, X, y, h = [], [], [], []
     for (s, t), (c, rf) in sorted(cost.items()):
@@ -75,14 +75,14 @@ def load(d, fs, route, lag=False, window=True):
         if k not in feat or nxt not in area or k not in cn or (lag and prev not in feat):
             continue
         T.append(t)
-        row = [float(feat[k][n]) for n in names] + [cn[k].get("objects", 0), cn[k].get("pieces", 0), area[nxt]]
+        row = [float(feat[k][n]) for n in names] + [cn[k].get("objects", 0), cn[k].get("pieces", 0), *area[nxt]]
         if lag:  # the previous update's state as well (routines see the table partway through the update)
             row += [float(feat[prev][n]) for n in names]
         X.append(row)
         y.append(c)
         h.append(rf > 1)
     return (np.array(T), np.array(X), np.array(y), np.array(h),
-            names + ["objects", "pieces", "area"] + ([n + "@-1" for n in names] if lag else []))
+            names + ["objects", "pieces", "area", "list_bytes"] + ([n + "@-1" for n in names] if lag else []))
 
 
 def cad(path, tag, holds):
@@ -106,9 +106,18 @@ def main() -> int:
     ap.add_argument("--drop", default="", help="comma-separated feature names to leave out")
     ap.add_argument("--lag", action="store_true", help="add the previous update's features")
     ap.add_argument("--whole", default="", help="comma-separated routes used whole (not the Stage 6 window)")
+    ap.add_argument("--split", default="", help="ROUTE:N,...: cut a whole route into N contiguous parts, each held out "
+                    "on its own (a long run then tests stage against stage)")
     args = ap.parse_args()
     whole = set(args.whole.split(","))
     data = {r: load(args.dir, args.feat, r, args.lag, r not in whole) for r in args.routes}
+    for item in filter(None, args.split.split(",")):
+        r, n = item.split(":")
+        T, X, y, h, nm = data.pop(r)
+        args.routes.remove(r)
+        for i, part in enumerate(np.array_split(np.arange(len(T)), int(n))):
+            data[f"{r}{i}"] = (T[part], X[part], y[part], h[part], nm)
+            args.routes.append(f"{r}{i}")
     names = data[args.routes[0]][4]
     keep = [i for i, n in enumerate(names) if n not in set(args.drop.split(","))]
     tot = {"m": 0, "mi": 0, "x": 0}

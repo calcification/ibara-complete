@@ -33,6 +33,12 @@ local replay = assert(os.getenv("REPLAY"), "set REPLAY (tools/replay_inputs.py o
 local out = assert(io.open(assert(os.getenv("OUT"), "set OUT"), "w"))
 local INJECT = os.getenv("INJECT") ~= "0"
 local MAXUPD = tonumber(os.getenv("MAXUPD") or "1e9")
+-- INVINCIBLE=1 (training runs for the slowdown cost model, research/phase51): keep P1 invincible (+0x269 = 240 every
+-- update, as research/phase22/cv1000_stage6.lua does) so a run that has drifted from the PS2 game keeps going, keep
+-- feeding through the scenes between stages, and number updates by counting tick changes (the gameplay tick restarts
+-- between stages). Ends after 600 refreshes outside gameplay. Writes into the game: never for PCB input files.
+local KEEP_LIVES = os.getenv("INVINCIBLE") == "1"
+local counted, away = 0, 0
 local FRAMES = tonumber(os.getenv("FRAMES_ADDR") or "0")  -- test: the arcade counter that takes the PS2's frames0
 local cfg, runs = {}, {}
 for line in io.lines(replay) do
@@ -146,7 +152,7 @@ local function set_word(p, word)
 end
 local padlog = os.getenv("PADLOG") and assert(io.open(os.getenv("PADLOG"), "w"))
 if padlog then
-  local pure = not INJECT and not os.getenv("LOADER_GATES") and not os.getenv("MATCH_RESIDENCY")
+  local pure = not INJECT and not os.getenv("LOADER_GATES") and not os.getenv("MATCH_RESIDENCY") and not KEEP_LIVES
     and not os.getenv("RANK_TRACE") and not os.getenv("TYPE13_LANE_TRACE") and not os.getenv("FRAMES_ADDR")
   padlog:write(string.format("# ibara arcade_sync padlog pure=%d replay=%s\n# frame p1 p2 coin (frame 0 = the coin)\n",
     pure and 1 or 0, replay))
@@ -245,11 +251,19 @@ frame = function()
     return
   end
   if phase ~= "feed" then return end
-  if sp:read_u8(SCENE) < 2 or refresh > 2460 + 4 * total + 20000 then finish(); return end
+  if KEEP_LIVES then
+    away = sp:read_u8(SCENE) < 2 and away + 1 or 0
+    if away > 600 then finish(); return end
+  elseif sp:read_u8(SCENE) < 2 or refresh > 2460 + 4 * total + 20000 then finish(); return end
   local lg = sp:read_u32(LOGIC)
   if lg == last then return end
   last = lg
   local n = lg - base
+  if KEEP_LIVES then
+    counted = counted + 1
+    n = counted
+    sp:write_u8(P1 + 0x269, 240)
+  end
   align_first_plane(n)
   row(n)
   if n >= total or n >= MAXUPD then finish(); return end
