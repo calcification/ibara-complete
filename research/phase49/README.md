@@ -240,3 +240,49 @@ when `RNG = ARCADE` in base Arcade. Version the placement change for playback
 so existing format 12 recordings made with K89/K90's `RNG = ARCADE` still
 use their original library path. Other calls to the library generator need
 individual attribution.
+
+### Impact effects at update 703
+
+A PCSX2 trace of both RNG streams confirms where the draws went. The two shot
+contacts happen during PS2 tick 1268 / arcade tick 1022, before the sample at
+update 703. Both versions add 20 to the score in that interval. The PS2 still
+does the hit-effect work, but five of its call sites use the library generator.
+
+| Draws in the interval | Arcade | PS2 with placement fix only |
+| --- | ---: | ---: |
+| Two type-23 particle bursts, one count draw per burst and three per particle | 38 (12 particles) | 35 library draws (11 particles) |
+| Two hit markers, three draws each | 6 | 4 gameplay draws and 2 library draws |
+| Plane pair's lane | 1 | 1 gameplay draw |
+| Total | 45 gameplay draws | 5 gameplay and 37 library draws |
+
+The arcade burst's four raw callers are `0x0C0AB138`, `0x0C0AB1A2`,
+`0x0C0AB1B2` and `0x0C0AB1D0`. Their PS2 counterparts are
+`0x0011F9AC`, `0x0011FA60`, `0x0011FA74` and `0x0011FA98`.
+The hit marker's random angle variation calls the library RNG at
+`0x0012BA50` on PS2, equivalent to the arcade call at `0x0C05E9B6`.
+The adjacent PS2 calls at `0x0012B984` and `0x0012BA70` already consume
+the gameplay RNG. The burst count depends on the raw random value, so a
+fixed 40-draw advance would synchronize only this particular sample.
+
+Build the lane probe with `--trace-rng` and export the finalized replay state
+with `tools/arcade_trace_ps2.py --combat --rng-calls` to reproduce the PS2
+caller trace. The row kind is 0 for the bounded gameplay RNG, 1 for the library
+RNG, and 2 for the diagnostic lane call. The gameplay seed is sampled after
+advance for kind 0 and before advance for kind 2. For kind 1 the last column is
+the library state low word before the draw. The argument column is the
+bound for kind 0 only.
+
+The optional `--arcade-hit-rng` build flag redirects those five calls to the
+same raw 32-bit RNG already used for the lane in the diagnostic. In a fresh
+930-update PCSX2 run compared against MAME with the same inputs and loader
+barriers, update 703 now has seed `0x4102A987` and the new plane at
+(368, 450) on both sides. The first two enemy bullets appear at the same
+coordinates at update 704. Rank and P1 position match on all 930 updates.
+
+The new first RNG mismatch is update 704. From `0x4102A987`, both games
+consume two draws through `0xAD5CD4DD`. The arcade then consumes one more
+draw to `0xD9502852`, through the caller at `0x0C0580DA` (return
+`0x0C0580DE`, parent return `0x0C0A67D2`). The matching bullet positions
+make that third draw the next call to isolate. The score first differs at
+745 and the bullet count at 795 on this run. The hit changes remain local
+diagnostics. A release would need Arcade RNG gating and replay versioning.

@@ -22,6 +22,8 @@ ENEMY = struct.Struct("<5I2iI")
 BULLET = struct.Struct("<3I2i")
 COMBAT_STRIDE = COMBAT_HEADER.size + COMBAT_SLOTS * (ENEMY.size + BULLET.size)
 OPENING = 0x01A00000
+RNG_CALLS = 0x01B00000
+RNG_ROW = struct.Struct("<6I")
 
 
 def combat_rows(ram, populations):
@@ -62,6 +64,7 @@ def main() -> None:
     extra = parser.add_mutually_exclusive_group()
     extra.add_argument("--combat", action="store_true", help="export the extra RPL_XTRACE_COMBAT records")
     extra.add_argument("--opening", action="store_true", help="export the extra RANK_OPENING_TRACE records")
+    parser.add_argument("--rng-calls", action="store_true", help="export the extra ARCADE_TRACE_RNG records")
     args = parser.parse_args()
 
     ram = load_ee(args.state)
@@ -93,6 +96,17 @@ def main() -> None:
         except ValueError as exc:
             parser.error(str(exc))
 
+    if args.rng_calls:
+        count, = struct.unpack_from("<I", ram, RNG_CALLS)
+        if not 0 < count < 2048:
+            parser.error("missing or full ARCADE_TRACE_RNG buffer")
+        rng = ["tick kind caller game_seed argument library_seed_low\n"]
+        for i in range(count):
+            tick, kind, caller, seed, arg, library = RNG_ROW.unpack_from(ram, RNG_CALLS + 4 + i * RNG_ROW.size)
+            if not 1240 <= tick <= 1300 or kind > 2:
+                parser.error(f"invalid ARCADE_TRACE_RNG row {i}")
+            rng.append(f"{tick} {kind} {caller:08x} {seed:08x} {arg:08x} {library:08x}\n")
+
     args.out.mkdir(parents=True, exist_ok=True)
     if export_one("inputs", data, args.out) is None:
         parser.error("replay checksum did not match")
@@ -103,6 +117,8 @@ def main() -> None:
         (args.out / "combat.txt").write_text(detail)
     if args.opening:
         (args.out / "opening.txt").write_text(opening)
+    if args.rng_calls:
+        (args.out / "rng-calls.txt").write_text("".join(rng))
     with (args.out / "gates.tsv").open("w") as out:
         out.write("update\tkind\targ\tready\n")
         for gate in gates:
