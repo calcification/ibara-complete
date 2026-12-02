@@ -1,0 +1,106 @@
+diff --git a/src/mame/cave/cv1k.cpp b/src/mame/cave/cv1k.cpp
+index 29ab45cd..367286aa 100644
+--- a/src/mame/cave/cv1k.cpp
++++ b/src/mame/cave/cv1k.cpp
+@@ -260,6 +260,14 @@ private:
+ 	u32 m_idleramoffs;
+ 	u32 m_idlepc;
+ 
++	// Ibara Complete research probe (IBARA_PROBE=path; not upstream): exact CPU cycle counts at game events and
++	// optional PC samples (IBARA_PROBE_SAMPLE=period in CPU cycles)
++	FILE *m_probe = nullptr;
++	std::vector<memory_passthrough_handler> m_probe_taps;
++	emu_timer *m_probe_timer = nullptr;
++	void probe_start();
++	TIMER_CALLBACK_MEMBER(probe_sample);
++
+ 	u8 flash_io_r(offs_t offset);
+ 	void flash_io_w(offs_t offset, u8 data);
+ 	u8 serial_rtc_eeprom_r(offs_t offset);
+@@ -566,6 +574,72 @@ void cv1k_state::machine_reset()
+ 	m_blitter->set_rambase(reinterpret_cast<u16 *>(m_ram.target()));
+ 	m_blitter->install_handlers(m_maincpu->space(AS_PROGRAM), 0x18000000, 0x18000057);
+ 	m_blitter->reset();
++	probe_start();
++}
++
++// Each event: a 32-bit write to addr, optionally only from the instruction at pc (as the CPU state reports it during
++// the access). IBARA_PROBE_EVENTS="name:addr:pc,..." (hex) replaces the defaults, the original Ibara's loop points
++// from research/phase22/cv1000_stage6.lua. Log lines: "E name cycles value" and "S cycles pc".
++void cv1k_state::probe_start()
++{
++	const char *path = getenv("IBARA_PROBE");
++	if (!path || m_probe)
++		return;
++	m_probe = fopen(path, "w");
++	if (!m_probe)
++		return;
++	struct probe_event { std::string name; u32 addr, pc; };
++	std::vector<probe_event> events;
++	const char *spec = getenv("IBARA_PROBE_EVENTS");
++	std::string list = spec ? spec :
++			"irq:0c392964:0c05045e,setup:0c27dc4c:0c05a790,update:0c392e04:0c05ad9c,list:0c283c94:0c0508a6,"
++			"submit:18000004:0c050280,tick:0c21f880:0";
++	size_t pos = 0;
++	while (pos < list.size())
++	{
++		size_t end = list.find(',', pos);
++		if (end == std::string::npos)
++			end = list.size();
++		const std::string item = list.substr(pos, end - pos);
++		const size_t a = item.find(':'), b = item.find(':', a + 1);
++		if (a != std::string::npos && b != std::string::npos)
++			events.push_back({item.substr(0, a), u32(strtoul(item.substr(a + 1, b - a - 1).c_str(), nullptr, 16)),
++					u32(strtoul(item.substr(b + 1).c_str(), nullptr, 16))});
++		pos = end + 1;
++	}
++	address_space &space = m_maincpu->space(AS_PROGRAM);
++	for (const probe_event &ev : events)
++	{
++		m_probe_taps.emplace_back();
++		const int shift = (ev.addr & 4) ? 0 : 32; // big-endian 64-bit bus
++		m_probe_taps.back() = space.install_write_tap(ev.addr & ~7, ev.addr | 7, "ibara_probe",
++				[this, ev, shift] (offs_t offset, u64 &data, u64 mem_mask)
++				{
++					if (!((mem_mask >> shift) & 0xffffffffU))
++						return;
++					if (ev.pc && u32(m_maincpu->pc()) != ev.pc)
++						return;
++					fprintf(m_probe, "E %s %llu %u\n", ev.name.c_str(), (unsigned long long)m_maincpu->total_cycles(),
++							u32(data >> shift));
++				},
++				&m_probe_taps.back());
++	}
++	if (const char *sample = getenv("IBARA_PROBE_SAMPLE"))
++	{
++		const u32 period = strtoul(sample, nullptr, 0);
++		if (period)
++		{
++			m_probe_timer = timer_alloc(FUNC(cv1k_state::probe_sample), this);
++			const attotime t = m_maincpu->cycles_to_attotime(period);
++			m_probe_timer->adjust(t, 0, t);
++		}
++	}
++	fprintf(m_probe, "# ibara probe: cpu clock %u\n", m_maincpu->clock());
++}
++
++TIMER_CALLBACK_MEMBER(cv1k_state::probe_sample)
++{
++	fprintf(m_probe, "S %llu %08x\n", (unsigned long long)m_maincpu->total_cycles(), u32(m_maincpu->pc()));
+ }
+ 
+ void cv1k_state::cv1k(machine_config &config)
+@@ -1074,8 +1148,11 @@ void cv1k_state::install_speedups(u32 idleramoff, u32 idlepc, bool is_typed)
+ 
+ 	m_maincpu->sh2drc_add_fastram(0x00000000, 0x003fffff, true, m_rombase);
+ 
+-	m_maincpu->sh2drc_add_fastram(0x0c000000, 0x0c000000 + m_idleramoffs - 1, false, m_ram);
+-	m_maincpu->sh2drc_add_fastram(0x0c000000 + m_idleramoffs + 8, is_typed ? 0x0cffffff : 0x0c7fffff, false, m_ram + ((m_idleramoffs + 8) / 8));
++	if (!getenv("IBARA_PROBE")) // the research probe's taps need main RAM writes to go through the memory system
++	{
++		m_maincpu->sh2drc_add_fastram(0x0c000000, 0x0c000000 + m_idleramoffs - 1, false, m_ram);
++		m_maincpu->sh2drc_add_fastram(0x0c000000 + m_idleramoffs + 8, is_typed ? 0x0cffffff : 0x0c7fffff, false, m_ram + ((m_idleramoffs + 8) / 8));
++	}
+ }
+ 
+ 
