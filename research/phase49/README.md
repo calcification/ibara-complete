@@ -129,6 +129,9 @@ that reaches the gate at a different update fails instead of silently shifting t
 
 ## Rank and the first combat differences
 
+The [arcade rank-rule handoff](../../docs/HANDOFF_TO_CLAUDE_ARCADE_RANK.md) documents the
+follow-up PS2 prototype, its matching rank trace through update 746 and the global-option integration.
+
 Both loader barriers were enabled in every run below. On two Arcade Normal replays, feeding
 the PS2's recorded rank to MAME left the early combat differences at the same updates.
 `RANK_TRACE` writes the PS2 rank after each MAME sample. The next update can still apply its
