@@ -103,13 +103,52 @@ runs separated by short quiet gaps: 50–146, 159, 166–920, 929); a few predic
 one event, which the scorer counts as all missed. Getting events right needs the cost to be accurate to well under a
 millisecond near the 16.57 ms line, in the quiet gaps above all.
 
+## Step 2b: per-routine models and more routes
+
+### Per-routine models (`aggregate.py`, `routine_select.py`)
+
+Sampled profiles of all routes (`IBARA_PROBE_SAMPLE=512`, streamed per update into function times). Each function's
+time is fitted to its own drivers by forward selection from the counts, the blitter statistics and products of
+counts. The summed model explains the busy time with R² 0.95 (training) and 0.93 (held out), against 0.52 for the
+single model. Drivers found: the emitter to the area drawn, 0x0C05ED70 to hitboxes x enemies, 0x0C05E6E0 /
+0x0C05EAA0 (one per tick parity) to hitboxes x player shots, 0x0C06C3D0 to bullets.
+
+The blitter statistics describe the list submitted at tick t + 1: that is update t's list (lag tested).
+
+The leftover error was strongly autocorrelated (0.8 at 8 updates), mostly in the emitter: a slowly varying state was
+missing. The emitter (0x0C062A70) walks each object's sprite definition piece by piece (loop head 0x0C062AC8);
+pieces that end up offscreen or culled cost time but add no draw command. The probe now counts events named `#name`
+and writes their totals at each tick (`C name count`): `#objects` = byte writes to 0x0C1F6110 (once per emitter call),
+`#pieces` = writes to 0x0C392B0C (once per piece loop pass). Cadence unchanged (988 / 790 / 1050).
+
+### Seven routes, leave one route out (`fit_routes.py`, `route_cv.py`)
+
+Stage 6 Bond at rank 0, 0x080000, 0x100000, 0x200000, 0x300000; Dyne at 0 and 0x100000. Linear model on: hitboxes
+(both banks), enemies, bullets, shots, their collision products, emitter objects and pieces, area drawn. Each route
+is predicted by a model trained on the other six (600-update window from the Hadou release):
+
+| Held-out route | Held refreshes | Cost error | Bias | Per-update hold accuracy | Events matched / missed / extra |
+| --- | ---: | ---: | ---: | ---: | --- |
+| Bond, rank 0 | 386 | 0.60 ms | −0.05 | 95.2% | 2 / 2 / 1 |
+| Dyne, rank 0 | 188 | 0.69 ms | −0.04 | 83.8% | 1 / 11 / 18 |
+| Bond 0x200000 | 448 | 0.63 ms | +0.08 | 95.8% | 0 / 4 / 3 |
+| Bond 0x080000 | 479 | 0.67 ms | +0.12 | 96.7% | 0 / 4 / 1 |
+| Bond 0x100000 | 496 | 0.63 ms | −0.17 | 98.2% | 0 / 2 / 2 |
+| Bond 0x300000 | 346 | 0.53 ms | −0.08 | 94.0% | 1 / 3 / 5 |
+| Dyne 0x100000 | 158 | 0.66 ms | +0.24 | 82.0% | 1 / 9 / 17 |
+
+Mean per-update accuracy 92.2%; the rank bias of the two-route model is gone with routes at several ranks (rank as a
+feature adds nothing). **Event score 5.7%**: Dyne's slowdown is many short bursts at the 16.57 ms line and a 0.6 ms
+error splits and merges them; Bond's long events break on a few holds at their edges.
+
+Held refreshes per second of gameplay (60 updates), reference vs held-out prediction: Bond routes within 0.7–3.4 of
+60 on average (e.g. Bond 0x100000: 3 46 51 60 60 60 60 60 60 36 vs 8 46 50 60 60 60 60 60 60 37); Dyne 6 of 60.
+
 ## Next
 
-2b. Per-routine models: sample all routes, fit each varying routine's time to its own driver (emitter to draw
-   commands; each collision routine to its hitbox bank and enemy count; the bullet routines to bullets), sum them,
-   and find what the held-out bias of +1 ms comes from (rank changes bullet and enemy behaviour).
-2c. Per-routine cost: PC samples (`IBARA_PROBE_SAMPLE`) per update, split into game logic by object type, the
-   draw-list builder (0x0C04F770) and emitter (0x0C062A70); fit each routine's cost to the work it does (objects by
-   type, collision pairs, draw commands by size).
-3. Lockstep runs (PS2 replay inputs, `tools/arcade_sync.lua`) and generated routes over every stage for training and
-   held-out tests; then the PS2 counters that measure the same work, scored per update (cost error) and per event.
+* Precision at the line: the event score needs the cost error near 16.57 ms well under 0.6 ms. Candidates: per-type
+  enemy and bullet counts (different handlers), the alternate-tick collision tables modelled per bank, and the routines
+  still unexplained (0x0C0AD2A0, 0x0C06C850).
+* More routes beyond Stage 6 (every stage and boss), generated with the replay feeder, as training and held-out data.
+* Step 3: the PS2 counters for the same work (hitboxes, enemies, bullets, shots, sprite objects and pieces walked,
+  area drawn), first checked on lockstep runs.

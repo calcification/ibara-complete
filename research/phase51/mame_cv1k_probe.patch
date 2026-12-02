@@ -31,7 +31,7 @@ index bfac87d6..a898e69a 100644
  						&m_handler);
  				break;
 diff --git a/src/mame/cave/cv1k.cpp b/src/mame/cave/cv1k.cpp
-index 29ab45cd..20672fda 100644
+index 29ab45cd..2411bc94 100644
 --- a/src/mame/cave/cv1k.cpp
 +++ b/src/mame/cave/cv1k.cpp
 @@ -243,6 +243,7 @@ public:
@@ -42,13 +42,14 @@ index 29ab45cd..20672fda 100644
  	virtual void machine_reset() override ATTR_COLD;
  
  private:
-@@ -260,6 +261,14 @@ private:
+@@ -260,6 +261,15 @@ private:
  	u32 m_idleramoffs;
  	u32 m_idlepc;
  
 +	// Ibara Complete research probe (IBARA_PROBE=path; not upstream): exact CPU cycle counts at game events and
 +	// optional PC samples (IBARA_PROBE_SAMPLE=period in CPU cycles)
 +	FILE *m_probe = nullptr;
++	std::vector<std::pair<std::string, u32>> m_probe_counts; // events named "#name": counted, written at each tick
 +	std::vector<memory_passthrough_handler> m_probe_taps;
 +	emu_timer *m_probe_timer = nullptr;
 +	void probe_start();
@@ -57,7 +58,7 @@ index 29ab45cd..20672fda 100644
  	u8 flash_io_r(offs_t offset);
  	void flash_io_w(offs_t offset, u8 data);
  	u8 serial_rtc_eeprom_r(offs_t offset);
-@@ -561,11 +570,84 @@ static INPUT_PORTS_START( mmmbanc )
+@@ -561,11 +571,99 @@ static INPUT_PORTS_START( mmmbanc )
  	PORT_DIPSETTING(    0x00, DEF_STR( On ) )
  INPUT_PORTS_END
  
@@ -107,16 +108,31 @@ index 29ab45cd..20672fda 100644
 +	}
 +	address_space &space = m_maincpu->space(AS_PROGRAM);
 +	for (const probe_event &ev : events)
++		if (ev.name[0] == '#')
++			m_probe_counts.emplace_back(ev.name, 0);
++	int counted = 0;
++	for (const probe_event &ev : events)
 +	{
 +		m_probe_taps.emplace_back();
 +		const int shift = (ev.addr & 4) ? 0 : 32; // big-endian 64-bit bus
 +		m_probe_taps.back() = space.install_write_tap(ev.addr & ~7, ev.addr | 7, "ibara_probe",
-+				[this, ev, shift] (offs_t offset, u64 &data, u64 mem_mask)
++				[this, ev, shift, counter = ev.name[0] == '#' ? counted++ : -1] (offs_t offset, u64 &data, u64 mem_mask)
 +				{
 +					if (!((mem_mask >> shift) & 0xffffffffU))
 +						return;
 +					if (ev.pc && u32(m_maincpu->pc()) != ev.pc)
 +						return;
++					if (counter >= 0)
++					{
++						m_probe_counts[counter].second++;
++						return;
++					}
++					if (ev.name == "tick")
++						for (auto &c : m_probe_counts)
++						{
++							fprintf(m_probe, "C %s %u\n", c.first.c_str() + 1, c.second);
++							c.second = 0;
++						}
 +					fprintf(m_probe, "E %s %llu %u\n", ev.name.c_str(), (unsigned long long)m_maincpu->total_cycles(),
 +							u32(data >> shift));
 +					if (ev.name == "tick")
@@ -142,7 +158,7 @@ index 29ab45cd..20672fda 100644
  }
  
  void cv1k_state::cv1k(machine_config &config)
-@@ -1074,8 +1156,11 @@ void cv1k_state::install_speedups(u32 idleramoff, u32 idlepc, bool is_typed)
+@@ -1074,8 +1172,11 @@ void cv1k_state::install_speedups(u32 idleramoff, u32 idlepc, bool is_typed)
  
  	m_maincpu->sh2drc_add_fastram(0x00000000, 0x003fffff, true, m_rombase);
  
