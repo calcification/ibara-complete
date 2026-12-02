@@ -211,7 +211,9 @@ u32 kuro_off_why; /* diagnostics (read from a savestate): frontend state << 8 | 
 
 void kuro_frame(void)
 {
+	void rank_arcade_frame(void);
 	game_start_frame();
+	rank_arcade_frame(); /* RANK ARCADE's code words (rank_arcade.c) */
 	{
 		void rm_frame(void);
 		u32 settings_frame(void);

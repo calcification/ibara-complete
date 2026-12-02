@@ -155,6 +155,12 @@ void game_update(void)
 #endif
 	rank_opening_sample();
 #endif
+#ifndef REPLAY_BUILD
+	{
+		void rank_arcade_update(void); /* RANK ARCADE: the arcade's Stage 1 entry rank (rank_arcade.c) */
+		rank_arcade_update();
+	}
+#endif
 #ifdef REPLAY_BUILD
 	replay_update();
 #else
