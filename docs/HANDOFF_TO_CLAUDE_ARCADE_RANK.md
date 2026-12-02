@@ -59,6 +59,47 @@ the in-stage step. The idle test isolates the time difference. The PS2 entered a
 `0xCFDCA0` and native arcade at `0xCFEC00`, exactly `246 × 16 = 0xF60` units apart.
 A fixed correction of `0x11CC` would only reproduce the held-shot sample.
 
+## Stage 1 entry normalization
+
+The opening trace starts from `0xD00000` at game initialization and follows every admitted
+update. The original arcade enters Stage 1 on gameplay tick **320** and this PS2 Arcade
+Normal path enters on **566**. The two rank trajectories agree through tick 320 on the
+tested routes when shot is sampled on the same update. The PS2 loader flag clears during
+the opening at tick 161 in the idle trace, then starts a separate load at Stage 1 entry.
+Using only the live loader flag to choose the rank cutoff would miss that distinction.
+
+The probe's `--normalize-opening` flag takes the complete rank value at PS2 scene 1,
+tick 320, after that update's creep and prior fire events are reflected in the sample.
+It applies the captured value at the first scene 2 update, before `rpl_update()` records
+the start state. For playback, the recorded start state takes precedence when the
+replay restores it. The correction keeps the PS2 opening scripts, pads, fire state and
+projectiles on their original paths.
+
+| Opening input | PS2 rank at tick 320 | Native MAME Stage 1 rank | Normalized PS2 Stage 1 rank |
+| --- | ---: | ---: | ---: |
+| Idle | `0xCFEC00` | `0xCFEC00` | `0xCFEC00` |
+| Hold shot from start | `0xCFE980` | `0xCFE980` | `0xCFE980` |
+| First shot charged on tick 281 | `0xCFEB8C` | `0xCFEB8C` | `0xCFEB8C` |
+
+In the held-shot route the first 32 volleys each cost 20 rank units. The unnormalized
+PS2 entry had another 31 volleys and 246 increments of normal time creep. Capturing
+rank at the common cutoff therefore preserves the early shot costs and accounts for
+the extra time and volleys together. The late-shot case checks sensitivity to the input
+boundary. Scheduling MAME's first charge one update earlier produces an extra 20-unit
+volley at tick 320. Compare the observed shot charge update when the two emulators
+sample host input at different times.
+
+A fourth PCSX2 run started shooting only after tick 525. It entered with the same
+`0xCFEC00` as the native idle route, while its shot state still indicated held fire.
+
+In the release implementation, enable this only for **RANK = ARCADE** on the
+verified base Arcade Normal opening. Clear the saved value on a new game, reset or
+menu exit, and consume it once at Stage 1 entry. Skip it if the game takes a path
+without a matching opening checkpoint. Test the other Game Start variants and restart
+paths before extending the rule to them. After transfer, normal in-stage rank accounting
+continues on subsequent admitted updates. Absolute entry rank agreement still leaves
+input phase, loading and later combat as separate slowdown comparison work.
+
 ## Wiring the global choice
 
 * In base Arcade, keep the current path for **PS2**. For **ARCADE**, use the five preimages
@@ -98,3 +139,11 @@ Finalize the Arcade recording before taking the PCSX2 state. Follow the
 [Phase 49 MAME procedure](../research/phase49/README.md#reproduce-the-loading-diagnostic),
 enabling both loader barriers. Leave `RANK_TRACE` unset to test the rule, so the only
 MAME rank injection occurs at update zero.
+
+For the entry check, repeat the local PS2 build with `--normalize-opening` and export
+with `python3 tools/arcade_trace_ps2.py arcade.p2s local-trace --opening`. Run original
+Ibara in MAME with the same fresh cfg and nvram options, using
+`-autoboot_script research/phase49/arcade_opening.lua` and `OUT=local-arcade-opening.txt`.
+Leave `SHOT_AT` unset for idle, set it to 1 for held shot, or use 280 for the
+matched late-shot case. Compare field 3 (inverse rank) through arcade tick 320, then
+compare that final value with the PS2's first scene 2 row.

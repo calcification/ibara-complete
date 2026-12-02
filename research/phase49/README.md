@@ -131,6 +131,8 @@ that reaches the gate at a different update fails instead of silently shifting t
 
 The [arcade rank-rule handoff](../../docs/HANDOFF_TO_CLAUDE_ARCADE_RANK.md) documents the
 follow-up PS2 prototype, its matching rank trace through update 746 and the global-option integration.
+Its [Stage 1 entry experiment](../../docs/HANDOFF_TO_CLAUDE_ARCADE_RANK.md#stage-1-entry-normalization)
+matches native Arcade Normal entry rank using the actual rank sampled at gameplay tick 320.
 
 Both loader barriers were enabled in every run below. On two Arcade Normal replays, feeding
 the PS2's recorded rank to MAME left the early combat differences at the same updates.

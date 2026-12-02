@@ -27,6 +27,61 @@ void rpl_update(void);
 
 static u8 gs_started;
 
+#ifdef RANK_OPENING_TRACE
+#ifdef RPL_XTRACE_COMBAT
+#error RANK_OPENING_TRACE shares the RPL_XTRACE_COMBAT trace buffer
+#endif
+/* One sample per admitted update, before the player and stage advance. */
+#define OPENING_TRACE 0x01A00000u
+#define OPENING_TICK  0x00338EA0u
+#define OPENING_SCENE 0x00338E9Cu
+
+#ifdef RANK_OPENING_NORMALIZE
+static u32 opening_rank;
+static u8 opening_rank_valid;
+
+static void rank_opening_normalize(void)
+{
+	const u8 scene = EE_RAM(u8, OPENING_SCENE);
+	const u32 tick = EE_RAM(u32, OPENING_TICK);
+	if (EE_RAM(u32, 0x00338F44u) || EE_RAM(u32, 0x00338FA4u)) /* Arrange or Practice */
+		return;
+	if (!tick)
+		opening_rank_valid = 0;
+	if (scene == 1u && tick == 320u) {
+		opening_rank = EE_RAM(u32, PS2_RANK_INV);
+		opening_rank_valid = 1;
+	}
+	if (scene == 2u && opening_rank_valid) {
+		EE_RAM(u32, PS2_RANK_INV) = opening_rank;
+		opening_rank_valid = 0;
+	}
+}
+#endif
+
+static void rank_opening_sample(void)
+{
+	const u32 n = EE_RAM(u32, OPENING_TRACE);
+	const u32 p1 = PS2_PLAYER_BASE;
+	if (n >= 1024u)
+		return;
+	u32 *row = (u32 *)(OPENING_TRACE + 4u + n * 48u);
+	row[0] = EE_RAM(u32, OPENING_TICK);
+	row[1] = EE_RAM(u8, OPENING_SCENE);
+	row[2] = EE_RAM(u32, PS2_RANK_INV);
+	row[3] = EE_RAM(u32, 0x00338EB8u); /* creep step */
+	row[4] = EE_RAM(u32, 0x00338F40u); /* loader wait */
+	row[5] = EE_RAM(u32, 0x00338E00u); /* stage script cursor */
+	row[6] = EE_RAM(u32, p1);
+	row[7] = EE_RAM(u16, p1 + 0x24Cu);
+	row[8] = EE_RAM(u8, p1 + 607u);
+	row[9] = EE_RAM(u8, p1 + 608u);
+	row[10] = EE_RAM(u8, p1 + 609u);
+	row[11] = EE_RAM(u8, p1 + 610u);
+	EE_RAM(u32, OPENING_TRACE) = n + 1u;
+}
+#endif
+
 void game_start_frame(void)
 {
 	if (EE_RAM(u32, MAIN_STATE) != 5u)
@@ -72,7 +127,19 @@ void game_update(void)
 	if (!gs_started) {
 		gs_started = 1;
 		game_start_reset();
+#ifdef RANK_OPENING_TRACE
+		EE_RAM(u32, OPENING_TRACE) = 0;
+#ifdef RANK_OPENING_NORMALIZE
+		opening_rank_valid = 0;
+#endif
+#endif
 	}
+#ifdef RANK_OPENING_TRACE
+#ifdef RANK_OPENING_NORMALIZE
+	rank_opening_normalize();
+#endif
+	rank_opening_sample();
+#endif
 #ifdef REPLAY_BUILD
 	replay_update();
 #else

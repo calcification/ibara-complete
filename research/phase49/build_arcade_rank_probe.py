@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build a local Arcade-mode-only rank experiment from a clean Japanese PS2 ISO."""
+"""Build a local Arcade rank probe. Add --normalize-opening to test Stage 1 rank."""
 
 import sys
 from pathlib import Path
@@ -24,11 +24,15 @@ def main():
     if not hooks.have_toolchain():
         raise SystemExit("install the EE cross toolchain to build this source-only diagnostic")
     profile = hooks.HOOKS["kuro"]
-    profile["defines"].extend(("RPL_XTRACE_LOADER", "RPL_TRACE"))
+    profile["defines"].extend(("RPL_XTRACE_LOADER", "RPL_TRACE", "RANK_OPENING_TRACE"))
+    args = sys.argv[1:]
+    if "--normalize-opening" in args:
+        args.remove("--normalize-opening")
+        profile["defines"].append("RANK_OPENING_NORMALIZE")
     profile["patches"].extend(RANK_WORDS)
     built, _ = hooks._load_hook("kuro")
     print(f"Test finish symbol {built['syms']['rpl_test_finish']:#x}", flush=True)
-    return disc.main([*sys.argv[1:], "--no-noir"])
+    return disc.main([*args, "--no-noir"])
 
 
 if __name__ == "__main__":

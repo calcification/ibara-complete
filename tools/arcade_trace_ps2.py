@@ -21,6 +21,7 @@ COMBAT_HEADER = struct.Struct("<3I")
 ENEMY = struct.Struct("<5I2iI")
 BULLET = struct.Struct("<3I2i")
 COMBAT_STRIDE = COMBAT_HEADER.size + COMBAT_SLOTS * (ENEMY.size + BULLET.size)
+OPENING = 0x01A00000
 
 
 def combat_rows(ram, populations):
@@ -39,11 +40,28 @@ def combat_rows(ram, populations):
                 yield f"{n} {label} {fields}\n"
 
 
+def opening_rows(ram):
+    count, = struct.unpack_from("<I", ram, OPENING)
+    if not 0 < count <= 1024:
+        raise ValueError("missing RANK_OPENING_TRACE rows")
+    entry = False
+    for n in range(count):
+        tick, scene, rank, step, wait, cursor, flags, buttons, *fire = ROW.unpack_from(ram, OPENING + 4 + n * ROW.size)
+        yield f"{tick} {scene} {rank:08x} {step} {wait} {cursor:08x} {flags:08x} {buttons:04x} {' '.join(map(str, fire))}\n"
+        if scene == 2:
+            entry = True
+            break
+    if not entry:
+        raise ValueError("rank opening trace ended before Stage 1")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("state", type=Path, help="savestate after the recording has ended")
     parser.add_argument("out", type=Path)
-    parser.add_argument("--combat", action="store_true", help="export the extra RPL_XTRACE_COMBAT records")
+    extra = parser.add_mutually_exclusive_group()
+    extra.add_argument("--combat", action="store_true", help="export the extra RPL_XTRACE_COMBAT records")
+    extra.add_argument("--opening", action="store_true", help="export the extra RANK_OPENING_TRACE records")
     args = parser.parse_args()
 
     ram = load_ee(args.state)
@@ -69,6 +87,11 @@ def main() -> None:
             detail = "".join(combat_rows(ram, populations))
         except ValueError as exc:
             parser.error(str(exc))
+    if args.opening:
+        try:
+            opening = "".join(opening_rows(ram))
+        except ValueError as exc:
+            parser.error(str(exc))
 
     args.out.mkdir(parents=True, exist_ok=True)
     if export_one("inputs", data, args.out) is None:
@@ -78,6 +101,8 @@ def main() -> None:
     (args.out / "ps2.txt").write_text("".join(trace))
     if args.combat:
         (args.out / "combat.txt").write_text(detail)
+    if args.opening:
+        (args.out / "opening.txt").write_text(opening)
     with (args.out / "gates.tsv").open("w") as out:
         out.write("update\tkind\targ\tready\n")
         for gate in gates:
