@@ -41,6 +41,63 @@
  * They were at 0x01650000, inside Stage 4's data. */
 #define TRACE_LO   0x01900000u
 
+#ifdef RPL_XTRACE_COMBAT
+#ifndef RPL_XTRACE_LOADER
+#error RPL_XTRACE_COMBAT requires RPL_XTRACE_LOADER
+#endif
+/* Stage 1 detail for the first score and bullet differences. Lives past the replay
+ * summary trace and below the pad-gap buffer. Export with arcade_trace_ps2.py. */
+#define COMBAT_START 600u
+#define COMBAT_ROWS 200u
+#define COMBAT_SLOTS 32u
+struct combat_row {
+	u32 marker, enemies, bullets;
+	u32 enemy[COMBAT_SLOTS][8];
+	u32 bullet[COMBAT_SLOTS][5];
+};
+#define COMBAT_ADDR 0x01A00000u
+_Static_assert(sizeof(struct combat_row) == 1676u, "combat trace row layout");
+_Static_assert(COMBAT_ADDR + COMBAT_ROWS * sizeof(struct combat_row) <= 0x01CF0000u, "combat trace fits");
+
+static void trace_combat(u32 update)
+{
+	if (update < COMBAT_START || update >= COMBAT_START + COMBAT_ROWS)
+		return;
+	struct combat_row *row = &((struct combat_row *)COMBAT_ADDR)[update - COMBAT_START];
+	u32 en = 0, bu = 0;
+	for (u32 slot = 0; slot < 192u; slot++) {
+		const u32 a = 0x0045A840u + slot * 0xB4u;
+		const u32 flags = EE_RAM(u32, a);
+		if (!(flags & 0x80000000u) || en == COMBAT_SLOTS)
+			continue;
+		u32 *out = row->enemy[en++];
+		out[0] = slot;
+		out[1] = flags;
+		out[2] = EE_RAM(u32, a + 4u);
+		out[3] = EE_RAM(u32, a + 8u);
+		out[4] = EE_RAM(u16, a + 0x3Cu);
+		out[5] = EE_RAM(u32, a + 0x24u);
+		out[6] = EE_RAM(u32, a + 0x28u);
+		out[7] = EE_RAM(u32, a + 0x40u);
+	}
+	for (u32 slot = 0; slot < PS2_BULLET_COUNT; slot++) {
+		const u32 a = PS2_BULLETS_BASE + slot * PS2_BULLET_STRIDE;
+		const u32 flags = EE_RAM(u32, a);
+		if (!(flags & 0x80000000u) || bu == COMBAT_SLOTS)
+			continue;
+		u32 *out = row->bullet[bu++];
+		out[0] = slot;
+		out[1] = flags;
+		out[2] = EE_RAM(u32, a + 4u);
+		out[3] = EE_RAM(u32, a + PS2_BULLET_X);
+		out[4] = EE_RAM(u32, a + PS2_BULLET_Y);
+	}
+	row->enemies = en;
+	row->bullets = bu;
+	row->marker = update + 1u;
+}
+#endif
+
 struct rpl_head {
 	u32 magic, sum, version, head_size;
 	u32 length;        /* stream bytes after the header */
@@ -964,6 +1021,9 @@ void rpl_update(void)
 			c[9] = EE_RAM(u32, 0x00338DD0u); /* stage scroll, signed 16.16; high half is the script clock */
 			c[10] = EE_RAM(u32, LOADER_WAIT);
 			c[11] = u + 1u;
+#endif
+#ifdef RPL_XTRACE_COMBAT
+			trace_combat(u);
 #endif
 		}
 	}

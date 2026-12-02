@@ -126,3 +126,49 @@ To repeat the control, omit both loader variables. For the native cadence contro
 The last MAME column is the refresh index. The optional barriers target only these two opening
 commands. The Lua script checks the cursor at each barrier endpoint so a different route or build
 that reaches the gate at a different update fails instead of silently shifting the result.
+
+## Rank and the first combat differences
+
+Both loader barriers were enabled in every run below. On two Arcade Normal replays, feeding
+the PS2's recorded rank to MAME left the early combat differences at the same updates.
+`RANK_TRACE` writes the PS2 rank after each MAME sample. The next update can still apply its
+native rank changes. Around the first combat differences, the sampled rank with this correction was
+one stored unit above the PS2's. Without it, the gap was about 6,700 units on a 24-bit scale.
+
+| Replay | First PS2–MAME score difference, either rank | First PS2–MAME bullet-count difference, either rank | First combat change in MAME when feeding PS2 rank |
+| --- | ---: | ---: | --- |
+| Original 1,500-update run | 679 | 704 | Enemy count at 1216, bullet count at 1217 |
+| New 1,501-update combat trace | 681 | 704 | Bullet count at 1014 |
+
+On each replay the two MAME combat logs for updates 600–799 were byte-identical with and without
+rank correction. A separate sensitivity control held MAME's stored rank at zero (hardest) and
+advanced its first volley to update 632 on the original route. The small measured rank gap
+can affect later play. It did not explain the first kill or volley differences.
+
+The new trace records individual enemies and bullets. The first type-13 plane appears at update
+622 with 1 HP, a 200-point base value, and X = 368 in both engines. Its Y is **448 on PS2 and
+559 in MAME**. The initial position already differs before the plane starts moving. MAME's
+rank correction leaves both the plane and its companion record at Y = 559.
+
+To isolate the position, the `TYPE13_LANE_TRACE` run moved just that plane and its companion
+to Y = 448 at creation. It left subsequent spawn positions and the RNG seed under native control.
+
+| New combat trace | First score increase | First two enemy bullets | First differing cumulative score | First differing bullet count |
+| --- | ---: | ---: | ---: | ---: |
+| PCSX2 | 681 (+210) | 726 | — | — |
+| MAME, either native or PS2-matched rank | 693 (+210) | 704 | 681 | 704 |
+| MAME, first plane Y matched | 681 (+210) | 726 | 693 | 799 |
+
+The changed Y is sufficient to reproduce those two event timings in this route. The volley at
+726 still originates from different coordinates, and the seed difference at update 622 remains.
+The trace does not establish which calculation chose the different lane.
+
+### Reproduce the combat comparison
+
+Add both `RPL_XTRACE_LOADER` and `RPL_XTRACE_COMBAT` to the local source builder's KURO defines.
+After recording a game and saving state, export with `python3 tools/arcade_trace_ps2.py arcade.p2s
+local-trace --combat`. Use the loader run above with `COMBAT_OUT=arcade-combat.txt`, then rerun in
+fresh MAME directories with `RANK_TRACE=local-trace/ps2.txt`. For the position experiment, add
+`TYPE13_LANE_TRACE=local-trace/combat.txt` and repeat with both rank settings. The detail logs
+cover updates 600–799. Enemy rows contain slot, flags, type, subtype, HP, X, Y and base score.
+Bullet rows contain slot, flags, type, X and Y. Coordinates are signed 16.16.
