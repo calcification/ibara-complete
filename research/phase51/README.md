@@ -251,6 +251,11 @@ them in 32 bits (no 64-bit multiply on the R5900; every term stays under 2^30 at
 Leave-one-out, `--keep` these counts: cost error 0.79 ms, per-update accuracy 96.4%, slowdown per second 1.8 of 60
 (0.80 ms, 95.5%, 2.3 before L2 and L3 were added); L2 and L3 held out: 0.65 ms, 99.1–99.5%.
 
+A player's Arcade replay recorded with GAME SETTING all ARCADE (AUTO BOMB off; 15,367 updates, Stage 1 into Stage
+2; route `u2`, played in MAME with `INVINCIBLE=1`: 99 held refreshes in 16,053 updates), held out: cost error 0.69 ms
+(bias -0.34), per-update accuracy 99.8%, 24 of 46 hold events matched with 1 extra, slowdown per second within 0.1 of
+60. The model is now fitted with it (thirteen routes, 116,438 updates).
+
 Applied to the PS2's own counts (`ps2/hooks/arcade_cost_model.h` + `arcade_upload_runs.h` on the trace), against
 MAME's measured cost:
 
