@@ -12,8 +12,8 @@
  * them), and the help box. The frame then ends at the shared tail 0x001CA278 (s4 stays 99: the edited row as set here).
  *
  * Effects: RNG ARCADE seeds each game as the arcade does (game_start.c game_seed_reset); PS2 keeps the port's seed.
- * RANK ARCADE gives ARCADE MODE the original arcade's rank (rank_arcade.c). SLOWDOWN ARCADE holds updates in ARCADE
- * MODE where the original arcade's CPU would run late (arcade_slowdown.c). All three are recorded in replays (rpl.c,
+ * RANK ARCADE gives ARCADE MODE the original arcade's rank (rank_arcade.c). SLOWDOWN ARCADE holds updates in every
+ * mode where the original arcade's CPU would run late (arcade_slowdown.c). All three are recorded in replays (rpl.c,
  * format 12) and reach the game through rpl_game_opts (a playback follows its recording).
  * Leaf code: temporaries only (built with the s-registers fixed). */
 #include "ibara_ps2.h"

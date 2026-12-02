@@ -5,9 +5,10 @@
  * cost of the previous one from the counts of arcade_cost.c (the loops its hot routines run, read from the same
  * tables, which the PS2 keeps with the arcade's layouts) and the graphics the arcade streams at that point of the stage
  * (arcade_upload_runs.h), and holds the refresh when the cost passes the deadline. The model and schedule are generated
- * by research/phase51/fit_ps2.py and upload_schedule.py from MAME measurements of the original Ibara, so the option
- * acts in ARCADE MODE only (not Arrange, which has no arcade counterpart, nor Noir, whose Black Label board is not yet
- * measured), with SLOWDOWN as the current game uses it (rpl_game_opts: a playback follows its recording).
+ * by research/phase51/fit_ps2.py and upload_schedule.py from MAME measurements of the original Ibara. The arcade's
+ * rules apply in all three modes: Arrange has no arcade counterpart and takes the original Ibara's, and Noir takes them
+ * until Black Label is measured in MAME (its board is out of reach, so MAME's Black Label is the reference). SLOWDOWN
+ * as the current game uses it (rpl_game_opts: a playback follows its recording).
  */
 #include "ibara_ps2.h"
 
@@ -177,6 +178,8 @@ struct upload_run {
 #include "arcade_upload_runs.h"
 
 extern u32 kuro_on;
+u32 rpl_slowdown_all_modes(void);
+extern u32 sel_active; /* bl_select.c: the Noir ship select screen is up */
 u32 rpl_game_opts(void);
 
 static u32 cost_now[COST_WORDS], cost_prev[COST_WORDS];
@@ -185,7 +188,7 @@ static u8 cost_scene;
 
 static u32 slowdown_arcade_active(void)
 {
-	return !kuro_on && !EE_RAM(u32, ARRANGE) && (rpl_game_opts() & 4u);
+	return (rpl_game_opts() & 4u) && ((!kuro_on && !EE_RAM(u32, ARRANGE)) || rpl_slowdown_all_modes());
 }
 
 static void flush_caches(void)
@@ -409,8 +412,8 @@ u32 arcade_slowdown_step(u32 native_update)
 	arcade_slowdown.holding = 0;
 #ifdef SLOWDOWN_ARCADE
 	(void)ships; /* the arcade also slows while a ship respawns */
-	if (!native_update || scene < 2 || scene > 7 || EE_RAM(u8, ATTRACT) ||
-	    EE_RAM(u32, ARRANGE) || EE_RAM(u32, TRANSITION)) {
+	if (!native_update || scene < 2 || scene > 7 || EE_RAM(u8, ATTRACT) || (kuro_on && sel_active) ||
+	    EE_RAM(u32, TRANSITION)) {
 #else
 	if (!native_update || scene < 2 || scene > 7 || EE_RAM(u8, ATTRACT) ||
 	    EE_RAM(u32, ARRANGE) || EE_RAM(u32, TRANSITION) || !(ships & PLAYER_CAN_BE_HIT)) {

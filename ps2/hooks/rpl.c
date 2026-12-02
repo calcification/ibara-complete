@@ -30,7 +30,7 @@
 #define FIELDS     19u /* pad words, player buttons, rank delta, bomb inhibition during loading */
 
 #define RPL_MAGIC  0x42464249u /* "IBFB" */
-#define RPL_FORMAT 13u          /* 13: RNG ARCADE's arcade draws (rng_arcade.c); 12: GAME SETTING options; 11: boss-clear roses; 10: checkpoints every 512 updates; 9: frames without an update; 8: bomb wait */
+#define RPL_FORMAT 14u          /* 14: SLOWDOWN ARCADE in Noir and Arrange; 13: RNG ARCADE's arcade draws (rng_arcade.c); 12: GAME SETTING options; 11: boss-clear roses; 10: checkpoints every 512 updates; 9: frames without an update; 8: bomb wait */
 /* header + stream, below the memory card buffers (mcfile.c, 0x01E80000). The game's stage data grows up from about
  * 0x00980000 and reached 0x01740000 at Stage 4 in PCSX2: a buffer at 0x01700000 (K63-K66) was overwritten by Stage 4's
  * load and the recorder's header writes corrupted it, freezing the game after the Stage 3 boss. */
@@ -781,6 +781,12 @@ u32 rpl_boss_roses(void)
 u32 rpl_rng_calls(void)
 {
 	return !(play_pending || cur == RPL_PLAY) || HEAD->version >= 13u;
+}
+
+/* SLOWDOWN ARCADE acts in Noir and Arrange (arcade_slowdown.c) except in a playback recorded before format 14 */
+u32 rpl_slowdown_all_modes(void)
+{
+	return !(play_pending || cur == RPL_PLAY) || HEAD->version >= 14u;
 }
 
 u32 rpl_legacy_auto_bomb(void)

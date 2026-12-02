@@ -42,8 +42,8 @@ deleted if it doesn't match. Keep it to yourself: it contains the game.
   Black Label's in Noir), so the same play gives the same random choices. In ARCADE MODE it also draws every random number
   during the stages from that one seed, as the arcade does (the PS2 port used a second generator for some). RANK ARCADE gives ARCADE MODE the original
   arcade's rank: it keeps climbing while the disc loads, the time step is the arcade's, and Stage 1 starts at the
-  arcade's rank (research/phase50). SLOWDOWN ARCADE slows ARCADE MODE where the original arcade
-  slows: before each update it predicts the arcade board's CPU time from the game's objects and holds a refresh when
+  arcade's rank (research/phase50). SLOWDOWN ARCADE slows every mode (Arcade, Noir and Arrange) where the
+  original arcade slows: before each update it predicts the arcade board's CPU time from the game's objects and holds a refresh when
   that passes the arcade's 16.57 ms (research/phase51). PS2 keeps the port's behaviour.
 * **RANK gauge:** Arcade defaults to OFF and KURO defaults to ON. Change either setting in its CONFIG menu.
   Attract mode suppresses the gauge. Turning it on in Arcade frees its space by hiding the stage name.
@@ -61,8 +61,8 @@ deleted if it doesn't match. Keep it to yourself: it contains the game.
 * **Replays.** Restarting discards the previous attempt, and the new Noir run records from Stage 1. The replay menu
   puts the date, stage, and score in separate columns. Square opens the native confirmation dialog with No selected.
   Use Left / Right to choose, Circle to confirm, and Cross to back out. Exiting playback stops the stage music.
-* **Arcade slowdown** is GAME SETTING's SLOWDOWN ARCADE (ARCADE MODE only for now: Noir waits for Black Label
-  board measurements, and Arrange has no arcade original). The old L2 + R2 half-speed test is gone.
+* **Arcade slowdown** is GAME SETTING's SLOWDOWN ARCADE, with the arcade's rules in all three modes. Noir uses
+  the original Ibara's model until Black Label is measured in MAME; Arrange has no arcade original and uses it too. The old L2 + R2 half-speed test is gone.
 * **Added rows use the game's own lists.** Every row we add (CONFIG's RANK GAUGE, AUTO BOMB and HEALTH BARS,
   Arrange CONFIG's PLAYER STOCK, BOMB STOCK, EXTEND, CONTINUE, AUTO BOMB and HEALTH BARS, Practice's BOMB STOCK and
   WEAPONS) opens the same drop-down list as the original rows: Up / Down to choose, Circle to set, Cross to cancel.
