@@ -41,6 +41,19 @@
  * They were at 0x01650000, inside Stage 4's data. */
 #define TRACE_LO   0x01900000u
 
+#ifdef RPL_XTRACE_SLOW
+#ifndef RPL_XTRACE_LOADER
+#error RPL_XTRACE_SLOW requires RPL_XTRACE_LOADER
+#endif
+/* research/phase51 step 3: one row per recorded update, past the combat trace and below the pad-gap buffer */
+#include "arcade_cost.h"
+#define SLOW_TRACE 0x01A60000u
+#define SLOW_WORDS COST_WORDS
+#define SLOW_ROWS 10000u
+u32 slow_gs_sprites; /* kuro.c, per frame after the draw flush */
+_Static_assert(SLOW_TRACE + SLOW_ROWS * SLOW_WORDS * 4u <= 0x01CF0000u, "slowdown trace fits");
+#endif
+
 #ifdef RPL_XTRACE_COMBAT
 #ifndef RPL_XTRACE_LOADER
 #error RPL_XTRACE_COMBAT requires RPL_XTRACE_LOADER
@@ -1042,6 +1055,14 @@ void rpl_update(void)
 #endif
 #ifdef RPL_XTRACE_COMBAT
 			trace_combat(u);
+#endif
+#ifdef RPL_XTRACE_SLOW
+			if (u < SLOW_ROWS) { /* the arcade cost model's counts (arcade_cost.c); the uploads word
+				   * holds the GS sprite slots queued by the last draw */
+				u32 *s = (u32 *)SLOW_TRACE + u * SLOW_WORDS;
+				arcade_cost_count(s);
+				s[COST_UPLOADS] = slow_gs_sprites;
+			}
 #endif
 		}
 	}

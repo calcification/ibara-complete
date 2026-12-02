@@ -212,8 +212,20 @@ u32 kuro_off_why; /* diagnostics (read from a savestate): frontend state << 8 | 
 void kuro_frame(void)
 {
 	void rank_arcade_frame(void);
+#ifdef RPL_XTRACE_SLOW
+	{ /* TEST: the GS sprite slots this frame's draw queued, before the next frame's 0x0010E440 clears them (rpl.c) */
+		extern u32 slow_gs_sprites;
+		slow_gs_sprites = EE_RAM(u32, 0x00338AFCu);
+	}
+#endif
 	game_start_frame();
 	rank_arcade_frame(); /* RANK ARCADE's code words (rank_arcade.c) */
+#ifdef SLOWDOWN_ARCADE
+	{
+		void arcade_slowdown_frame(void);
+		arcade_slowdown_frame(); /* SLOWDOWN ARCADE's loop branches (arcade_slowdown.c) */
+	}
+#endif
 	{
 		void rm_frame(void);
 		u32 settings_frame(void);

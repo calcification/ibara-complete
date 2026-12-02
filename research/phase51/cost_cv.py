@@ -63,7 +63,9 @@ def load(d, fs, route, lag=False, window=True):
     area, key = {}, Keys()
     for r in csv.DictReader(open(f"{d}/p{route}.csv")):
         if int(r["draws"] or 0) > 0:
-            area.setdefault(key(int(r["logic"])), (float(r["dest_vram_blocks"]), float(r["list_bytes"])))
+            lb, dr = float(r["list_bytes"]), float(r["draws"])
+            # the list is 6 bytes of header and end plus 20 per draw command; the rest is graphics uploads
+            area.setdefault(key(int(r["logic"])), (float(r["dest_vram_blocks"]), lb, dr, lb - 6 - 20 * dr))
     cn = counts(f"{d}/p{route}_probe.txt")
     T, X, y, h = [], [], [], []
     for (s, t), (c, rf) in sorted(cost.items()):
@@ -82,7 +84,7 @@ def load(d, fs, route, lag=False, window=True):
         y.append(c)
         h.append(rf > 1)
     return (np.array(T), np.array(X), np.array(y), np.array(h),
-            names + ["objects", "pieces", "area", "list_bytes"] + ([n + "@-1" for n in names] if lag else []))
+            names + ["objects", "pieces", "area", "list_bytes", "draws", "uploads"] + ([n + "@-1" for n in names] if lag else []))
 
 
 def cad(path, tag, holds):
@@ -104,6 +106,8 @@ def main() -> int:
     ap.add_argument("routes", nargs="+")
     ap.add_argument("--lam", type=float, default=1.0)
     ap.add_argument("--drop", default="", help="comma-separated feature names to leave out")
+    ap.add_argument("--keep", default="", help="comma-separated feature names to use alone (with their @-1 copies "
+                    "under --lag); names ending in * match by prefix")
     ap.add_argument("--lag", action="store_true", help="add the previous update's features")
     ap.add_argument("--whole", default="", help="comma-separated routes used whole (not the Stage 6 window)")
     ap.add_argument("--split", default="", help="ROUTE:N,...: cut a whole route into N contiguous parts, each held out "
@@ -120,6 +124,11 @@ def main() -> int:
             args.routes.append(f"{r}{i}")
     names = data[args.routes[0]][4]
     keep = [i for i, n in enumerate(names) if n not in set(args.drop.split(","))]
+    if args.keep:
+        want = args.keep.split(",")
+        keep = [i for i in keep if any(n.split("@")[0] == w or (w.endswith("*") and n.startswith(w[:-1]))
+                                       for n in [names[i]] for w in want)]
+        print(f"{len(keep)} features")
     tot = {"m": 0, "mi": 0, "x": 0}
     accs, errs, secs = [], [], []
     for test in args.routes:

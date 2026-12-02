@@ -1,4 +1,14 @@
-/* Timing probe for retail Arcade. A forced cadence tests the update path before calibration. */
+/* Held updates for retail Arcade: OPTION > GAME SETTING > SLOWDOWN ARCADE, plus the timing probes that calibrated it.
+ *
+ * SLOWDOWN_ARCADE: the original arcade holds an update (the game runs one update over two refreshes) exactly when the
+ * update's CPU work passes the refresh, about 16.57 ms (research/phase51). Before each update this predicts the arcade's
+ * cost of the previous one from the counts of arcade_cost.c (the loops its hot routines run, read from the same
+ * tables, which the PS2 keeps with the arcade's layouts) and the graphics the arcade streams at that point of the stage
+ * (arcade_upload_runs.h), and holds the refresh when the cost passes the deadline. The model and schedule are generated
+ * by research/phase51/fit_ps2.py and upload_schedule.py from MAME measurements of the original Ibara, so the option
+ * acts in ARCADE MODE only (not Arrange, which has no arcade counterpart, nor Noir, whose Black Label board is not yet
+ * measured), with SLOWDOWN as the current game uses it (rpl_game_opts: a playback follows its recording).
+ */
 #include "ibara_ps2.h"
 
 #define ATTRACT 0x00338E7Cu
@@ -92,6 +102,9 @@ struct slowdown_probe {
 #ifdef SLOWDOWN_HARDWARE
 	u32 chord_down;
 #endif
+#ifdef SLOWDOWN_ARCADE
+	u32 cost_us; /* the last prediction, for savestate checks */
+#endif
 #ifdef SLOWDOWN_CAPTURE
 	u32 capture_signature;
 	u32 capture;
@@ -141,6 +154,119 @@ void arcade_slowdown_apply(u32 active)
 	EE_RAM(u32, 0x0012E47Cu) = active ?
 		0x08000000u | (((u32)arcade_slowdown_rank_gate >> 2) & 0x03FFFFFFu) : 0x14400022u;
 	arcade_slowdown_reset_manual();
+}
+#endif
+
+#ifdef SLOWDOWN_ARCADE
+#include "arcade_cost.h"
+
+#define TICK 0x00338EA0u
+
+struct cost_term {
+	u16 word, previous; /* a COST_* count of this update or of the previous one */
+	s32 ns;             /* the arcade's nanoseconds per count */
+};
+struct upload_run {
+	u8 scene;
+	u16 start; /* updates after the scene's first */
+	u8 period;
+	u16 count;
+	u32 bytes;
+};
+#include "arcade_cost_model.h"
+#include "arcade_upload_runs.h"
+
+extern u32 kuro_on;
+u32 rpl_game_opts(void);
+
+static u32 cost_now[COST_WORDS], cost_prev[COST_WORDS];
+static u32 scene_tick; /* the gameplay tick at the first update of the current scene */
+static u8 cost_scene;
+
+static u32 slowdown_arcade_active(void)
+{
+	return !kuro_on && !EE_RAM(u32, ARRANGE) && (rpl_game_opts() & 4u);
+}
+
+static void flush_caches(void)
+{
+	__asm__ __volatile__( /* FlushCache(0) write back data, FlushCache(2) invalidate instructions */
+		"move $4, $0\n\tli $3, 100\n\tsyscall\n"
+		"li $4, 2\n\tli $3, 100\n\tsyscall\n"
+		: : : "v0", "v1", "a0", "a1", "a2", "a3", "t0", "t1", "t2", "t3", "t4", "t5", "t6", "t7", "t8", "t9",
+		      "memory");
+}
+
+void arcade_slowdown_gate(void);
+void arcade_slowdown_rank_gate(void);
+
+/* every frame (kuro.c kuro_frame): the two loop branches go to the gates while the option is on */
+void arcade_slowdown_frame(void)
+{
+	const u32 on = slowdown_arcade_active();
+	const u32 gate = 0x08000000u | (((u32)arcade_slowdown_gate >> 2) & 0x03FFFFFFu);
+	const u32 rank_gate = 0x08000000u | (((u32)arcade_slowdown_rank_gate >> 2) & 0x03FFFFFFu);
+	const u32 want[2] = {on ? gate : 0x144000F9u, on ? rank_gate : 0x14400022u};
+	const u32 addr[2] = {0x0012E1E4u, 0x0012E47Cu};
+	u32 changed = 0;
+	for (u32 i = 0; i < 2u; i++)
+		if (EE_RAM(u32, addr[i]) != want[i]) {
+			EE_RAM(u32, addr[i]) = want[i];
+			changed = 1;
+		}
+	arcade_slowdown.enabled = on;
+	if (changed) {
+		arcade_slowdown.holding = 0;
+		arcade_slowdown.pending[0] = (struct pad_edges){0};
+		arcade_slowdown.pending[1] = (struct pad_edges){0};
+		flush_caches();
+	}
+}
+
+/* the bytes of graphics the arcade uploads with the draw list of the update at this offset into the scene */
+static u32 scheduled_upload(u8 scene, u32 offset)
+{
+	for (u32 i = 0; i < sizeof(upload_runs) / sizeof(upload_runs[0]); i++) {
+		const struct upload_run *r = &upload_runs[i];
+		if (r->scene != scene || offset < r->start)
+			continue;
+		const u32 d = offset - r->start;
+		if (d % r->period == 0 && d / r->period < r->count)
+			return r->bytes;
+	}
+	return 0;
+}
+
+static void cost_forget(void)
+{
+	for (u32 i = 0; i < COST_WORDS; i++)
+		cost_prev[i] = 0;
+	cost_scene = 0;
+}
+
+/* The arcade's cost of the update just finished (the state now is after it): over the deadline, the arcade's next
+ * update starts a refresh late. */
+static u32 cost_over_deadline(u8 scene)
+{
+	const u32 tick = EE_RAM(u32, TICK);
+	if (scene != cost_scene) {
+		cost_scene = scene;
+		scene_tick = tick;
+	}
+	arcade_cost_count(cost_now);
+	/* the list this update publishes is the one the arcade submits at the next tick */
+	cost_now[COST_UPLOADS] = scheduled_upload(scene, tick + 1u - scene_tick);
+	/* 32-bit products (the R5900 has no 64-bit multiply); fit_ps2.py bounds every term */
+	s32 ns = COST_BASE_NS;
+	for (u32 i = 0; i < sizeof(cost_terms) / sizeof(cost_terms[0]); i++) {
+		const struct cost_term *t = &cost_terms[i];
+		const u32 n = t->previous ? cost_prev[t->word] : cost_now[t->word];
+		ns += t->ns * (s32)(n < 0x01000000u ? n : 0x01000000u);
+	}
+	for (u32 i = 0; i < COST_WORDS; i++)
+		cost_prev[i] = cost_now[i];
+	arcade_slowdown.cost_us = ns > 0 ? (u32)ns / 1000u : 0;
+	return ns > COST_DEADLINE_NS;
 }
 #endif
 
@@ -281,10 +407,19 @@ u32 arcade_slowdown_step(u32 native_update)
 			  EE_RAM(u32, PS2_PLAYER_BASE + PS2_PLAYER_STRIDE);
 
 	arcade_slowdown.holding = 0;
+#ifdef SLOWDOWN_ARCADE
+	(void)ships; /* the arcade also slows while a ship respawns */
+	if (!native_update || scene < 2 || scene > 7 || EE_RAM(u8, ATTRACT) ||
+	    EE_RAM(u32, ARRANGE) || EE_RAM(u32, TRANSITION)) {
+#else
 	if (!native_update || scene < 2 || scene > 7 || EE_RAM(u8, ATTRACT) ||
 	    EE_RAM(u32, ARRANGE) || EE_RAM(u32, TRANSITION) || !(ships & PLAYER_CAN_BE_HIT)) {
+#endif
 		arcade_slowdown.pending[0] = (struct pad_edges){0};
 		arcade_slowdown.pending[1] = (struct pad_edges){0};
+#ifdef SLOWDOWN_ARCADE
+		cost_forget();
+#endif
 		return native_update;
 	}
 
@@ -295,7 +430,12 @@ u32 arcade_slowdown_step(u32 native_update)
 		return native_update;
 #endif
 	const u32 enabled = arcade_slowdown.enabled == 1;
+#ifdef SLOWDOWN_ARCADE
+	/* one held refresh at most: the next pass runs the update that was waiting */
+	u32 hold = enabled && !was_holding && cost_over_deadline(scene);
+#else
 	u32 hold = enabled && !was_holding;
+#endif
 #ifdef SLOWDOWN_CAPTURE
 	if (recording && !was_holding)
 		hold |= scheduled_hold(scene);
