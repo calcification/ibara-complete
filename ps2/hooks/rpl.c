@@ -30,7 +30,7 @@
 #define FIELDS     19u /* pad words, player buttons, rank delta, bomb inhibition during loading */
 
 #define RPL_MAGIC  0x42464249u /* "IBFB" */
-#define RPL_FORMAT 9u           /* 9: pads of the frames without a game update (CONTINUE, pause); 8: bomb wait */
+#define RPL_FORMAT 10u          /* 10: checkpoints every 512 updates; 9: frames without an update; 8: bomb wait */
 /* header + stream, below the memory card buffers (mcfile.c, 0x01E80000). The game's stage data grows up from about
  * 0x00980000 and reached 0x01740000 at Stage 4 in PCSX2: a buffer at 0x01700000 (K63-K66) was overwritten by Stage 4's
  * load and the recorder's header writes corrupted it, freezing the game after the Stage 3 boss. */
@@ -100,6 +100,20 @@ struct gap_run { u16 frames, pad[6]; };
 _Static_assert(0x01CF0000u + 2u * GAP_RUNS * sizeof(struct gap_run) <= 0x01D00000u, "gap runs below RPL_BUF");
 static u32 gap_n[2], gap_i, gap_left;
 static u16 frame_raw[6];
+
+/* Format 10: every CHECK_EVERY updates the record carries the state at the start of that update (0x83, then u32 score,
+ * RNG seed, scene << 24 | stage tick), as the header's end checkpoint does for the last update, so a playback that
+ * goes wrong reports where (rpl_stat[4..6]; tools/replay_check.py). */
+#define CHECK_EVERY 512u
+static u32 pend_check[3], next_check[3];
+static u8 pend_check_on, next_check_on;
+
+static void read_check(u32 *c)
+{
+	c[0] = EE_RAM(u32, PS2_PLAYER_BASE + PS2_PLAYER_SCORE);
+	c[1] = EE_RAM(u32, SEED);
+	c[2] = (u32)EE_RAM(u8, SCENE) << 24 | (EE_RAM(u32, TICK) & 0xFFFFFFu);
+}
 static u8 frame_updated, frame_seen;
 
 static u32 same_pads(const u16 *a, const u16 *b)
@@ -149,7 +163,8 @@ static u32 fighter_base(const struct rpl_head *h)
 	return FIGHTER_TYPE + ((h->version >= 5u && (h->mode & 3u) == 1u) ? 8u : 0u);
 }
 
-u32 rpl_stat[8];             /* plays: updates, end mismatch, stream errors, (debug) */
+u32 rpl_stat[8];             /* plays: updates, end mismatch, stream errors, (debug), first checkpoint mismatch
+                              * (update + 1), its bits (score 1, seed 2, tick 4), checkpoints matched */
 extern u32 rpl_gate_stat[5]; /* loader gates, below */
 
 #define HEAD ((struct rpl_head *)RPL_BUF)
@@ -228,10 +243,18 @@ static void decode(void)
 	u32 i, mask;
 	gate_cnt[ev_nx] = 0;
 	gap_left = 0; /* frames of the previous gap that a playback did not use are dropped */
+	next_check_on = 0;
 	if (run) {
 		run--;
 	} else {
 		u8 op = RPL_BUF[pos++];
+		if (op == 0x83u) { /* a checkpoint for this update */
+			for (i = 0; i < 12u; i++)
+				((u8 *)next_check)[i] = RPL_BUF[pos + i];
+			pos += 12u;
+			next_check_on = 1;
+			op = RPL_BUF[pos++];
+		}
 		if (op == 0x82u) { /* the frames without an update before this one */
 			const u32 n = RPL_BUF[pos++];
 			for (i = 0; i < n; i++, pos += 14u) {
@@ -292,6 +315,13 @@ static void emit(const u16 *f)
 	for (i = 0, mask = 0; i < FIELDS; i++)
 		if (f[i] != prev[i])
 			mask |= 1u << i;
+	if (pend_check_on) {
+		flush_run();
+		put(0x83u);
+		for (i = 0; i < 12u; i++)
+			put((u8)(pend_check[i / 4u] >> (8u * (i % 4u))));
+		pend_check_on = 0;
+	}
 	if (gap_n[1]) {
 		flush_run();
 		put(0x82u);
@@ -447,6 +477,7 @@ static void game_start(void)
 		emitted = 0;
 		gap_n[0] = gap_n[1] = 0;
 		frame_seen = 0;
+		pend_check_on = 0;
 		gate_cnt[0] = 0;
 	} else if (cur == RPL_PLAY) {
 		EE_RAM(u32, SEED) = h->seed0;
@@ -478,6 +509,8 @@ static void game_start(void)
 		for (i = 0; i < FIELDS; i++)
 			next[i] = 0;
 		rpl_stat[0] = rpl_stat[1] = rpl_stat[2] = 0;
+		rpl_stat[4] = rpl_stat[5] = rpl_stat[6] = 0;
+		next_check_on = 0;
 		for (i = 0; i < 5u; i++) /* per playback (tools/replay_check.py reads both) */
 			rpl_gate_stat[i] = 0;
 		gates_on = h->version >= 4u;
@@ -902,6 +935,10 @@ void rpl_update(void)
 		HEAD->end_tick = (u32)EE_RAM(u8, SCENE) << 24 | (EE_RAM(u32, TICK) & 0xFFFFFFu);
 		if (HEAD->updates)
 			emit(pend); /* the previous update, now that its loader gates are known */
+		if (HEAD->updates && !(HEAD->updates % CHECK_EVERY)) {
+			read_check(pend_check);
+			pend_check_on = 1;
+		}
 		/* the frames without an update since the previous one belong to this update's record */
 		for (u32 k = 0; k < gap_n[0]; k++)
 			gap[1][k] = gap[0][k];
@@ -920,6 +957,19 @@ void rpl_update(void)
 		return;
 	play_left--;
 	rpl_stat[0]++;
+	if (next_check_on) {
+		u32 now[3], bits = 0, k;
+		read_check(now);
+		for (k = 0; k < 3u; k++)
+			bits |= (now[k] != next_check[k]) << k;
+		if (!bits)
+			rpl_stat[6]++;
+		else if (!rpl_stat[4]) {
+			rpl_stat[4] = rpl_stat[0];
+			rpl_stat[5] = bits;
+		}
+		next_check_on = 0;
+	}
 	if (!play_left) {
 		const struct rpl_head *h = HEAD;
 		rpl_stat[1] = (EE_RAM(u32, PS2_PLAYER_BASE + PS2_PLAYER_SCORE) != h->end_score) |

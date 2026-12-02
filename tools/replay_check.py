@@ -15,6 +15,7 @@ checksum:
              OK, or which of them differ
   stream     decode errors
   gates      unmatched loader checks, holds (draw-only passes), forced passes
+  checks     format 10 checkpoints (every 512 updates) that matched, and the first update where one did not
 
 The card image is copied, never written. Results go to OUT/report.txt (default: WORK/replay_check).
 """
@@ -118,6 +119,7 @@ def play(env, work: Path, iso: Path, card_path: Path, letter: str, index: int, o
         played = w(stat)
         result = dict(sum=w(HEAD_RAM + 4), recorded=w(HEAD_RAM + 20), played=played, end=w(stat + 4),
                       stream=w(stat + 8), gates=struct.unpack_from("<5I", ram, gate),
+                      check_first=w(stat + 16), check_bits=w(stat + 20), checks=w(stat + 24),
                       main=w(MAIN_STATE), front=w(FRONT_STATE))
         if played and w(MAIN_STATE) == 9:
             break
@@ -172,9 +174,13 @@ def main() -> int:
                                                          if res["end"] & b)
             done = res["played"] == res["recorded"]
             g = res["gates"]
+            diverged = ""
+            if res["check_first"]:
+                what = ",".join(n for b, n in ((1, "score"), (2, "seed"), (4, "tick")) if res["check_bits"] & b)
+                diverged = f"  FIRST DIVERGENCE at update {res['check_first'] - 1} ({what})"
             lines.append(f"{MODES[letter][1]:8} entry {index}: {name}  played {res['played']}/{res['recorded']}"
                          f"{'' if done else ' (incomplete)'}  end {end if done else '-'}  stream {res['stream']}"
-                         f"  gates unmatched {g[3]} holds {g[0]} forced {g[1]}")
+                         f"  gates unmatched {g[3]} holds {g[0]} forced {g[1]}  checks {res['checks']}{diverged}")
             print(lines[-1], flush=True)
     (out / "report.txt").write_text("\n".join(lines) + "\n")
     bad = [l for l in lines if "end OK" not in l or "unmatched 0" not in l or "stream 0" not in l]

@@ -186,3 +186,11 @@ the CONTINUE screen (the user's 84,618-update Arcade run, at update 3,176). The 
 block words of each frame that did not reach the update hook, as runs ahead of the next update (op 0x82), and
 playback writes them back on the frames after the previous update. Loader holds reach the update hook, so they never
 consume these frames. The buffers sit at 0x01CF0000 (RAM map). A test run had 379 such gaps, mostly single frames.
+
+## Checkpoints (format 10, K85)
+
+Every 512 updates the record carries the state at the start of that update (op 0x83: u32 score, RNG seed,
+scene << 24 | stage tick), as the header's end checkpoint does for the last update. Playback compares each one and
+keeps the first mismatch (rpl_stat[4] update + 1, [5] which values, [6] checkpoints matched);
+`tools/replay_check.py` reports them. A recording made on original hardware therefore says where it first went wrong
+in PCSX2. Cost: 13 bytes per 512 updates (about 2 KB for a full run).
