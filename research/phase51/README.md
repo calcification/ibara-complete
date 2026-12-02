@@ -207,13 +207,72 @@ Leave-one-out over the Stage 6 routes, the two Stage 1 replays and the long run 
 The model carries over between stages. What is left: Dyne's short bursts at the line, one stretch of the long run
 biased +0.9 ms, and a slight loss on Stage 6 once the other stages share the model.
 
+## Step 3: the counts on the PS2, and SLOWDOWN ARCADE
+
+### The counts from PS2 RAM (`ps2/hooks/arcade_cost.c`)
+
+The port keeps the arcade's tables and record layouts, so `features2.lua`'s counts come from PS2 RAM:
+
+| Arcade | PS2 |
+| --- | --- |
+| hitboxes 0x0C217A04, 2 banks x 128 x 0x50 | 0x0044EA40, bank 0x2800 (bank by gameplay tick parity) |
+| enemies 0x0C26CD40, 192 x 0xB4 | 0x0045A840 |
+| bullets 0x0C27E0FC, 256 x 0x54 | 0x00462F40 |
+| items ("groups") 0x0C38C064 | 0x00453A40, 256 x 0x58 |
+| shots 0x0C285318, 2 x 16 x 0x34 | 0x0044C9C0, 2 x 32 x 0x34, bank 0x680 (routine 0x0012B660) |
+| shots 0x0C21F8A0, 2 x 48 x 0x34 | 0x0044D6C0, bank 0x9C0 (routine 0x0012B2D0) |
+| sprite rectangles 0x0C16BEAC | 0x00211BB0 |
+| effects 0x0C275E1C, 512 x 56 | 0x00468340, 576 x 60 (0x00120F20 sweeps all 576; the count takes the first 512) |
+
+A trace disc (`RPL_XTRACE_SLOW` in `rpl.c`, with `RPL_XTRACE_LOADER`) stores the counts of every update. On two
+lockstep routes (L2, L3: PS2 recordings replayed in MAME with the PS2's loader gates, identical game to update 621)
+every count equals the arcade's on every update to 621, except enemies (99%: the known type-76 residency spot).
+
+Not readable on the PS2: the arcade's draw counts (`draws`, `objects`, `pieces`). The PS2's own sprite counter
+(0x00338AFC) stays near 323 while the arcade's draws run 745–951 (correlation 0.58), so it is no stand-in; the model
+does without them (with them the leave-one-out cost error is 0.56 ms instead of 0.80).
+
+### Graphics uploads (`upload_schedule.py`)
+
+The PS2 streams graphics from disc; the arcade copies them into the draw list (+7 ms for a 131,904-byte upload). The
+hook adds them back from a per-stage table, by update offset from the stage's first update. Stage 1 comes from a run
+with the loader gates (L2), which puts the uploads on the PS2's timeline: the 131,904-byte stream is the same as in
+an ungated run, but the 16-update burst comes at 602 instead of 259 and the 8-update bursts ~245 updates later.
+`features2.lua`'s logic tick runs 4 behind during Stage 1's opening run (its cost spikes come 3 updates after the
+logged tick, not 1 before), so that run is shifted by 4. Stages 2–5 come from the ungated whole-game run, Stage 6
+from the fixture.
+
+### The model on the PS2 (`fit_ps2.py`)
+
+The ridge model of step 2c on the PS2's counts (tables, effects, uploads, each with its previous-update copy: 85
+terms), fitted on all twelve routes (L2 and L3 added) and written as integers, nanoseconds per count; the PS2 sums
+them in 32 bits (no 64-bit multiply on the R5900; every term stays under 2^30 at four times the training counts).
+
+Leave-one-out, `--keep` these counts: cost error 0.79 ms, per-update accuracy 96.4%, slowdown per second 1.8 of 60
+(0.80 ms, 95.5%, 2.3 before L2 and L3 were added); L2 and L3 held out: 0.65 ms, 99.1–99.5%.
+
+Applied to the PS2's own counts (`ps2/hooks/arcade_cost_model.h` + `arcade_upload_runs.h` on the trace), against
+MAME's measured cost:
+
+| Route | Updates 0–621 (same game) | After 621 (the games differ) |
+| --- | --- | --- |
+| L2 | cost error 0.20 ms, no holds in either | 24 holds in MAME, 29 predicted |
+| L3 (not in the upload table) | cost error 0.20 ms, no holds in either | 73 holds in MAME, 39 predicted |
+
+### SLOWDOWN ARCADE (`ps2/hooks/arcade_slowdown.c`)
+
+OPTION > GAME SETTING > SLOWDOWN ARCADE, in ARCADE MODE only (Arrange has no arcade counterpart; Noir needs the Black
+Label board measured). Before each update the hook counts the tables, predicts the arcade's cost of the update and
+holds the refresh when it passes 16.57 ms: at most one held refresh in a row, shot and bomb edges carried over as
+before, also while a ship respawns (the arcade slows then too). It follows the recording during playback (`rpl_game_opts`).
+
+PCSX2 (trace disc, GAME SETTING RNG, RANK and SLOWDOWN ARCADE; Arcade NORMAL, weaving fire through Stage 1 to the
+game over, 2,013 updates): the probe reads enabled 1, 41 held refreshes, last prediction 13.8 ms; the trace's counts
+put 37 updates over the deadline (the trace counts at a different point of the update than the gate). No crash or
+desync of the game; the shot and bomb edges carry over as in the earlier fixed-cadence tests.
+
 ## Next
 
-* Step 3: the same counts on the PS2. The port keeps most layouts (shot hitboxes 128 x 0x50 per bank at 0x0044EA40,
-  bullets 256 x 0x54 at 0x00462F40, enemies 192 x 0xB4 at 0x0045A840, items 256 x 0x58 at 0x00453A40); still to find:
-  the effects table (512 x 56), the two player-shot tables, the draw-list size. Check each count against MAME on
-  lockstep runs (identical game to update ~620).
-* Then SLOWDOWN ARCADE: `ps2/hooks/arcade_slowdown.c` already holds an update (and carries the shot / bomb edges
-  over); its hold decision becomes "predicted arcade cost > 16.57 ms".
-* More replays (other players, Stage 6 through the whole game, two players) as training data; Dyne-heavy runs above
-  all.
+* Training data from more players and stages, Dyne-heavy runs above all; gated runs for Stages 2–6 (only Stage 1's
+  uploads are on the PS2's timeline so far).
+* The real board, once it arrives: the same probe points against MAME.
