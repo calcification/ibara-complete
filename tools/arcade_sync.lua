@@ -11,6 +11,9 @@
 -- per arcade game update (the gameplay tick 0x0C21F880). OUT: one line per update, the state at its start:
 --   update seed scene tick x y score enemies bullets enemy_type_sum rank(hex) lives script(hex) clock refresh
 -- Environment: INJECT=0 skips the start state (to see the raw difference); MAXUPD stops early.
+-- PADLOG=path logs the controls held on every frame from the coin on, for tools/pcb_inputs.py (the PCB input
+-- player, docs/PCB_INPUT_PLAYER.md). Only a run that wrote nothing into the game (INJECT=0, none of the diagnostics
+-- below) is a valid source for the board: its header says so.
 -- LOADER_GATES=path (optional): use the Stage 1 FF27 interval from arcade_trace_ps2.py in a separate diagnostic run.
 -- MATCH_RESIDENCY=1 also delays the opening wave of enemy type 76 until its first recorded ready check.
 -- RANK_TRACE=ps2.txt copies the PS2 rank into MAME before each update (diagnostic only).
@@ -135,9 +138,18 @@ for p = 1, 2 do
 end
 local START = {ports[":PORT_C"].fields["1 Player Start"], ports[":PORT_C"].fields["2 Players Start"]}
 local COIN = ports[":PORT_C"].fields["Coin 1"]
+local held = {0, 0, 0}  -- P1 word, P2 word (bits as the replay's, Start 0x200), coin
 local function set_word(p, word)
   for bit, f in pairs(pad[p]) do if word & bit ~= 0 then f:set_value(1) else f:clear_value() end end
   if word & 0x200 ~= 0 then START[p]:set_value(1) else START[p]:clear_value() end
+  held[p] = word & 0x27F
+end
+local padlog = os.getenv("PADLOG") and assert(io.open(os.getenv("PADLOG"), "w"))
+if padlog then
+  local pure = not INJECT and not os.getenv("LOADER_GATES") and not os.getenv("MATCH_RESIDENCY")
+    and not os.getenv("RANK_TRACE") and not os.getenv("TYPE13_LANE_TRACE") and not os.getenv("FRAMES_ADDR")
+  padlog:write(string.format("# ibara arcade_sync padlog pure=%d replay=%s\n# frame p1 p2 coin (frame 0 = the coin)\n",
+    pure and 1 or 0, replay))
 end
 
 local refresh, phase, base, last, opening = 0, "boot", nil, nil, false
@@ -195,13 +207,21 @@ local function row(n)
 end
 local function finish()
   if combat then combat:close() end
+  if padlog then padlog:close(); padlog = nil end
   out:close()
   machine:exit()
 end
+local frame
 emu.register_frame_done(function()
+  frame()
+  -- what is set now is held during the next frame
+  if padlog and refresh >= 2400 then padlog:write(string.format("%d %d %d %d\n", refresh - 2400, held[1], held[2], held[3])) end
+end)
+frame = function()
   refresh = refresh + 1
-  if refresh == 2400 then COIN:set_value(1) elseif refresh == 2408 then COIN:clear_value() end
-  if refresh == 2460 then START[1]:set_value(1) elseif refresh == 2468 then START[1]:clear_value() end
+  if refresh == 2400 then COIN:set_value(1); held[3] = 1 elseif refresh == 2408 then COIN:clear_value(); held[3] = 0 end
+  if refresh == 2460 then START[1]:set_value(1); held[1] = held[1] | 0x200
+  elseif refresh == 2468 then START[1]:clear_value(); held[1] = held[1] & ~0x200 end
   if phase == "boot" and refresh > 2470 and sp:read_u8(SCENE) == 1 and not opening then
     opening = true  -- the PS2 player usually holds shot through the opening: so does the arcade one
     local a = input_at(0); set_word(1, a & 0x10)
@@ -236,4 +256,4 @@ emu.register_frame_done(function()
   align_rank(n)
   loader_barriers(n)
   local a, b = input_at(n); set_word(1, a); set_word(2, b)
-end)
+end
