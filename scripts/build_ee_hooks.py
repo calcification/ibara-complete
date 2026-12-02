@@ -63,7 +63,7 @@ FACTS = {
 }
 
 # Sources behind HOOK_AFTER_LEAF stubs (no callee-saved register preservation): keep the compiler off s0-s7/fp.
-LEAF_SOURCES = {"video.c", "options.c", "kuro.c", "bl_rankbar.c", "bl_tex.c", "bl_select.c", "arcade_slowdown.c"}
+LEAF_SOURCES = {"video.c", "options.c", "game_options.c", "kuro.c", "bl_rankbar.c", "bl_tex.c", "bl_select.c", "arcade_slowdown.c"}
 LEAF_CFLAGS = [f"-ffixed-s{i}" for i in range(8)] + ["-ffixed-fp"]
 
 VIDEO_SITE = 0x0010BC78  # main loop: jal 0x0010E480 (per-frame display output, every screen)
@@ -530,6 +530,24 @@ KURO_PATCHES = [
     (0x0012C80C, 0x24630010, "raw", 0x2463000E),  # preserve Arrange's P2 score column
 ]
 KURO_SITES = {a for a, *_ in KURO_PATCHES}
+# OPTION > GAME SETTING (ps2/hooks/game_options.c): OPTION's label and help tables move to ours with a fifth row
+# (GAME SETTING, then EXIT), the draw loop and wrap bounds follow, the confirm chain's last test goes to
+# opt_accept_entry, and SCREEN SETTING's state (14) runs GAME SETTING while it is open.
+GAME_OPTION_PATCHES = [
+    (0x001CD1A8, 0x28410004, "raw", 0x28410005),          # down: wrap after row 4
+    (0x001CD210, 0x3C12002B, "hi", "opt_labels"),
+    (0x001CD21C, 0x26529070, "lo", "opt_labels"),
+    (0x001CD280, 0x2A220004, "raw", 0x2A220005),          # draw rows 0-4
+    (0x001CD290, 0x3C02002B, "hi", "opt_help"),
+    (0x001CD294, 0x24429440, "lo", "opt_help"),
+    (0x001CD2B4, 0x3C02002B, "hi", "opt_help", 4),
+    (0x001CD2B8, 0x24429444, "lo", "opt_help", 4),
+    (0x001CD314, 0x1000FFFA, "raw", 0x1000FFF9),          # up from row 0: b 0x001CD2FC (sw v1, cursor) ...
+    (0x001CD318, 0xAF829794, "raw", 0x24030004),          # ... with v1 = 4 in the delay slot
+    (0x001CD354, 0x24020003, "j", "opt_accept_entry"),    # rows 3 (GAME SETTING) and 4 (EXIT)
+    (0x001CD358, 0x1462FFAD, "raw", 0x00000000),
+    (0x001CD410, 0x8F84926C, "j", "gs_state_entry"),
+]
 # Black Label ship kind and bombs (ps2/hooks/bl_ship.c; research/phase18), switched with KURO:
 BL_SHIP_PATCHES = [
     # CONFIG > FIGHTER TYPE (state 7): 8 values (straight A-D, spread A-D) with our labels. The edit popup's list
@@ -621,7 +639,7 @@ HOOKS["kuro"] = {
     "title": "Instant KURO: one executable, Black Label switched at runtime (frontend executable)",
     "description": "Baked into the launcher's frontend executable; see ps2/hooks/kuro.c.",
     "sources": ["video.c", "options.c", "kuro.c", "xtc.c", "spawnlog.c", "bl_enemy.c", "bl_boss_roses.c", "bl_player.c",
-                "bl_ship.c", "bl_tex.c", "bl_rankbar.c", "bl_select.c", "bl_select_data.c", "bl_glow_data.c", "game_start.c", "rpl.c", "mcfile.c", "endrun.c", "replaymenu.c", "auto_bomb.c", "boss_health.c", "settings.c", "practice_loadout.c"],
+                "bl_ship.c", "bl_tex.c", "bl_rankbar.c", "bl_select.c", "bl_select_data.c", "bl_glow_data.c", "game_start.c", "rpl.c", "mcfile.c", "endrun.c", "replaymenu.c", "auto_bomb.c", "boss_health.c", "settings.c", "practice_loadout.c", "game_options.c"],
     "defines": ["KURO_PRESENTATION", "CONFIG_ROWS", "AUTO_BOMB_CONFIG", "HEALTH_BARS_CONFIG"],  # Arcade slowdown (arcade_slowdown.c) is out until it returns as an all-modes option
     "stubs": [("video_entry", 0x0010E480, "frame_hook", "leaf"), ("xtc_entry", 0x0012AC60, "xtc_frame"),
               ("boss_health_entry", 0x00128960, "boss_health_draw"),
@@ -634,7 +652,7 @@ HOOKS["kuro"] = {
         (a, original, kind, {0x001CCEBC: 0x2A22000A, 0x001CCFC8: 0x2841000A,
                              0x001CCFB0: 0x24020009, 0x001CD098: 0x24020009}.get(a, target), *extra)
         for a, original, kind, target, *extra in PRACTICE_MODE_PATCHES_REPLAY
-    ] + KURO_PATCHES + REPLAY_MENU_PATCHES + PRACTICE_LOADOUT_PATCHES + CONFIG_POPUP_PATCHES + [
+    ] + KURO_PATCHES + GAME_OPTION_PATCHES + REPLAY_MENU_PATCHES + PRACTICE_LOADOUT_PATCHES + CONFIG_POPUP_PATCHES + [
         (0x001CBE3C, 0x3C17002B, "hi", "cfg_label"),
         (0x001CBE4C, 0x26F79220, "lo", "cfg_label"),
         (0x00128AE4, 0x8F828E80, "j", "arrange_health_gate"),

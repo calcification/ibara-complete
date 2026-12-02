@@ -37,6 +37,10 @@ deleted if it doesn't match. Keep it to yourself: it contains the game.
   Black Label rules instantly. EXIT switches them off again.
 * **Video.** Yoko stays interlaced and filtering is off in all orientations. TATE R / TATE L switch to full-frame
   240p with 240 active lines on NTSC output. Change the orientation in OPTION → SCREEN SETTING → SCREEN MODE.
+* **OPTION → GAME SETTING:** RNG, RANK and SLOWDOWN, each PS2 (default) or ARCADE, for every mode, saved with the other
+  settings and recorded in replays. RNG ARCADE starts each game from the arcade's random seed (the original Ibara's in
+  Arcade and Arrange, Black Label's in Noir), so the same play gives the same random choices; PS2 keeps the port's
+  behaviour. RANK and SLOWDOWN are not wired to any rules yet.
 * **RANK gauge:** Arcade defaults to OFF and KURO defaults to ON. Change either setting in its CONFIG menu.
   Attract mode suppresses the gauge. Turning it on in Arcade frees its space by hiding the stage name.
 * **HEALTH BARS.** Each mode has its own CONFIG switch. Arcade and Noir default OFF. Arrange defaults ON.

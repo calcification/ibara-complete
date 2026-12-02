@@ -10,11 +10,11 @@
  * to what the item initialiser and a fresh start leave. Not in attract mode, whose demo must play as recorded.
  * kuro_frame clears the latch whenever no game is running (MAIN_STATE != 5).
  *
- * The random seed is set as the arcade sets it at each game start (research/phase49): the original Ibara 0x3039, Black
- * Label 0, on the game's first update (the opening's tick 0); nothing draws a random number during the opening in
- * either. The PS2 port never reset it, so each game started from whatever the menus and attract left. A retail restart
- * (pause menu) starts a new game, so it sets the seed too (rpl.c rpl_restart_loaded). Replays restore their own
- * recorded seed at their start point, so older recordings play as before. */
+ * OPTION > GAME SETTING > RNG ARCADE (game_options.c) sets the random seed as the arcade sets it at each game start
+ * (research/phase49): the original Ibara 0x3039, Black Label 0, on the game's first update (the opening's tick 0);
+ * nothing draws a random number during the opening in either. With PS2 (the default) the seed carries on from the
+ * menus and attract, as the port always did. A retail restart (pause menu) starts a new game, so it applies there too
+ * (rpl.c rpl_restart_loaded). Replays restore their own recorded seed at their start point. */
 #include "ibara_ps2.h"
 
 #define MAIN_STATE 0x00338B08u /* 5: a game is running */
@@ -33,11 +33,12 @@ void rpl_update(void);
 
 static u8 gs_started;
 #define SEED 0x00337D08u /* $gp-32744, the LCG 0x00110FE0 */
-extern u32 kuro_on;
+extern u32 kuro_on, opt_rng_arcade;
 
 void game_seed_reset(void)
 {
-	EE_RAM(u32, SEED) = kuro_on ? 0u : 0x3039u; /* Black Label (Noir); the original Ibara (Arcade, Arrange) */
+	if (opt_rng_arcade)
+		EE_RAM(u32, SEED) = kuro_on ? 0u : 0x3039u; /* Black Label (Noir); the original Ibara (Arcade, Arrange) */
 }
 
 void game_start_frame(void)

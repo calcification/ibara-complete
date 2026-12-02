@@ -14,11 +14,15 @@ over, so the replay code (`rpl.c` and friends) is yours too.
 | K87 | Patcher: NOIR MODE only with the **complete** ibarablk set (u4, u2, u23, u24 by size and CRC). Without `--bl-rom` it applies the new `patcher/ibara_base.patch` (retail Mode Select, no NOIR row; `build_black_label_iso.py --no-noir`) | both patcher outputs byte-identical to their builds |
 | — | `tools/mame_slowdown.py` + `tools/mame_replay.lua`: Noir replays from a card played in MAME's Black Label, one recorded update per BL update, logging held refreshes | works; see below |
 | Phase 49 | `tools/arcade_sync.lua` / `.py`: PS2 **Arcade** replays in lockstep with MAME's original Ibara | first pass; **your main task** |
+| K89 | OPTION > GAME SETTING: RNG, RANK, SLOWDOWN, each PS2 (default) / ARCADE (`ps2/hooks/game_options.c`). RNG ARCADE applies K88's seed (PS2 keeps the port's). RANK and SLOWDOWN do nothing yet: read them with `rpl_game_opts()` (bit 1 RANK, bit 2 SLOWDOWN; the recording's values during playback, replay format 12) when the arcade rank and slowdown rules land | PCSX2 pass |
 | K88 | Each game starts with the arcade's seed (0x3039 Arcade/Arrange, 0 Noir), also after a restart; new recordings need no seed injection (`INJECT=0` matches as far as injection did) | PCSX2 + MAME pass |
 
 Both patches change together with the hook image: regenerate both when the image changes
 (`make_patch.py ... built.iso --output patcher/ibara_kuro.patch` from a plain build, and from a `--no-noir` build for
 `ibara_base.patch`); `tests/test_patcher.py` checks both.
+
+For lockstep recordings set OPTION > GAME SETTING > RNG to ARCADE (otherwise the seed carries over as on the retail
+port, and `tools/arcade_sync.lua` injects it).
 
 ## Main task: zero drift between a PS2 Arcade replay and the arcade
 

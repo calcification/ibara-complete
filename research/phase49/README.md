@@ -52,9 +52,10 @@ The program ROM is stored as little-endian 16-bit words (32-bit literals have th
    Arcade rank stays flat at the start (0xCFE3B4 for the first ~600 updates in run b1) and the replay's per-update rank
    field is 0. Possibly paused during loading on the PS2, possibly a port difference; to check once loading is matched.
 
-## K88: the PS2 now seeds each game as the arcade does
+## K88: the PS2 seeds each game as the arcade does (K89: with OPTION > GAME SETTING > RNG ARCADE)
 
-`game_start.c` `game_seed_reset`: on a game's first update (and after a retail restart, `rpl_restart_loaded`) the seed
+Since K89 this is the RNG ARCADE setting (PS2, the port's carried-over seed, is the default). `game_start.c`
+`game_seed_reset`: on a game's first update (and after a retail restart, `rpl_restart_loaded`) the seed
 is 0x3039 in Arcade and Arrange (original Ibara: the value at the opening's tick 0) and 0 in Noir (Black Label). MAME
 0.264 `-nodrc`, both sets: the arcade writes it on the update the gameplay tick restarts at 0, and nothing draws a
 random number during the opening. PCSX2 checks:
@@ -66,7 +67,7 @@ random number during the opening. PCSX2 checks:
 | Noir, select confirmed, no shooting (ni) | 0, as Black Label |
 | Noir, shot held through the takeoff (nz) | 206 steps after 0 |
 
-With no state injected at all (`INJECT=0`), run c2 against the arcade matches as far as the injected runs did: seed to
+For lockstep recordings, set RNG to ARCADE. With no state injected at all (`INJECT=0`), run c2 against the arcade matches as far as the injected runs did: seed to
 update 277, score to ~405, position to ~560; the first differences are again the disc wait (enemies from update 36) and
 rank (the PS2's stored rank at Stage 1 is 0xCFE52C, the arcade's 0xCFEC00; the arcade creeps 0x10 per update).
 Replays keep their recorded `seed0`, so older recordings play as before.

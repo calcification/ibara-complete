@@ -30,7 +30,7 @@
 #define FIELDS     19u /* pad words, player buttons, rank delta, bomb inhibition during loading */
 
 #define RPL_MAGIC  0x42464249u /* "IBFB" */
-#define RPL_FORMAT 11u          /* 11: boss-clear roses; 10: checkpoints every 512 updates; 9: frames without an update; 8: bomb wait */
+#define RPL_FORMAT 12u          /* 12: GAME SETTING options; 11: boss-clear roses; 10: checkpoints every 512 updates; 9: frames without an update; 8: bomb wait */
 /* header + stream, below the memory card buffers (mcfile.c, 0x01E80000). The game's stage data grows up from about
  * 0x00980000 and reached 0x01740000 at Stage 4 in PCSX2: a buffer at 0x01700000 (K63-K66) was overwritten by Stage 4's
  * load and the recorder's header writes corrupted it, freezing the game after the Stage 3 boss. */
@@ -62,6 +62,7 @@ struct rpl_head {
 	u8 arrange[4];               /* stock, bomb stock, extend, continue */
 	u32 start_side, end_score2;
 	u32 auto_bomb;
+	u32 game_opts;     /* format 12: OPTION > GAME SETTING (bit 0 RNG, 1 RANK, 2 SLOWDOWN: 1 = ARCADE) */
 };
 #define CAMERA 0x00338DD4u
 #define PODS 0x0044C8A0u
@@ -70,6 +71,7 @@ struct rpl_head {
 #define RPL_FORMAT3_SIZE __builtin_offsetof(struct rpl_head, shot0)
 #define RPL_FORMAT4_SIZE __builtin_offsetof(struct rpl_head, arrange)
 #define RPL_FORMAT5_SIZE __builtin_offsetof(struct rpl_head, auto_bomb)
+#define RPL_FORMAT11_SIZE __builtin_offsetof(struct rpl_head, game_opts)
 #define SHOT_STATE 0x00338F48u
 
 enum { RPL_OFF, RPL_REC, RPL_PLAY };
@@ -177,6 +179,17 @@ u32 rpl_auto_bomb(u32 mode, u32 live)
 	if (play_pending && (HEAD->mode & 3u) == mode)
 		return HEAD->version >= 6u && HEAD->auto_bomb;
 	return live;
+}
+
+extern u32 opt_rng_arcade, opt_rank_arcade, opt_slowdown_arcade; /* game_options.c */
+/* OPTION > GAME SETTING as the current game uses it (bit 0 RNG, 1 RANK, 2 SLOWDOWN; 1 = ARCADE): a playback uses the
+ * recording's (PS2 for recordings before format 12), every other game the live settings. For the rank and slowdown
+ * rules that read RANK and SLOWDOWN. */
+u32 rpl_game_opts(void)
+{
+	if (play_pending || cur == RPL_PLAY)
+		return HEAD->version >= 12u ? HEAD->game_opts : 0u;
+	return opt_rng_arcade | opt_rank_arcade << 1 | opt_slowdown_arcade << 2;
 }
 
 static void fields(u16 *f, u32 rank_change)
@@ -463,6 +476,7 @@ static void game_start(void)
 		h->difficulty = EE_RAM(u8, 0x00338F0Cu); /* $gp-28132: the GAME START submenu's choice */
 		h->mode = (kuro_on ? 2u : EE_RAM(u32, 0x00338F44u) ? 1u : 0u) | (EE_RAM(u32, 0x00338FA4u) ? 0x100u : 0u);
 		h->auto_bomb = auto_bomb_enabled(h->mode & 3u);
+		h->game_opts = opt_rng_arcade | opt_rank_arcade << 1 | opt_slowdown_arcade << 2;
 		fighters = fighter_base(h);
 		h->fighter[0] = EE_RAM(u32, fighters);
 		h->fighter[1] = EE_RAM(u32, fighters + 4u);
@@ -574,7 +588,8 @@ static __attribute__((optimize("Os"))) u32 valid_replay(u32 size)
 	const struct rpl_head *h = HEAD;
 	const u32 legacy = h->version == 2u;
 	const u32 header = legacy ? RPL_FORMAT2_SIZE : h->version == 3u ? RPL_FORMAT3_SIZE :
-	                   h->version == 4u ? RPL_FORMAT4_SIZE : h->version == 5u ? RPL_FORMAT5_SIZE : sizeof(*h);
+	                   h->version == 4u ? RPL_FORMAT4_SIZE : h->version == 5u ? RPL_FORMAT5_SIZE :
+	                   h->version < 12u ? RPL_FORMAT11_SIZE : sizeof(*h);
 
 	return size >= header && h->magic == RPL_MAGIC && h->head_size == header &&
 	       (h->mode & ~0x100u) < 3u &&
@@ -584,6 +599,7 @@ static __attribute__((optimize("Os"))) u32 valid_replay(u32 size)
 	                            h->arrange[1] < 6u && h->arrange[2] < 8u &&
 	                            h->arrange[3] < 2u)) &&
 	       (h->version < 6u || h->auto_bomb < 2u) &&
+	       (h->version < 12u || h->game_opts < 8u) &&
 	       h->sum == adler(RPL_BUF + 8, size - 8u);
 }
 
