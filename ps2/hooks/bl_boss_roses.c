@@ -11,9 +11,19 @@
  *   - the type-7 pickup (table 0x0020BF7C): 10 x (rank + XTC), the level's rank relief, the pickup sound;
  *   - a merge (0x0012EB68): both components are summed into the survivor, which keeps its delay.
  *
- * Items that are not boss-clear roses keep the retail paths; a merge of a boss-clear and an ordinary rose falls back
- * to the retail scoring. The patches are static (every mode) and pass through unless a boss clear made the rose,
- * which happens only with Black Label rules. Replays recorded before format 11 clear without roses (rpl.c). */
+ * Black Label's constructor stores the components for every rose, and its merge sums them whatever made the two
+ * roses (SH-3 0x0C07D532-0x0C07D552; Codex, research/boss_parity: a bomb rose 128/0 and a boss-clear rose 112/22 make
+ * a level-1 rose 240/22, picked up for 2,620). So in Noir every type-7 item records its components at construction:
+ * ordinary roses keep the retail scoring until they merge with a boss-clear rose, and the merged rose scores as a
+ * boss-clear one (10 x the sums, the merged level's rank relief). Two ordinary roses sum their components and stay
+ * ordinary. Replays recorded before format 15 keep the old fallback (a mixed merge scores as retail; rpl.c
+ * rpl_mixed_roses), and before format 11 clear without roses (rpl_boss_roses).
+ *
+ * The popup renderer 0x001D3D60 is drawn from the item groups' loop only in Arrange (0x0012E370); with Noir it draws
+ * for group 20 too (bl_roses_popup_gate), as Arrange does.
+ *
+ * Items that are not roses keep the retail paths. The patches are static (every mode) and pass through unless Noir
+ * made the rose. */
 #include "ibara_ps2.h"
 
 #define ITEM_COUNT 256u
@@ -24,9 +34,10 @@
 #define ROSE_Y 0x2Cu
 
 struct boss_rose {
-	u16 rank_units; /* 0: not a boss-clear rose */
+	u16 rank_units; /* 0: no components recorded */
 	u16 xtc_units;
 	u16 delay;      /* updates until the popup, 0 when shown */
+	u8 boss;        /* a boss clear made it (or merged into it): Black Label scoring */
 };
 
 static struct boss_rose roses[ITEM_COUNT];
@@ -35,6 +46,8 @@ u32 bl_roses_stat[2]; /* boss-clear roses made, picked up (read from savestates 
 
 int xtc_shown(unsigned side);
 extern const u32 bl_rose_rank[4];
+extern u32 kuro_on;
+u32 rpl_mixed_roses(void);
 
 void bl_roses_reset(void)
 {
@@ -52,7 +65,7 @@ void bl_roses_init(u32 item, u32 kind)
 	u32 rank_units, xtc_units = 0, side;
 	GAME_CALL2(0x001308A0u, item, kind);
 	roses[slot] = (struct boss_rose){0};
-	if (!clear_ordinal || kind != ROSE_KIND)
+	if (kind != ROSE_KIND || !(clear_ordinal || (kuro_on && rpl_mixed_roses())))
 		return;
 	rank_units = (0x01000000u - EE_RAM(u32, PS2_RANK_INV)) >> 16;
 	if (rank_units > 255u)
@@ -65,7 +78,11 @@ void bl_roses_init(u32 item, u32 kind)
 			if (v > xtc_units)
 				xtc_units = v;
 		}
-	roses[slot] = (struct boss_rose){(u16)rank_units, (u16)xtc_units, (u16)(1u + clear_ordinal / popup_divisor)};
+	if (!clear_ordinal) { /* an ordinary rose: retail scoring unless it merges with a boss-clear rose */
+		roses[slot] = (struct boss_rose){(u16)rank_units, (u16)xtc_units, 0, 0};
+		return;
+	}
+	roses[slot] = (struct boss_rose){(u16)rank_units, (u16)xtc_units, (u16)(1u + clear_ordinal / popup_divisor), 1};
 	bl_roses_stat[0]++;
 }
 
@@ -83,7 +100,7 @@ void bl_roses_pickup(u32 side, u32 slot)
 	const u32 item = PS2_ITEMS_BASE + slot * ITEM_STRIDE;
 	struct boss_rose *r = &roses[slot];
 	const u32 level = EE_RAM(u32, item + ROSE_LEVEL);
-	if (!r->rank_units || level >= 4u) {
+	if (!r->boss || level >= 4u) {
 		GAME_CALL2(0x0012F680u, side, slot);
 		return;
 	}
@@ -100,9 +117,10 @@ void bl_roses_merge(u32 survivor, u32 absorbed)
 {
 	struct boss_rose *a = &roses[(survivor - PS2_ITEMS_BASE) / ITEM_STRIDE];
 	struct boss_rose *b = &roses[(absorbed - PS2_ITEMS_BASE) / ITEM_STRIDE];
-	if (a->rank_units && b->rank_units) {
-		a->rank_units += b->rank_units;
+	if (a->rank_units && b->rank_units && (a->boss == b->boss || rpl_mixed_roses())) {
+		a->rank_units += b->rank_units; /* the survivor keeps its own popup delay */
 		a->xtc_units += b->xtc_units;
+		a->boss |= b->boss;
 	} else {
 		*a = (struct boss_rose){0};
 	}
@@ -129,6 +147,31 @@ __asm__(
 	"	lq	$v1, 0x30($sp)\n"
 	"	j	0x0012EB70\n"
 	"	addiu	$sp, $sp, 0x40\n"
+	".set pop\n"
+);
+
+/* 0x0012E374 (`beqz v0,0x0012E3A8`: v0 the Arrange flag, s4 the item group; delay slot nop) -> j here: Arrange as
+ * retail; otherwise, in Noir, group 20 draws the score popups (Arrange's 0x0012E740) and the Arrange-only call after
+ * it is skipped. The caller saved ra in its prologue, so the jal is as safe here as at 0x0012E740. */
+__asm__(
+	".set push\n.set noreorder\n"
+	".globl bl_roses_popup_gate\n"
+	"bl_roses_popup_gate:\n"
+	"	bnez	$2, 2f\n"
+	"	lui	$2, %hi(kuro_on)\n"
+	"	lw	$2, %lo(kuro_on)($2)\n"
+	"	beqz	$2, 1f\n"
+	"	dsll32	$3, $20, 0x18\n"
+	"	dsra32	$3, $3, 0x18\n"
+	"	li	$2, 0x14\n"
+	"	bne	$3, $2, 1f\n"
+	"	nop\n"
+	"	jal	0x001D3D60\n"
+	"	nop\n"
+	"1:	j	0x0012E3A8\n"
+	"	nop\n"
+	"2:	j	0x0012E37C\n"
+	"	nop\n"
 	".set pop\n"
 );
 

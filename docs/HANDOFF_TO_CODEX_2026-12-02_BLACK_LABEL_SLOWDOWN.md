@@ -108,17 +108,35 @@ On the arcade, rank advances once per update, not once per refresh.
   * a table of every setting (arcade default, PS2 default, where each is stored);
   * a fix behind ARCADE MODE for any mismatch.
 
-## Task 6: stage timing items (old Task 3)
+## Task 6: Stage 5 boss contacts (from your boss-parity handoff)
 
-* Stage 6 rose form: about 10% short.
-* Stage 5 boss: about 1.5% fast.
-* Stage 6 midboss (type 69): harder 0x800 at 0x00162FD8.
+Your [boss audit](../research/boss_parity/README.md) settled two of the three timing items:
 
-Measure each against MAME (base Ibara for Arcade, `ibarablk` for Noir), and name the cause before changing anything.
+* the Stage 6 rose form is inside the arcade's range (keep the tuning);
+* the type-69 midboss's rank call is Arrange-only, and `harder(0x800)` belongs to type 79.
+
+Still open: Stage 5's second form. Take the matching PCSX2 contact trace and find which parts intercept the shot
+before it reaches the core (the 76 updates with no core contact).
+
+## Done from your boss-parity handoff (K94, replay format 15)
+
+* **Noir popups.** Boss-clear rose popups are drawn in Noir: group 20's call of the renderer 0x001D3D60, through
+  `bl_roses_popup_gate` at 0x0012E374. Arrange is unchanged.
+* **Mixed merges.** Every Noir rose records its components. A boss-clear rose merging with an ordinary one sums
+  both, and the merged rose scores as a boss-clear rose. Two ordinary roses sum their components and keep the
+  retail scoring. Format 11–14 playback keeps the old fallback.
+* **PCSX2 check.** Test-only forced clears (`ROSE_POPUP_TEST`) showed the yellow ×32 popups and the
+  ordinary-merge sums.
+
+Still needed:
+
+* **A live mixed merge.** No mixed merge has been seen live yet, nor its pickup score (expected 2,620 for
+  128/0 + 112/22). A PCSX2 run with PINE writes, like your fixture, would settle it.
+* **Two players** with a mixed rose.
 
 ## Task 7: tidy
 
-`codex/noir-boss-roses` and similar branches still hold research files that never reached mainline. Either:
+`codex/noir-boss-roses`, `codex/boss-clear-rose-tests` and similar branches still hold research files that never reached mainline. Either:
 
 * merge what is still useful into `research/`, or
 * list them in your handoff as abandoned.

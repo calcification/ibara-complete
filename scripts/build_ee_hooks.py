@@ -518,6 +518,7 @@ KURO_PATCHES = [
     (0x0020BF1C, 0x00132BC0, "word", "bl_roses_update"),
     (0x0020BF7C, 0x0012F680, "word", "bl_roses_pickup"),
     (0x0012EB68, 0xADC00000, "j", "bl_roses_merge_entry"),
+    (0x0012E374, 0x1040000C, "j", "bl_roses_popup_gate"),  # Noir draws group 20's score popups, as Arrange
     (0x00337EA0, 0x00000000, "raw", 0x00000002),  # P1 bomb stock column
     # In Tate the first visible text column is 1. Start 1P at column 2 to leave a visible gutter.
     (0x0012CF2C, 0x0000302D, "raw", 0x24060002),  # Arcade 1P label

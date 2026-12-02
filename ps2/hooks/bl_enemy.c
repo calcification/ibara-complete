@@ -91,6 +91,15 @@ void bl_boss_cancel_frame(void)
 		}
 		bc_hp[i] = alive ? (u16)hp : 0u;
 	}
+#ifdef ROSE_POPUP_TEST /* TEST BUILDS ONLY: a clear every 300 stage 1 ticks from 1200, for the popup check */
+	{
+		static u32 test_tick;
+		const u32 t = EE_RAM(u32, 0x00338EA0u);
+		if (stage == 2u && t >= 1200u && t / 300u != test_tick / 300u)
+			bc_left = 16u;
+		test_tick = t;
+	}
+#endif
 	if (bl_roses_frame && (!rpl_boss_roses || rpl_boss_roses())) { /* Black Label: each cleared bullet root becomes a small rose */
 		const u32 clearing = bc_left != 0u;
 		bc_left -= clearing;
