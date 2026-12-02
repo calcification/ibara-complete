@@ -1,8 +1,48 @@
+diff --git a/src/frontend/mame/luaengine_mem.cpp b/src/frontend/mame/luaengine_mem.cpp
+index bfac87d6..a898e69a 100644
+--- a/src/frontend/mame/luaengine_mem.cpp
++++ b/src/frontend/mame/luaengine_mem.cpp
+@@ -273,9 +273,11 @@ private:
+ 						m_name,
+ 						[this] (offs_t offset, T &data, T mem_mask)
+ 						{
+-							auto result = invoke_direct(m_callback, offset, data, mem_mask).template get<std::optional<T> >();
++							// signed: Lua integers are 64-bit signed and sol refuses unsigned values at or above 2^63
++							using S = std::make_signed_t<T>;
++							auto result = invoke_direct(m_callback, offset, S(data), S(mem_mask)).template get<std::optional<S> >();
+ 							if (result)
+-								data = *result;
++								data = T(*result);
+ 						},
+ 						&m_handler);
+ 				break;
+@@ -286,9 +288,11 @@ private:
+ 						m_name,
+ 						[this] (offs_t offset, T &data, T mem_mask)
+ 						{
+-							auto result = invoke_direct(m_callback, offset, data, mem_mask).template get<std::optional<T> >();
++							// signed: Lua integers are 64-bit signed and sol refuses unsigned values at or above 2^63
++							using S = std::make_signed_t<T>;
++							auto result = invoke_direct(m_callback, offset, S(data), S(mem_mask)).template get<std::optional<S> >();
+ 							if (result)
+-								data = *result;
++								data = T(*result);
+ 						},
+ 						&m_handler);
+ 				break;
 diff --git a/src/mame/cave/cv1k.cpp b/src/mame/cave/cv1k.cpp
-index 29ab45cd..367286aa 100644
+index 29ab45cd..20672fda 100644
 --- a/src/mame/cave/cv1k.cpp
 +++ b/src/mame/cave/cv1k.cpp
-@@ -260,6 +260,14 @@ private:
+@@ -243,6 +243,7 @@ public:
+ 	void init_ddpdfk() ATTR_COLD;
+ 
+ protected:
++	virtual void machine_start() override ATTR_COLD;
+ 	virtual void machine_reset() override ATTR_COLD;
+ 
+ private:
+@@ -260,6 +261,14 @@ private:
  	u32 m_idleramoffs;
  	u32 m_idlepc;
  
@@ -17,7 +57,18 @@ index 29ab45cd..367286aa 100644
  	u8 flash_io_r(offs_t offset);
  	void flash_io_w(offs_t offset, u8 data);
  	u8 serial_rtc_eeprom_r(offs_t offset);
-@@ -566,6 +574,72 @@ void cv1k_state::machine_reset()
+@@ -561,11 +570,84 @@ static INPUT_PORTS_START( mmmbanc )
+ 	PORT_DIPSETTING(    0x00, DEF_STR( On ) )
+ INPUT_PORTS_END
+ 
++void cv1k_state::machine_start()
++{
++	if (getenv("IBARA_PROBE") && getenv("IBARA_PROBE_SAMPLE"))
++		m_probe_timer = timer_alloc(FUNC(cv1k_state::probe_sample), this);
++}
++
+ void cv1k_state::machine_reset()
+ {
  	m_blitter->set_rambase(reinterpret_cast<u16 *>(m_ram.target()));
  	m_blitter->install_handlers(m_maincpu->space(AS_PROGRAM), 0x18000000, 0x18000057);
  	m_blitter->reset();
@@ -68,15 +119,16 @@ index 29ab45cd..367286aa 100644
 +						return;
 +					fprintf(m_probe, "E %s %llu %u\n", ev.name.c_str(), (unsigned long long)m_maincpu->total_cycles(),
 +							u32(data >> shift));
++					if (ev.name == "tick")
++						fflush(m_probe); // MAME exits without closing it
 +				},
 +				&m_probe_taps.back());
 +	}
 +	if (const char *sample = getenv("IBARA_PROBE_SAMPLE"))
 +	{
 +		const u32 period = strtoul(sample, nullptr, 0);
-+		if (period)
++		if (period && m_probe_timer)
 +		{
-+			m_probe_timer = timer_alloc(FUNC(cv1k_state::probe_sample), this);
 +			const attotime t = m_maincpu->cycles_to_attotime(period);
 +			m_probe_timer->adjust(t, 0, t);
 +		}
@@ -90,7 +142,7 @@ index 29ab45cd..367286aa 100644
  }
  
  void cv1k_state::cv1k(machine_config &config)
-@@ -1074,8 +1148,11 @@ void cv1k_state::install_speedups(u32 idleramoff, u32 idlepc, bool is_typed)
+@@ -1074,8 +1156,11 @@ void cv1k_state::install_speedups(u32 idleramoff, u32 idlepc, bool is_typed)
  
  	m_maincpu->sh2drc_add_fastram(0x00000000, 0x003fffff, true, m_rombase);
  
