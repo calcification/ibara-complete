@@ -15,6 +15,13 @@
  * library's own (newlib's 64-bit LCG). So with RNG ARCADE the library rand itself draws from the gameplay seed, during
  * Arcade stages (scenes 2-7): its first word becomes a jump to rng_arcade_draw.
  *
+ * The bounded draw differs too. The arcade's rand_n (0x0C050D70) scales: (rand() * n) >> 15, the top bits. The PS2's
+ * rand(n) (0x00110FE0) takes the remainder (seed >> 16) % n (0x00160310 at 0x00111050), so a draw that names the
+ * same seed picks another value: at Stage 1 update 707 an enemy's explosion (arcade 0x0C0A0E20: rand_n(6), case 1
+ * a type-3 effect 0x0C0AC800 with four draws) takes another case on the PS2. The arcade's raw draws masked to a
+ * power of two (rand() & (n - 1)) became rand(n) too in places, so: n a power of two keeps the low bits (of the
+ * arcade's seed + 1), any other n scales (rng_arcade_bound; replay format 16, rpl_rng_bound).
+ *
  * Active in ARCADE MODE only (not Arrange or Noir, not the attract demo, whose recorded inputs expect the port's
  * draws), with RNG ARCADE as the current game uses it. A playback follows its recording: format 12 recordings made
  * with RNG ARCADE before this change keep the library draws (rpl_rng_calls). The word switches each frame, only
@@ -28,10 +35,13 @@
 #define SCENE   0x00338E9Cu
 #define LIBRARY_RAND 0x0015C228u
 #define LIBRARY_RAND_WORD 0x27BDFFF0u /* addiu sp,sp,-16 */
+#define BOUND_CALL 0x00111050u       /* rand(n): jal 0x00160310, the remainder (delay slot: a0 = seed >> 16) */
+#define BOUND_CALL_WORD 0x0C0580C4u
 
 extern u32 kuro_on;
 u32 rpl_game_opts(void);
 u32 rpl_rng_calls(void);
+u32 rpl_rng_bound(void);
 
 /* the arcade's raw draw: one LCG step of the gameplay seed, bits 16..30 of seed + 1 (0..0x7FFF, as the library's) */
 u32 rng_arcade_draw(void)
@@ -39,6 +49,16 @@ u32 rng_arcade_draw(void)
 	const u32 seed = EE_RAM(u32, SEED) * 0x41C64E6Du + 0x3039u;
 	EE_RAM(u32, SEED) = seed;
 	return ((seed + 1u) >> 16) & 0x7FFFu;
+}
+
+/* in place of the remainder in rand(n) (n > 0); the seed is already stored */
+u32 rng_arcade_bound(u32 high, u32 n)
+{
+	const u32 r = ((EE_RAM(u32, SEED) + 1u) >> 16) & 0x7FFFu;
+	(void)high;
+	if (!(n & (n - 1u)))
+		return r & (n - 1u);
+	return (r * n) >> 15;
 }
 
 static void flush_caches(void)
@@ -58,9 +78,19 @@ void rng_arcade_frame(void)
 		       (rpl_game_opts() & 1u) && rpl_rng_calls();
 	const u32 arcade = 0x08000000u | (((u32)rng_arcade_draw >> 2) & 0x03FFFFFFu); /* j (the delay slot's lui v0 is
 										      * overwritten by the draw) */
+	const u32 bound = 0x0C000000u | (((u32)rng_arcade_bound >> 2) & 0x03FFFFFFu);
+	const u32 bound_on = on && rpl_rng_bound();
 	const u32 from = on ? LIBRARY_RAND_WORD : arcade, to = on ? arcade : LIBRARY_RAND_WORD;
+	const u32 bfrom = bound_on ? BOUND_CALL_WORD : bound, bto = bound_on ? bound : BOUND_CALL_WORD;
+	u32 changed = 0;
 	if (EE_RAM(u32, LIBRARY_RAND) == from) {
 		EE_RAM(u32, LIBRARY_RAND) = to;
-		flush_caches();
+		changed = 1;
 	}
+	if (EE_RAM(u32, BOUND_CALL) == bfrom) {
+		EE_RAM(u32, BOUND_CALL) = bto;
+		changed = 1;
+	}
+	if (changed)
+		flush_caches();
 }

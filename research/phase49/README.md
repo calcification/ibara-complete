@@ -330,6 +330,7 @@ the same script, but each run's inputs differ a little, so rank and score are pe
 | Before (L3) | 621 | 853 | 682 |
 | Codex's six call sites (L4) | 703 | 720 | 740 |
 | Library rand redirected (L5) | 706 | 973 | 740 |
+| Arcade bounded draw (L6) | 990 | 1,135 | 1,074 |
 
 ### Update 707: a type-4 effect the PS2 does not spawn
 
@@ -343,6 +344,29 @@ adds one type-4 effect per update and the PS2 none (PS2 130 effects at 707 with 
 the table is far from full on both). Something in the arcade emits a type-4 effect each update from 707 on and the
 PS2's counterpart does not call the spawner; the PS2 has 111 call sites into it. Next: a PS2-side call trace of
 0x0011DD00 around tick 1273 against the arcade's spawner calls.
+
+### Update 707 explained: the bounded draw (K96)
+
+The update-707 effect comes from an enemy's explosion. The arcade handler 0x0C0A0E20 draws `rand_n(6)` and switches
+on it. Case 1 calls the effect constructor 0x0C0AC800, which makes four more draws. Cases 2–4 call other spawners,
+and 0 and 5 another. On the PS2 the same draw names the same seed but picks another case.
+
+* **Arcade.** `rand_n` (0x0C050D70) scales: `(rand() * n) >> 15`, the top bits of the 15-bit draw. 276 call sites
+  use it.
+* **PS2.** `rand(n)` (0x00110FE0) takes the remainder: `(seed >> 16) % n`, through 0x00160310 at 0x00111050.
+
+The arcade's raw draws masked to a power of two (`rand() & (n - 1)`) also became `rand(n)` in places. The PS2 has
+`rand(n)` calls with n = 4096, 8192 and 16384, which `rand_n` never uses. So with RNG ARCADE, `rng_arcade_bound`
+replaces the remainder:
+
+* n a power of two keeps the low bits of the arcade's draw (`(seed + 1) >> 16`);
+* any other n scales.
+
+It is active from replay format 16 on. On a new route (L6) the seed stays identical through update 990.
+
+**Next: update 991.** The arcade makes one draw more there. Candidates are a power-of-two `rand_n` site (the arcade
+takes the top bits there, and 32 such sites have constant n) or another library call. A draw-level trace on both
+sides names it. The PS2 trace hook `RPL_RNG_TRACE` shares 0x00111050 with this change, so it needs moving first.
 
 ### Reproduce
 

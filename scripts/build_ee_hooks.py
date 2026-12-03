@@ -674,7 +674,9 @@ HOOKS["kuro"] = {
                 (0x00129DF0, 0x8F839250, 0x8F839250), (0x0012CCBC, 0x8F829250, 0x8F829250),
                 (0x0012CD08, 0x00621821, 0x00621821),
                 # RNG ARCADE's runtime word (rng_arcade.c): the library rand's first instruction
-                (0x0015C228, 0x27BDFFF0, 0x27BDFFF0)],
+                (0x0015C228, 0x27BDFFF0, 0x27BDFFF0),
+                # ... and rand(n)'s remainder call (rng_arcade_bound in its place with RNG ARCADE)
+                (0x00111050, 0x0C0580C4, 0x0C0580C4)],
     "dynamic": {
         "sites": [(0x0012E62C, 0x0C04AB18, "xtc_entry")],
         # the pause-menu call 0x0012E778 is a static site here (rpl_pause_menu, REPLAY_MENU_PATCHES): it runs sel_menu
