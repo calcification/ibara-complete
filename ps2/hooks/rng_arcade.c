@@ -76,6 +76,7 @@ u32 rpl_grid_residue(void);
 u32 rpl_depth_residue(void);
 u32 rpl_effect_retry(void);
 u32 rpl_script_scroll(void);
+u32 rpl_effect_pools(void);
 
 static u32 scale_all; /* rpl_rng_scale_all, sampled each frame */
 
@@ -234,6 +235,68 @@ s32 effect_alloc_retry(s32 n)
 	return 0;
 }
 
+/* The other two effect allocators, as the arcade's 0x0C0AA630 (EFFECT_ALLOC2) and 0x0C0AA550 (EFFECT_ALLOC3): n slots
+ * from the free cursor up to 0x1FF (word 0 clear), then from a second cursor among live slots whose flags have a bit
+ * of mask (1, or 3), all or nothing. A success moves the cursors as the port's does; a failure leaves both, where the
+ * port's marks each scan it ran out of full (0x200). The arcade's three callers of 0x0C0AA630 (0x0C0AABB0,
+ * 0x0C0AAD10, 0x0C0AAE80, the port's 0x0011FD9C, 0x0011FFA0, 0x001201AC) retry a failure with half the count until it
+ * is 0; those of 0x0C0AA550 do not. At Stage 1 update 2034 (L6) a burst of 0x0C0AABB0 found no room for its count
+ * on the PS2 and spawned none, where the arcade's retry spawned some, 5 draws each. */
+#define EFFECT_ALLOC2 0x00120960u
+#define EFFECT_ALLOC3 0x00120AB0u
+#define EFFECT_ENTRY0 0x00042C3Cu /* dsll32 a1,a0,16: the first two words of both */
+#define EFFECT_ENTRY1 0x3C030049u /* lui v1,0x49 */
+#define EFFECT_POOL   0x00468340u /* 512 slots of 0x3C (arcade 0x0C275E1C, 56 bytes) */
+#define EFFECT_LIST   0x00494920u /* the indices found (arcade 0x0C2755BC) */
+#define EFFECT_FREE   0x00338EE4u /* $gp-28172 (arcade 0x0C275DC4) */
+#define EFFECT_LIVE1  0x00338EE8u /* $gp-28168 (arcade 0x0C275440) */
+#define EFFECT_LIVE3  0x00338EF0u /* $gp-28160 (arcade 0x0C393082) */
+
+static s32 effect_take(s32 n, u32 live, u32 mask)
+{
+	u16 *list = (u16 *)EFFECT_LIST;
+	u32 i;
+	if (n > 0x200 || n == 0)
+		return 0;
+	for (i = EE_RAM(u16, EFFECT_FREE); i < 0x200u; i++)
+		if (!EE_RAM(u32, EFFECT_POOL + i * 0x3Cu)) {
+			*list++ = (u16)i;
+			if (!--n) {
+				EE_RAM(u16, EFFECT_FREE) = (u16)(i + 1u);
+				return 1;
+			}
+		}
+	for (i = EE_RAM(u16, live); i < 0x200u; i++)
+		if (EE_RAM(u32, EFFECT_POOL + i * 0x3Cu) & mask) {
+			*list++ = (u16)i;
+			if (!--n) {
+				EE_RAM(u16, EFFECT_FREE) = 0x200u;
+				EE_RAM(u16, live) = (u16)(i + 1u);
+				return 1;
+			}
+		}
+	return 0;
+}
+
+/* jumped to from EFFECT_ALLOC2's entry: the count found or 0, as the port's */
+s32 effect_alloc2_arcade(s32 n)
+{
+	s32 c = (s16)n;
+	while (c) {
+		if (effect_take(c, EFFECT_LIVE1, 1u))
+			return c;
+		c /= 2;
+	}
+	return 0;
+}
+
+/* jumped to from EFFECT_ALLOC3's entry */
+s32 effect_alloc3_arcade(s32 n)
+{
+	const s32 c = (s16)n;
+	return effect_take(c, EFFECT_LIVE3, 3u) ? c : 0;
+}
+
 /* movement-script op 3 (wait until x reaches the argument) as the arcade's 0x0C0A6F50: done when the distance in
  * pixels is at most twice the step. A layer-scrolled enemy's step subtracts the layer's rate (+16 of its layer record,
  * the enemy's +0xB0) times the scroll rate, a 32-bit product that wraps: 1.0 x 0.5 is 0x80000000, a step of -0.5 px
@@ -373,6 +436,24 @@ void rng_arcade_frame(void)
 				EE_RAM(u32, at[i]) = want[i];
 				changed = 1;
 			}
+	}
+	{ /* the other two allocators as the arcade's: a jump at the entry */
+		const u32 pools = on && rpl_effect_pools();
+		const u32 at[2] = {EFFECT_ALLOC2, EFFECT_ALLOC3};
+		const u32 to[2] = {(u32)effect_alloc2_arcade, (u32)effect_alloc3_arcade};
+		u32 i;
+		for (i = 0; i < 2u; i++) {
+			const u32 j = 0x08000000u | ((to[i] >> 2) & 0x03FFFFFFu);
+			if (pools && EE_RAM(u32, at[i]) == EFFECT_ENTRY0 && EE_RAM(u32, at[i] + 4u) == EFFECT_ENTRY1) {
+				EE_RAM(u32, at[i]) = j;
+				EE_RAM(u32, at[i] + 4u) = 0u;
+				changed = 1;
+			} else if (!pools && EE_RAM(u32, at[i]) == j && EE_RAM(u32, at[i] + 4u) == 0u) {
+				EE_RAM(u32, at[i]) = EFFECT_ENTRY0;
+				EE_RAM(u32, at[i] + 4u) = EFFECT_ENTRY1;
+				changed = 1;
+			}
+		}
 	}
 	{
 		const u32 want = on && rpl_script_scroll() ? (u32)script_op3_arcade : SCRIPT_OP3_PORT;

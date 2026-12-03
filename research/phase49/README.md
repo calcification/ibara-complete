@@ -512,8 +512,36 @@ So on a real board the turrets' aim in a one-player game depends on the attract 
 session's leftovers would need the attract emulated frame for frame; the PS2 keeps its zeros.
 
 **Result.** Against the arcade with `CLEAR_FREE=1 CLEAR_P2=1`, the bullet sets match through update 2056 and the
-bullet counts through 2232. The seed still differs from 2035 (the arcade makes one more draw, at a P1 death), score
-from 2123 and enemy counts from 2199. **Next: update 2035.**
+bullet counts through 2232. The seed still differs from 2035, score from 2123 and enemy counts from 2199.
+
+### Update 2035: the other two effect allocators (K102, replay format 22)
+
+The draws of both sides, aligned by seed (PS2 draw log with `RNG_ARCADE_TRACE`, MAME tap with stack and R13), agree
+role for role until update 2034 (arcade tick 2354, PS2 tick 2600). There the effect burst 0x0C0AABB0 (PS2 0x00120130)
+draws a count, `n = r/2 + (rand * r >> 16) + 1`, and asks the allocator 0x0C0AA630 (PS2 0x00120960) for n slots of
+the effect pool (512 slots; arcade 0x0C275E1C, 56 bytes; PS2 0x00468340, 0x3C). Each slot it gets costs 5 draws. The
+PS2 got none and went on to the next burst; the arcade got some, and from then on every draw went to another
+consumer. P1 dies here (its x is off screen from 2035).
+
+The arcade has three allocators, the PS2 the same three:
+
+| Arcade | PS2 | Scans | Callers retry |
+| --- | --- | --- | --- |
+| 0x0C0AA710 | 0x00120890 | free slots from the free cursor (0x0C275DC4, `$gp-28172`) | yes (2, fixed in format 20) |
+| 0x0C0AA630 | 0x00120960 | free slots, then live slots with flag bit 0 from a second cursor (0x0C275440, `$gp-28168`) | yes (3) |
+| 0x0C0AA550 | 0x00120AB0 | free slots, then live slots with flags & 3 (0x0C393082, `$gp-28160`) | no (18 call sites; PS2 14) |
+
+All are all-or-nothing. On a failure the arcade leaves both cursors as they were, and the three callers of 0x0C0AA630
+(0x0C0AABB0, 0x0C0AAD10, 0x0C0AAE80; PS2 0x0011FD9C, 0x0011FFA0, 0x001201AC) retry with half the count until it is 0.
+The PS2's sets each cursor whose scan ran out to 0x200 (full), so later requests fail too, and its callers do not
+retry. Format 20 fixed the first allocator at its two bursts. With RNG ARCADE (format 22, `rpl_effect_pools`) the
+entries of the other two jump to `effect_alloc2_arcade` and `effect_alloc3_arcade` (rng_arcade.c): the arcade's
+scans, cursors left on a failure, and for the second the halving retry. The stage-start resets of the cursors are the
+same on both (arcade 0x0C05A336/0x0C05A7F0, PS2 0x0012E190/0x0013C214).
+
+**Result.** Against the arcade with `CLEAR_FREE=1 CLEAR_P2=1`, the seed now matches through update 2219 (2034
+before), enemy counts through 2311 (2198) and bullet counts through 2320 (2232). Score still differs from 2123
+(12180 on the PS2, 12580 on the arcade), the earliest difference left. **Next: update 2123 (score).**
 
 ### Stale enemy fields depend on how long the attract ran
 
