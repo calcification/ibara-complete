@@ -1016,6 +1016,12 @@ void rpl_update(void)
 {
 	if (!active)
 		return;
+#ifdef RPL_TEST_FORMAT_STAGE /* TEST: from that stage on, play the replay with the current format's behaviour */
+	if (cur == RPL_PLAY && EE_RAM(u8, 0x00338E9Cu) >= RPL_TEST_FORMAT_STAGE && HEAD->version < RPL_FORMAT) {
+		HEAD->version = RPL_FORMAT;
+		EE_RAM(u32, 0x01AF0000u) = rpl_stat[0] | 0x80000000u;
+	}
+#endif
 #ifdef RPL_TRACE
 	if (started && cur == RPL_REC && rpl_test_finish) {
 		rpl_test_finish = 0;

@@ -164,13 +164,17 @@ struct grid_slot {
 const struct grid_slot grid_residue __attribute__((aligned(16))) = {"IBARA-GRID-02", {0}};
 static unsigned long long cover_save[5] __attribute__((used, aligned(16)));
 
-/* in place of a cell's add and load: the add moves to the jal's delay slot, so the entry gets the cell's address in
- * the load's register and returns the cell there, or 1 when it is zero but the arcade's is not. Saves (64-bit) what it
- * uses besides $at, so it fits any site. */
-void cover_a2_entry(void);
-void cover_a1_entry(void);
-void cover_v1_entry(void);
-#define COVER_ENTRY(name, reg) \
+/* in place of a cell's add and load: a j to the site's own entry, the add in its delay slot, so the entry gets the
+ * cell's address in the load's register, returns the cell there (or 1 when it is zero but the arcade's is not) and
+ * jumps back past the site. Saves (64-bit) what it uses besides $at, so it fits any site. Not a jal: 0x00124690 is a
+ * leaf whose return address lives in $ra, and a jal there sent its jr ra back into itself, a hang that only Stage 2
+ * reached. */
+void cover_fire_entry(void);
+void cover_seen_entry(void);
+void depth_near_entry(void);
+void depth_far_entry(void);
+void depth_pts_entry(void);
+#define COVER_ENTRY(name, reg, back) \
 	".globl " name "\n" name ":\n" \
 	"	lui	$1, %hi(cover_save)\n" \
 	"	addiu	$1, $1, %lo(cover_save)\n" \
@@ -189,13 +193,15 @@ void cover_v1_entry(void);
 	"	ld	$14, 16($1)\n" \
 	"	ld	$15, 24($1)\n" \
 	"	ld	$31, 32($1)\n" \
-	"	jr	$31\n" \
+	"	j	" back "\n" \
 	"	nop\n"
 __asm__(
 	".set push\n.set noreorder\n.set noat\n"
-	COVER_ENTRY("cover_a2_entry", "$6")
-	COVER_ENTRY("cover_a1_entry", "$5")
-	COVER_ENTRY("cover_v1_entry", "$3")
+	COVER_ENTRY("cover_fire_entry", "$6", "0x0012486C") /* COVER_FIRE + 8 */
+	COVER_ENTRY("cover_seen_entry", "$5", "0x00124704") /* COVER_SEEN + 8 */
+	COVER_ENTRY("depth_near_entry", "$5", "0x00137CB4") /* DEPTH_NEAR + 8 */
+	COVER_ENTRY("depth_far_entry", "$5", "0x00137D38")  /* DEPTH_FAR + 8 */
+	COVER_ENTRY("depth_pts_entry", "$3", "0x00179F50")  /* DEPTH_PTS + 8 */
 	"cover_cell:\n"               /* t4 = the cell's address; t5 = its value or the residue's bit */
 	"	lw	$13, 0($12)\n"
 	"	bnez	$13, 1f\n"
@@ -380,7 +386,7 @@ s32 script_op3_arcade(u8 *e)
  * 1 when the words changed */
 static u32 swap_cover(u32 a, u32 arcade, u32 add, u32 load, void (*entry)(void))
 {
-	const u32 jal = 0x0C000000u | (((u32)entry >> 2) & 0x03FFFFFFu);
+	const u32 jal = 0x08000000u | (((u32)entry >> 2) & 0x03FFFFFFu); /* j: the entry jumps back to a + 8 */
 	const u32 first = arcade ? jal : add, second = arcade ? add : load;
 	if (EE_RAM(u32, a) == first && EE_RAM(u32, a + 4u) == second)
 		return 0;
@@ -490,11 +496,11 @@ void rng_arcade_frame(void)
 	}
 	{
 		const u32 cover = on && rpl_grid_residue(), depth = on && rpl_depth_residue();
-		changed |= swap_cover(COVER_FIRE, cover, 0x01263021u, 0x8CC60000u, cover_a2_entry);
-		changed |= swap_cover(COVER_SEEN, cover, 0x01052821u, 0x8CA50000u, cover_a1_entry);
-		changed |= swap_cover(DEPTH_NEAR, depth, 0x00C52821u, 0x8CA50000u, cover_a1_entry);
-		changed |= swap_cover(DEPTH_FAR, depth, 0x00A62821u, 0x8CA50000u, cover_a1_entry);
-		changed |= swap_cover(DEPTH_PTS, depth, 0x00831821u, 0x8C630000u, cover_v1_entry);
+		changed |= swap_cover(COVER_FIRE, cover, 0x01263021u, 0x8CC60000u, cover_fire_entry);
+		changed |= swap_cover(COVER_SEEN, cover, 0x01052821u, 0x8CA50000u, cover_seen_entry);
+		changed |= swap_cover(DEPTH_NEAR, depth, 0x00C52821u, 0x8CA50000u, depth_near_entry);
+		changed |= swap_cover(DEPTH_FAR, depth, 0x00A62821u, 0x8CA50000u, depth_far_entry);
+		changed |= swap_cover(DEPTH_PTS, depth, 0x00831821u, 0x8C630000u, depth_pts_entry);
 	}
 	{ /* effect allocation as the arcade's: a failure leaves the cursor, and the bursts retry with half */
 		const u32 retry = on && rpl_effect_retry();
