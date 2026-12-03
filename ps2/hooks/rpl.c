@@ -30,7 +30,7 @@
 #define FIELDS     19u /* pad words, player buttons, rank delta, bomb inhibition during loading */
 
 #define RPL_MAGIC  0x42464249u /* "IBFB" */
-#define RPL_FORMAT 20u          /* 20: RNG ARCADE's effect allocation retries; 19: RNG ARCADE's depth-grid residue; 18: RNG ARCADE's cover-grid residue; 17: RNG ARCADE scales every bounded draw; 16: RNG ARCADE's bounded draws; 15: Black Label mixed rose merges; 14: SLOWDOWN ARCADE in Noir and Arrange; 13: RNG ARCADE's arcade draws (rng_arcade.c); 12: GAME SETTING options; 11: boss-clear roses; 10: checkpoints every 512 updates; 9: frames without an update; 8: bomb wait */
+#define RPL_FORMAT 21u          /* 21: RNG ARCADE's script op 3 scroll term; 20: RNG ARCADE's effect allocation retries; 19: RNG ARCADE's depth-grid residue; 18: RNG ARCADE's cover-grid residue; 17: RNG ARCADE scales every bounded draw; 16: RNG ARCADE's bounded draws; 15: Black Label mixed rose merges; 14: SLOWDOWN ARCADE in Noir and Arrange; 13: RNG ARCADE's arcade draws (rng_arcade.c); 12: GAME SETTING options; 11: boss-clear roses; 10: checkpoints every 512 updates; 9: frames without an update; 8: bomb wait */
 /* header + stream, below the memory card buffers (mcfile.c, 0x01E80000). The game's stage data grows up from about
  * 0x00980000 and reached 0x01740000 at Stage 4 in PCSX2: a buffer at 0x01700000 (K63-K66) was overwritten by Stage 4's
  * load and the recorder's header writes corrupted it, freezing the game after the Stage 3 boss. */
@@ -814,6 +814,12 @@ u32 rpl_effect_retry(void)
 	return !(play_pending || cur == RPL_PLAY) || HEAD->version >= 20u;
 }
 
+/* RNG ARCADE runs movement-script op 3 as the arcade's, with its wrapped scroll term (format 21) */
+u32 rpl_script_scroll(void)
+{
+	return !(play_pending || cur == RPL_PLAY) || HEAD->version >= 21u;
+}
+
 /* a boss-clear rose merging with an ordinary one keeps both roses' components (bl_boss_roses.c) except in a playback
  * recorded before format 15 */
 u32 rpl_mixed_roses(void)
@@ -1106,6 +1112,20 @@ void rpl_update(void)
 			c[9] = EE_RAM(u32, 0x00338DD0u); /* stage scroll, signed 16.16; high half is the script clock */
 			c[10] = EE_RAM(u32, LOADER_WAIT);
 			c[11] = u + 1u;
+			{ /* TEST: the live bullets' x, y and subtype sums, for comparing bullet sets without slot order */
+				u32 *h = (u32 *)0x01C00000u + u * 3u, sx = 0, sy = 0, st = 0;
+				for (k = 0; k < PS2_BULLET_COUNT; k++) {
+					const u32 b = PS2_BULLETS_BASE + k * PS2_BULLET_STRIDE;
+					if (EE_RAM(u32, b) & 0x80000000u) {
+						sx += EE_RAM(u32, b + 0x28u);
+						sy += EE_RAM(u32, b + 0x2Cu);
+						st += EE_RAM(u32, b + 0x10u);
+					}
+				}
+				h[0] = sx;
+				h[1] = sy;
+				h[2] = st;
+			}
 #endif
 #ifdef RPL_XTRACE_COMBAT
 			trace_combat(u);

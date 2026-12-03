@@ -62,6 +62,10 @@
 #define BURST_B     0x0011FBD0u
 #define EFFECT_ALLOC_CALL 0x0C048224u
 #define DEPTH_PTS   0x00179F48u /* addu v1,a0,v1; lw v1,0(v1): grid 2, a 13-point check (arcade 0x0C07F800) */
+#define SCRIPT_OP3  0x00205E7Cu /* the movement scripts' op 3 in the table 0x00205E70 (0x00126970 copies it per call) */
+#define SCRIPT_OP3_PORT 0x00126730u
+#define SCRIPT_PC   0x00338E08u /* $gp-28392: the script word being read */
+#define SCROLL      0x00338DD8u /* $gp-28440: the scroll rate (arcade 0x0C220C2C) */
 
 extern u32 kuro_on;
 u32 rpl_game_opts(void);
@@ -71,6 +75,7 @@ u32 rpl_rng_scale_all(void);
 u32 rpl_grid_residue(void);
 u32 rpl_depth_residue(void);
 u32 rpl_effect_retry(void);
+u32 rpl_script_scroll(void);
 
 static u32 scale_all; /* rpl_rng_scale_all, sampled each frame */
 
@@ -223,6 +228,33 @@ s32 effect_alloc_retry(s32 n)
 	return 0;
 }
 
+/* movement-script op 3 (wait until x reaches the argument) as the arcade's 0x0C0A6F50: done when the distance in
+ * pixels is at most twice the step. A layer-scrolled enemy's step subtracts the layer's rate (+16 of its layer record,
+ * the enemy's +0xB0) times the scroll rate, a 32-bit product that wraps: 1.0 x 0.5 is 0x80000000, a step of -0.5 px
+ * where 0.5 was meant. The port's 0x00126730 multiplies the enemy's own step by the scroll rate instead, so at Stage 1
+ * update 2020 a type-12 pair finished its last op 3 two updates early (research/phase49 "Update 2020"). */
+s32 script_op3_arcade(u8 *e)
+{
+	const s16 *pc = (const s16 *)EE_RAM(u32, SCRIPT_PC);
+	const s32 arg = *pc;
+	s32 step = *(s32 *)(e + 0x2C), dx, px;
+	EE_RAM(u32, SCRIPT_PC) = (u32)(pc + 1);
+	if (*(u32 *)e & 0x10u) {
+		const s32 rate = EE_RAM(s32, 0x00470A40u + e[0xB0] * 0x54u + 16u);
+		s32 m = (s32)((u32)rate * EE_RAM(u32, SCROLL));
+		if (m < 0)
+			m += 0xFFFF;
+		step -= m >> 16;
+	}
+	dx = arg - (*(s32 *)(e + 0x24) >> 16);
+	if (dx < 0)
+		dx = -dx;
+	px = step >> 16;
+	if (px < 0)
+		px = -px;
+	return !(dx > 2 * px);
+}
+
 /* the cell's add and load at a as the port's (add, load), or the jal to entry with the add in its delay slot; returns
  * 1 when the words changed */
 static u32 swap_cover(u32 a, u32 arcade, u32 add, u32 load, void (*entry)(void))
@@ -265,6 +297,9 @@ void rng_arcade_frame(void)
 					x[0x400u + i] = EE_RAM(u32, 0x0044D6C0u + i * 4u);
 				for (i = 0; i < 0x5000u / 4u; i++)
 					x[0x900u + i] = EE_RAM(u32, 0x0044EA40u + i * 4u);
+				x = (u32 *)(0x01B00000u + (t - RNG_ARCADE_TRACE - 6u) * 0x8000u); /* bullets */
+				for (i = 0; i < 256u * 0x54u / 4u; i++)
+					x[i] = EE_RAM(u32, 0x00462F40u + i * 4u);
 			}
 		}
 		seen = t;
@@ -310,6 +345,11 @@ void rng_arcade_frame(void)
 				EE_RAM(u32, at[i]) = want[i];
 				changed = 1;
 			}
+	}
+	{
+		const u32 want = on && rpl_script_scroll() ? (u32)script_op3_arcade : SCRIPT_OP3_PORT;
+		if (EE_RAM(u32, SCRIPT_OP3) != want) /* data: no cache flush needed for the code */
+			EE_RAM(u32, SCRIPT_OP3) = want;
 	}
 	if (changed)
 		flush_caches();

@@ -466,6 +466,31 @@ through 2019 (enemy counts also differ at 355-356: the type-76 residency spot, s
 **Next: update 2020.** The enemy counts differ for two updates (2020-2021), then bullets from 2027 and the seed from
 2035.
 
+### Update 2020: movement-script op 3 and the wrapped scroll term (K101, replay format 21)
+
+At update 2020 the PS2 removes enemy slots 7 and 8 (type 12, subs 16 and 40), the arcade at 2022. Both run the same
+movement script (arcade 0x0C0A1700, PS2 0x00126970; opcode tables 0x0C0B2BC0 and 0x00205E70, 28 entries in the same
+order). The last op before the remove (op 7) is op 3 with argument -32: wait until x reaches -32. Its handler
+(arcade 0x0C0A6F50, PS2 0x00126730) is done when `|arg - x_px| <= 2 * |step_px|`. For an enemy that scrolls with its
+layer (flag 0x10), the step subtracts a scroll term, and the two compute different ones:
+
+| | Arcade | PS2 |
+| --- | --- | --- |
+| Term | `layer[+0xB0].rate (+16) * scroll (0x0C220C2C)`, 32-bit, then `>> 16` rounded toward 0 | `step (+0x2C) * scroll ($gp-28440)`, then `/ 65536` |
+| Slot 7 after 2019 | `0x10000 * 0x8000` wraps to `0x80000000`: term -0.5, step -0.5 + 0.5 = 0 | `-0x8000 * 0x8000`: term -0.25, step -0.25 px, i.e. -1 when shifted |
+| Done at x = -30 (distance 2) | no (2 > 0) | yes (2 <= 2) |
+
+The arcade's product overflows (layer rate 1.0 times scroll rate 0.5 is 2^31), so its step is 0 and the op waits
+until x is -32, two updates later. With RNG ARCADE (replay format 21, `rpl_script_scroll`) the table entry for op 3
+points to `script_op3_arcade` (rng_arcade.c), the arcade's handler with the wrapped product.
+
+**Result.** On L6 the enemy counts now match through update 2198 (2019 before). The seed still matches through
+2034, and score through 2124. **Next: bullets at update 1879.** The bullet count first differs at 2027, but an
+order-free hash of the live bullets (sum of x, y and subtype; rpl.c trace rows at 0x01C00000, and a MAME tap of the
+pool 0x0C27E0FC) differs from update 1879. There a type-0x1E bullet spawns at another position (by 0.8 px in x) with
+another script step (+0x08: 8 on the PS2, 6 on the arcade). The type-0x17 launcher in slot 9 is at another step
+already at 1878 (5 against 8), with the same position.
+
 ### Stale enemy fields depend on how long the attract ran
 
 Enemy spawners leave some fields from a slot's last user. In the type 18/19 sub-24 part these are:
