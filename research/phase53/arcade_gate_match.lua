@@ -1,0 +1,138 @@
+-- Lockstep diagnostic: the arcade's texture-residency answers follow the PS2 recording (MAME -nodrc only).
+--
+-- Every enemy factory on both machines asks whether a type's textures are resident before it spawns (arcade
+-- 0x0C057A50(type), PS2 0x00135D70(type), recorded by the replay as loader gate kind 0, rpl.c G_RES). Each machine
+-- answers from its own texture cache, so the waits differ (research/phase53, docs/arcade-parity-k104). With
+-- GATE_MATCH=gates.tsv this script puts a stub at the arcade check's entry: for a type the PS2 checked in the same
+-- update it returns the PS2's first answer of that update, otherwise it runs the arcade's own check. It counts the
+-- arcade's calls per type, and GATE_LOG=path lists per update the arcade's calls next to the PS2's checks.
+-- GATE_STUB=hex: free arcade RAM for the stub and its tables (0x300 bytes; default 0x0C7C0000, checked zero).
+-- Runs tools/arcade_sync.lua with its options (Stage 1 from the start, or START_STAGE/STAGE_STATE).
+local sp = manager.machine.devices[":maincpu"].spaces.program
+local CHECK = 0x0C057A50
+local base = tonumber(os.getenv("GATE_STUB") or "0C7C0000", 16)
+local STUB, COUNTS, TABLE = base, base + 0x100, base + 0x200
+
+local want = {}  -- want[update][type] = first PS2 answer
+for line in io.lines((assert(os.getenv("GATE_MATCH"), "set GATE_MATCH to a gates.tsv"))) do
+  local n, kind, arg, ready = line:match("^(%d+)%s+(%d+)%s+(%d+)%s+([01])$")
+  if kind == "0" then
+    n, arg = tonumber(n), tonumber(arg)
+    assert(arg < 256, "type out of the stub's range")
+    want[n] = want[n] or {}
+    if want[n][arg] == nil then want[n][arg] = tonumber(ready) end
+  end
+end
+local log = os.getenv("GATE_LOG") and assert(io.open(os.getenv("GATE_LOG"), "w"))
+
+local ORIGINAL = {0x2F86, 0x2F96, 0x2FA6, 0x2FB6, 0x6A4F, 0x2FE6}  -- 0x0C057A50..0x0C057A5A
+local installed, last_n = false, nil
+local function install()
+  for i, w in ipairs(ORIGINAL) do
+    assert(sp:read_u16(CHECK + (i - 1) * 2) == w, string.format("unexpected word at %08x", CHECK + (i - 1) * 2))
+  end
+  for a = base, base + 0x2FF, 4 do assert(sp:read_u32(a) == 0, string.format("GATE_STUB %08x is in use", a)) end
+  local code = {0xD009, 0x614C, 0x021C, 0x7201, 0x0124,  -- r0 = COUNTS; r1 = type & 0xFF; COUNTS[r1]++
+                0xD008, 0x011C, 0x4111, 0x8B01,          -- r0 = TABLE; r1 = (s8)TABLE[r1]; if r1 < 0 run the check
+                0x000B, 0x6013}                          -- rts; r0 = r1
+  for _, w in ipairs(ORIGINAL) do code[#code + 1] = w end  -- the words the entry jump replaces
+  code[#code + 1] = 0xD103; code[#code + 1] = 0x412B; code[#code + 1] = 0x0009  -- jmp CHECK + 12
+  for i, w in ipairs(code) do sp:write_u16(STUB + (i - 1) * 2, w) end
+  assert(#code * 2 == 0x28)
+  sp:write_u32(STUB + 0x28, COUNTS); sp:write_u32(STUB + 0x2C, TABLE); sp:write_u32(STUB + 0x30, CHECK + 12)
+  for t = 0, 255 do sp:write_u8(TABLE + t, 0xFF) end
+  sp:write_u16(CHECK, 0xD101); sp:write_u16(CHECK + 2, 0x412B)  -- mov.l @(1,pc),r1; jmp @r1
+  sp:write_u16(CHECK + 4, 0x0009); sp:write_u16(CHECK + 6, 0x0009); sp:write_u32(CHECK + 8, STUB)
+  installed = true
+end
+
+local function gate_match(n)
+  if not installed then install() end
+  if last_n and log then  -- the calls made during the previous update
+    local calls, ps2 = {}, {}
+    for t = 0, 255 do
+      local c = sp:read_u8(COUNTS + t)
+      if c ~= 0 then calls[#calls + 1] = string.format("%d:%d", t, c) end
+    end
+    for t, r in pairs(want[last_n] or {}) do ps2[#ps2 + 1] = string.format("%d=%d", t, r) end
+    table.sort(ps2)
+    if #calls > 0 or #ps2 > 0 then
+      log:write(string.format("%d arcade %s ps2 %s\n", last_n, table.concat(calls, ","), table.concat(ps2, ",")))
+      log:flush()
+    end
+  end
+  for t = 0, 255 do sp:write_u8(COUNTS + t, 0); sp:write_u8(TABLE + t, 0xFF) end
+  for t, r in pairs(want[n] or {}) do sp:write_u8(TABLE + t, r) end
+  last_n = n
+end
+
+-- BATCH_EFFECTS=1 (Stage 2 only; EXTEND_BATCH=1 one update longer): the PS2 runs the secondary background-event
+-- interpreter twice around the first updates after the opening FF06 (0x0012E64C and the loader pass 0x0013C0A4), the
+-- arcade's dispatcher 0x0C060F22 one record per layer per pass; repeat the arcade's layer after a success for those
+-- updates (Codex's phase53 arcade_stage2_probe.lua control).
+local batch, extend = os.getenv("BATCH_EFFECTS") == "1", os.getenv("EXTEND_BATCH") == "1"
+local scroll_command
+if batch then
+  assert(os.getenv("START_STAGE") == "2", "BATCH_EFFECTS is a Stage 2 control")
+  for line in io.lines((assert(os.getenv("STAGE_STATE")))) do
+    local value = line:match("^scroll_command (%d+)$")
+    if value then scroll_command = tonumber(value) end
+  end
+  assert(scroll_command, "the stage state has no opening FF06 update")
+end
+local function checked(address, old, new)
+  assert(sp:read_u16(address) == old, string.format("unexpected word at %08x", address))
+  sp:write_u16(address, new)
+end
+local function batch_effects(n)
+  if not batch then return end
+  if n == scroll_command + 3 then
+    checked(0x0c060f28, 0x8901, 0x8903); checked(0x0c060f2e, 0xaf72, 0xaf5f)
+    checked(0x0c060f30, 0x7901, 0x0009); checked(0x0c060f32, 0x0009, 0xaf6f)
+    checked(0x0c1f021c, 1, 2)
+  elseif n == scroll_command + 4 then
+    checked(0x0c1f021c, 2, 1); checked(0x0c1f022e, 1, 2)
+  elseif n == scroll_command + 5 then
+    checked(0x0c1f022e, 2, 1)
+  end
+  if n == scroll_command + (extend and 6 or 5) then
+    checked(0x0c060f28, 0x8903, 0x8901); checked(0x0c060f2e, 0xaf5f, 0xaf72)
+    checked(0x0c060f30, 0x0009, 0x7901); checked(0x0c060f32, 0xaf6f, 0x0009)
+  end
+end
+-- PORT_LEFT=1: the arcade's Left step (0x0C062100) moves by the argument, as the PS2 port (0x0013B930) and the
+-- arcade's own Right step do: a control for PS2 recordings older than replay format 25 (rng_arcade.c LEFT_STEP)
+local port_left, left_done = os.getenv("PORT_LEFT") == "1", false
+local function left_step()
+  if port_left and not left_done then
+    checked(0x0C062114, 0x5177, 0x6163)  -- mov.l @(28,r7),r1 (the speed) -> mov r6,r1 (the argument)
+    left_done = true
+  end
+end
+local gate_match_only = gate_match
+gate_match = function(n) gate_match_only(n); batch_effects(n); left_step() end
+
+-- RNG_OUT=path RNG_FIRST_TICK=t RNG_LAST_TICK=t: every arcade draw in those gameplay ticks (as
+-- research/phase49/arcade_rng_tap.lua): tick scene PC PR seed_after
+if os.getenv("RNG_OUT") then
+  local cpu = manager.machine.devices[":maincpu"]
+  local first, last = tonumber(os.getenv("RNG_FIRST_TICK")), tonumber(os.getenv("RNG_LAST_TICK"))
+  local rng = assert(io.open(os.getenv("RNG_OUT"), "w"))
+  RNG_TAP = sp:install_write_tap(0x0C1F6178, 0x0C1F617F, "rngtap", function(offset, data, mask)
+    local t = sp:read_u32(0x0C21F880)
+    if t >= first and t <= last then
+      rng:write(string.format("%d %d %08X %08X %08X\n", t, sp:read_u8(0x0C392B08), cpu.state["PC"].value,
+        cpu.state["PR"].value, (data >> 32) & 0xFFFFFFFF))
+      rng:flush()
+    end
+  end)
+end
+
+local file = assert(io.open("tools/arcade_sync.lua", "r"))
+local fixture = file:read("*a")
+file:close()
+local replacements
+fixture, replacements = fixture:gsub("local function row%(n%)\n", "local function row(n)\n  gate_match(n)\n", 1)
+assert(replacements == 1, "expected the arcade_sync.lua row hook")
+local env = setmetatable({gate_match = gate_match}, {__index = _ENV})
+assert(load(fixture, "@tools/arcade_sync.lua", "t", env))()

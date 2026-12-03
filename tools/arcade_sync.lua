@@ -22,10 +22,13 @@
 -- CLEAR_FREE=1 zeroes the free enemy slots at the first Stage 1 update, as the PS2 has them. The arcade's spawners
 -- leave some fields as the slot's last user left them (the parent of a type 18/19 sub-24 part, the distance at +0x50),
 -- and what the attract left there depends on how long it ran (research/phase49, "Update 1118").
--- CLEAR_P2=1 zeroes P2's record (0x0C283794 + 0x280, 0x280 bytes) at the first Stage 1 update of a one-player game,
+-- CLEAR_P2=1 zeroes the absent player's record (P2: 0x0C283794 + 0x280, 0x280 bytes) at the first Stage 1 update of a one-player game,
 -- as the PS2 has it. The arcade leaves the attract demo's P2 there (its position depends on COIN_AT), and enemies that
 -- alternate their aim between the players (0x0C057430 toggles +0x9E when neither has flag 0x04000000) turn toward it
 -- (research/phase49, "Update 1900").
+-- START_STAGE=2,4,6 STAGE_STATE=path: test-only native later-stage entry
+-- using a stage-relative REPLAY created by research/phase53/export_stage.py.
+-- MATCH_STAGE_LOADER=1 matches the PS2 opening loader wait for diagnostic comparisons.
 -- TYPE13_LANE_TRACE=combat.txt matches the first type-13 plane's initial Y for the combat experiment.
 -- Its modified command timing makes that run unsuitable as the native arcade cadence reference.
 assert(emu.romname() == "ibara", "use the original Ibara arcade set (ibara)")
@@ -64,6 +67,21 @@ for line in io.lines(replay) do
 end
 assert(cfg.mode == "arcade", "export an Arcade replay with tools/replay_inputs.py")
 local total = cfg.updates[1]
+local stage_number = tonumber(os.getenv("START_STAGE") or "1")
+assert(stage_number and (stage_number == 1 or stage_number == 2 or stage_number == 4 or stage_number == 6), "invalid START_STAGE")
+local stage_state = os.getenv("STAGE_STATE")
+assert((stage_number ~= 1) == (stage_state ~= nil), "START_STAGE and STAGE_STATE must be set together")
+local stage_entry
+if stage_state then
+  assert(INJECT and not os.getenv("LOADER_GATES") and not CLEAR_FREE and not CLEAR_P2,
+    "later-stage entry needs injection and does not use the Stage 1 loader or attract-state corrections")
+  stage_entry = dofile("research/phase53/arcade_stage_entry.lua").open(sp, stage_number, stage_state,
+    {scene=SCENE, logic=LOGIC, script=SCRIPT, p1=P1, stride=STRIDE, seed=SEED, rank=RANK})
+end
+-- the side that started (replay_inputs.py "side": 0 P1, 1 P2)
+local start_side = stage_entry and stage_entry.side or ((cfg.side and cfg.side[1] or 0) & 1) + 1
+local sampled_player = P1 + (start_side - 1) * STRIDE
+local sampled_lives = stage_entry and 0x253 or LIVES
 local rank_path = os.getenv("RANK_TRACE")
 local ranks = {}
 if rank_path then
@@ -137,6 +155,7 @@ local function barrier(n, gate, cursor, name)
 end
 
 local function loader_barriers(n)
+  if stage_entry then stage_entry.loader(n) end
   barrier(n, opening, 0x0C1EEFDC, "FF27")
   barrier(n, type76, 0x0C1EEFF0, "type-76")
 end
@@ -165,12 +184,13 @@ local padlog = os.getenv("PADLOG") and assert(io.open(os.getenv("PADLOG"), "w"))
 if padlog then
   local pure = not INJECT and not os.getenv("LOADER_GATES") and not os.getenv("MATCH_RESIDENCY") and not KEEP_LIVES
     and not os.getenv("RANK_TRACE") and not os.getenv("TYPE13_LANE_TRACE") and not os.getenv("FRAMES_ADDR")
-    and not CLEAR_FREE and not CLEAR_P2
+    and not CLEAR_FREE and not CLEAR_P2 and not stage_entry
   padlog:write(string.format("# ibara arcade_sync padlog pure=%d replay=%s\n# frame p1 p2 coin (frame 0 = the coin)\n",
     pure and 1 or 0, replay))
 end
 
 local refresh, phase, base, last, opening = 0, "boot", nil, nil, false
+local warped = false
 local ENEMIES, BULLETS = 0x0C26CD40, 0x0C27E0FC  -- 192 x 0xB4, 256 x 0x54 (the PS2's pools)
 local function align_first_plane(n)
   if n ~= lane_update then return end
@@ -220,8 +240,8 @@ local function row(n)
     end
   end
   out:write(string.format("%d %08x %d %d %d %d %d %d %d %d %x %d %08x %d %d\n", n, sp:read_u32(SEED), sp:read_u8(SCENE),
-    sp:read_u32(LOGIC), sp:read_u32(P1 + 0x10) >> 16, sp:read_u32(P1 + 0x14) >> 16, sp:read_u32(P1 + SCORE),
-    en, bu, ty, sp:read_u32(RANK), sp:read_u8(P1 + LIVES), sp:read_u32(SCRIPT), sp:read_i16(CLOCK), refresh))
+    sp:read_u32(LOGIC), sp:read_u32(sampled_player + 0x10) >> 16, sp:read_u32(sampled_player + 0x14) >> 16, sp:read_u32(sampled_player + SCORE),
+    en, bu, ty, sp:read_u32(RANK), sp:read_u8(sampled_player + sampled_lives), sp:read_u32(SCRIPT), sp:read_i16(CLOCK), refresh))
 end
 local function finish()
   if combat then combat:close() end
@@ -238,22 +258,29 @@ end)
 frame = function()
   refresh = refresh + 1
   if refresh == COIN_AT then COIN:set_value(1); held[3] = 1 elseif refresh == COIN_AT + 8 then COIN:clear_value(); held[3] = 0 end
-  if refresh == COIN_AT + 60 then START[1]:set_value(1); held[1] = held[1] | 0x200
-  elseif refresh == COIN_AT + 68 then START[1]:clear_value(); held[1] = held[1] & ~0x200 end
-  if phase == "boot" and refresh > COIN_AT + 70 and sp:read_u8(SCENE) == 1 and not opening then
-    opening = true  -- the PS2 player usually holds shot through the opening: so does the arcade one
-    local a = input_at(0); set_word(1, a & 0x10)
+  if refresh == COIN_AT + 60 then START[start_side]:set_value(1); held[start_side] = held[start_side] | 0x200
+  elseif refresh == COIN_AT + 68 then START[start_side]:clear_value(); held[start_side] = held[start_side] & ~0x200 end
+  if phase == "boot" and stage_entry and not warped and refresh > COIN_AT + 60 then
+    warped = stage_entry.warp()
+    assert(warped or refresh < COIN_AT + 600, "native later-stage selector was not reached")
+    if warped then return end
   end
-  if phase == "boot" and refresh > COIN_AT + 60 and sp:read_u8(SCENE) == 2 then
+  if phase == "boot" and not stage_entry and refresh > COIN_AT + 70 and sp:read_u8(SCENE) == 1 and not opening then
+    opening = true  -- the PS2 player usually holds shot through the opening: so does the arcade one
+    local a, b = input_at(0); set_word(start_side, (start_side == 1 and a or b) & 0x10)
+  end
+  if phase == "boot" and refresh > COIN_AT + 60 and sp:read_u8(SCENE) == stage_number + 1 then
     phase = "feed"
-    if INJECT then
+    if stage_entry then
+      stage_entry.inject()
+    elseif INJECT then
       sp:write_u32(SEED, cfg.seed0[1])
       sp:write_u32(RANK, cfg.rank0[1])
       if FRAMES ~= 0 then sp:write_u32(FRAMES, cfg.frames0[1]) end
       -- auto-fire state: the PS2 record's +607..+613 are the arcade's +600..+606 (fired, hold, counter, period,
       -- rapid-fire timers; PS2 0x0013B380, arcade 0x0C062424)
-      if cfg.fire0 then for i = 1, 7 do sp:write_u8(P1 + 599 + i, cfg.fire0[i]) end end
-      sp:write_u32(P1 + 0x10, cfg.xy0[1]); sp:write_u32(P1 + 0x14, cfg.xy0[2])
+      if cfg.fire0 then for i = 1, 7 do sp:write_u8(sampled_player + 599 + i, cfg.fire0[i]) end end
+      sp:write_u32(sampled_player + 0x10, cfg.xy0[1]); sp:write_u32(sampled_player + 0x14, cfg.xy0[2])
     end
     if CLEAR_FREE then  -- free enemy slots as the PS2 has them at Stage 1: all zero
       for k = 0, 191 do
@@ -262,7 +289,8 @@ frame = function()
       end
     end
     if CLEAR_P2 then  -- the absent P2 as the PS2 has it: all zero
-      for o = 0, STRIDE - 4, 4 do sp:write_u32(P1 + STRIDE + o, 0) end
+      local absent = start_side == 1 and P1 + STRIDE or P1
+      for o = 0, STRIDE - 4, 4 do sp:write_u32(absent + o, 0) end
     end
     base = sp:read_u32(LOGIC); last = base
     row(0)
@@ -275,7 +303,7 @@ frame = function()
   if KEEP_LIVES then
     away = sp:read_u8(SCENE) < 2 and away + 1 or 0
     if away > 600 then finish(); return end
-  elseif sp:read_u8(SCENE) < 2 or refresh > COIN_AT + 60 + 4 * total + 20000 then finish(); return end
+  elseif (stage_entry and sp:read_u8(SCENE) ~= stage_number + 1) or sp:read_u8(SCENE) < 2 or refresh > COIN_AT + 60 + 4 * total + 20000 then finish(); return end
   local lg = sp:read_u32(LOGIC)
   if lg == last then return end
   last = lg

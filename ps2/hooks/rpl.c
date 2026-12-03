@@ -30,7 +30,7 @@
 #define FIELDS     19u /* pad words, player buttons, rank delta, bomb inhibition during loading */
 
 #define RPL_MAGIC  0x42464249u /* "IBFB" */
-#define RPL_FORMAT 24u          /* 24: RNG ARCADE's kind-18 explosion size; 23: RNG ARCADE's rose float phase and 16-bit bounded draws; 22: RNG ARCADE's other two effect allocators; 21: RNG ARCADE's script op 3 scroll term; 20: RNG ARCADE's effect allocation retries; 19: RNG ARCADE's depth-grid residue; 18: RNG ARCADE's cover-grid residue; 17: RNG ARCADE scales every bounded draw; 16: RNG ARCADE's bounded draws; 15: Black Label mixed rose merges; 14: SLOWDOWN ARCADE in Noir and Arrange; 13: RNG ARCADE's arcade draws (rng_arcade.c); 12: GAME SETTING options; 11: boss-clear roses; 10: checkpoints every 512 updates; 9: frames without an update; 8: bomb wait */
+#define RPL_FORMAT 25u          /* 25: RNG ARCADE's full-speed Left step on diagonals; 24: RNG ARCADE's kind-18 explosion size; 23: RNG ARCADE's rose float phase and 16-bit bounded draws; 22: RNG ARCADE's other two effect allocators; 21: RNG ARCADE's script op 3 scroll term; 20: RNG ARCADE's effect allocation retries; 19: RNG ARCADE's depth-grid residue; 18: RNG ARCADE's cover-grid residue; 17: RNG ARCADE scales every bounded draw; 16: RNG ARCADE's bounded draws; 15: Black Label mixed rose merges; 14: SLOWDOWN ARCADE in Noir and Arrange; 13: RNG ARCADE's arcade draws (rng_arcade.c); 12: GAME SETTING options; 11: boss-clear roses; 10: checkpoints every 512 updates; 9: frames without an update; 8: bomb wait */
 /* header + stream, below the memory card buffers (mcfile.c, 0x01E80000). The game's stage data grows up from about
  * 0x00980000 and reached 0x01740000 at Stage 4 in PCSX2: a buffer at 0x01700000 (K63-K66) was overwritten by Stage 4's
  * load and the recorder's header writes corrupted it, freezing the game after the Stage 3 boss. */
@@ -136,6 +136,9 @@ struct rpl_head {
 };
 #define CAMERA 0x00338DD4u
 #define PODS 0x0044C8A0u
+#ifdef RPL_EVEN_STAGE_TRACE
+#include "../../research/phase53/stage_entry_trace.h"
+#endif
 #define BG_SLOTS 0x00470A40u
 #define RPL_FORMAT2_SIZE __builtin_offsetof(struct rpl_head, target_cursor)
 #define RPL_FORMAT3_SIZE __builtin_offsetof(struct rpl_head, shot0)
@@ -838,6 +841,12 @@ u32 rpl_burst_kind18(void)
 	return !(play_pending || cur == RPL_PLAY) || HEAD->version >= 24u;
 }
 
+/* RNG ARCADE's diagonal Left step at the ship's full speed, as the arcade's 0x0C062100 (format 25) */
+u32 rpl_left_full(void)
+{
+	return !(play_pending || cur == RPL_PLAY) || HEAD->version >= 25u;
+}
+
 /* RNG ARCADE floats each rose with its slot's phase, as the arcade (format 23) */
 u32 rpl_rose_phase(void)
 {
@@ -1115,12 +1124,25 @@ void rpl_update(void)
 		const u32 u = HEAD->updates, tracing = cur == RPL_REC;
 #endif
 #ifdef RPL_XTRACE_LOADER
-		const u32 words = 12u, limit = 13000u;
+		const u32 words = 12u, limit = 21000u;
 #else
 		const u32 words = 8u, limit = 20000u;
 #endif
+#ifdef RPL_EVEN_STAGE_TRACE
+		u32 first = 0u;
+		volatile u32 *stage_row = tracing ? trace_even_stage_entry(u, &first) : 0;
+		if (first && cur == RPL_PLAY && EE_RAM(u8, SCENE) == RPL_EVEN_SYNC_SCENE &&
+		    HEAD->version < RPL_FORMAT)
+			HEAD->version = RPL_FORMAT;
+		const u32 trace_player = PS2_PLAYER_BASE + (HEAD->start_side & 1u) * PS2_PLAYER_STRIDE;
+		if (stage_row || (tracing && u < limit)) {
+			volatile u32 *c = stage_row ? stage_row : (volatile u32 *)(TRACE_LO + u * words * 4u);
+			u32 k, en = 0, ty = 0, bu = 0;
+#else
+		const u32 trace_player = PS2_PLAYER_BASE;
 		if (tracing && u < limit) {
 			u32 *c = (u32 *)(TRACE_LO + u * words * 4u), k, en = 0, ty = 0, bu = 0;
+#endif
 			for (k = 0; k < 192u; k++)
 				if (EE_RAM(u32, 0x0045A840u + k * 0xB4u) & 0x80000000u) {
 					en++;
@@ -1130,9 +1152,9 @@ void rpl_update(void)
 				bu += (EE_RAM(u32, PS2_BULLETS_BASE + k * PS2_BULLET_STRIDE) & 0x80000000u) != 0u;
 			c[0] = EE_RAM(u32, SEED);
 			c[1] = (u32)EE_RAM(u8, SCENE) << 24 | (EE_RAM(u32, TICK) & 0xFFFFFFu);
-			c[2] = (EE_RAM(u32, PS2_PLAYER_BASE + PS2_PLAYER_X) & 0xFFFF0000u) |
-			       (EE_RAM(u32, PS2_PLAYER_BASE + PS2_PLAYER_Y) >> 16);
-			c[3] = EE_RAM(u32, PS2_PLAYER_BASE + PS2_PLAYER_SCORE);
+			c[2] = (EE_RAM(u32, trace_player + PS2_PLAYER_X) & 0xFFFF0000u) |
+			       (EE_RAM(u32, trace_player + PS2_PLAYER_Y) >> 16);
+			c[3] = EE_RAM(u32, trace_player + PS2_PLAYER_SCORE);
 			c[4] = en;
 			c[5] = bu;
 			c[6] = ty;
@@ -1160,6 +1182,11 @@ void rpl_update(void)
 				h[3] = s8;
 				h[4] = sc;
 			}
+#ifdef RPL_EVEN_STAGE_TRACE /* TEST: the stage rows also in the whole-run trace, so it has no gap */
+			if (stage_row && tracing && u < limit)
+				for (k = 0; k < 12u; k++)
+					((u32 *)(TRACE_LO + u * 48u))[k] = c[k];
+#endif
 #endif
 #ifdef RPL_XTRACE_COMBAT
 			trace_combat(u);
@@ -1344,7 +1371,28 @@ static u32 gate(u32 kind, u32 arg)
 	return real;
 }
 
+#ifdef RPL_EVEN_STAGE_TRACE
+u32 rpl_gate_res(u32 type, u32 caller)
+{
+	const u32 ready = gate(G_RES, type & 0xFFFFu);
+	if (cur == RPL_PLAY && EE_RAM(u8, SCENE) == RPL_EVEN_SYNC_SCENE && (type == 37u || type == 38u)) {
+		volatile u32 *trace = (volatile u32 *)0x01A78000u;
+		const u32 n = trace[0];
+		if (n < 128u) {
+			trace[1u + n * 4u] = rpl_stat[0];
+			trace[2u + n * 4u] = type;
+			trace[3u + n * 4u] = caller;
+			trace[4u + n * 4u] = ready;
+			trace[0] = n + 1u;
+		}
+	}
+	return ready;
+}
+#define STAGE_TRACE_CALLER "	move $a1,$ra\n"
+#else
 u32 rpl_gate_res(u32 type) { return gate(G_RES, type & 0xFFFFu); }
+#define STAGE_TRACE_CALLER ""
+#endif
 u32 rpl_gate_bg(void) { return gate(G_BG, 0); }
 u32 rpl_gate_queue(void) { return gate(G_QUEUE, 0); }
 u32 rpl_gate_queues(void) { return gate(G_QUEUES, 0); }
@@ -1397,7 +1445,7 @@ u32 rpl_queue_poll(u32 ready)
 	".globl " name "\n" name ":\n" \
 	"	addiu $sp,$sp,-0xB0\n	sq $ra,0x00($sp)\n	sq $s0,0x10($sp)\n	sq $s1,0x20($sp)\n" \
 	"	sq $s2,0x30($sp)\n	sq $s3,0x40($sp)\n	sq $s4,0x50($sp)\n	sq $s5,0x60($sp)\n" \
-	"	sq $s6,0x70($sp)\n	sq $s7,0x80($sp)\n	sq $fp,0x90($sp)\n	jal " fn "\n	sq $gp,0xA0($sp)\n" \
+	"	sq $s6,0x70($sp)\n	sq $s7,0x80($sp)\n	sq $fp,0x90($sp)\n" STAGE_TRACE_CALLER "	jal " fn "\n	sq $gp,0xA0($sp)\n" \
 	"	lq $gp,0xA0($sp)\n	lq $fp,0x90($sp)\n	lq $s7,0x80($sp)\n	lq $s6,0x70($sp)\n" \
 	"	lq $s5,0x60($sp)\n	lq $s4,0x50($sp)\n	lq $s3,0x40($sp)\n	lq $s2,0x30($sp)\n" \
 	"	lq $s1,0x20($sp)\n	lq $s0,0x10($sp)\n	lq $ra,0x00($sp)\n	jr $ra\n	addiu $sp,$sp,0xB0\n"

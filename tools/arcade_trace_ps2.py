@@ -14,7 +14,7 @@ TRACE = 0x01900000
 REPLAY = 0x01D00000
 REPLAY_LIMIT = 0x180000
 ROW = struct.Struct("<12I")
-LIMIT = 13000
+LIMIT = 21000
 COMBAT = 0x01A00000
 COMBAT_START, COMBAT_ROWS, COMBAT_SLOTS = 600, 200, 32
 COMBAT_HEADER = struct.Struct("<3I")
@@ -65,6 +65,8 @@ def main() -> None:
     extra.add_argument("--combat", action="store_true", help="export the extra RPL_XTRACE_COMBAT records")
     extra.add_argument("--opening", action="store_true", help="export the extra RANK_OPENING_TRACE records")
     parser.add_argument("--rng-calls", action="store_true", help="export the extra ARCADE_TRACE_RNG records")
+    parser.add_argument("--partial", action="store_true",
+                        help="a playback that stopped early (e.g. relabelled to a newer format): export to the first missing row")
     args = parser.parse_args()
 
     ram = load_ee(args.state)
@@ -77,6 +79,8 @@ def main() -> None:
     for n in range(min(updates, LIMIT)):
         seed, st, xy, score, en, bu, types, rank, cursor, scroll, wait, marker = ROW.unpack_from(ram, TRACE + n * ROW.size)
         if marker != n + 1:
+            if args.partial and n:
+                break
             parser.error(f"missing RPL_XTRACE_LOADER row {n}")
         signed_scroll = scroll if scroll < 0x80000000 else scroll - 0x100000000
         trace.append(f"{n} {seed:08x} {st >> 24} {st & 0xffffff} {xy >> 16} {xy & 0xffff} "

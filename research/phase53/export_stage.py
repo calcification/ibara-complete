@@ -1,0 +1,136 @@
+#!/usr/bin/env python3
+"""Export one stage's PS2 entry state, input slice and per-update trace."""
+import argparse
+import struct
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path[:0] = [str(ROOT / "scripts"), str(ROOT / "tools")]
+from p2s_tools import load_ee
+from replay_check import MAGIC, adler
+from replay_inputs import HEAD, HELD, decode, runs
+
+REPLAY = 0x01D00000
+ENTRY = 0x01A80000
+ROWS = 0x01A10000
+TRACE = 0x01900000
+ROW = struct.Struct("<12I")
+PLAYER_STRIDE = 0x290
+
+
+def export_stage(state, stage, count, out, recorded_version):
+    ram = load_ee(state)
+    header = HEAD.unpack_from(ram, REPLAY)
+    if header[0] != MAGIC or header[6] != 0 or header[11] != 0:
+        raise ValueError("expected an Arcade Normal replay")
+    replay = bytearray(ram[REPLAY:REPLAY + header[3] + header[4]])
+    if recorded_version is not None:
+        struct.pack_into("<I", replay, 8, recorded_version)
+    if adler(replay[8:]) != header[1]:
+        raise ValueError("use the original recorded version for an in-RAM stage-boundary override")
+    gates = []
+    fields, _, _ = decode(replay, loader_gates=gates)
+    if len(fields) != header[5]:
+        raise ValueError("incomplete input stream")
+
+    slot = (stage - 2) // 2
+    entry = ENTRY + slot * 0x800
+    magic, update, scene, tick, seed, rank, script, scroll = struct.unpack_from("<8I", ram, entry)
+    if magic != 0x45535431 or scene != stage + 1:
+        raise ValueError("the trace has no requested stage entry")
+    if update + count > len(fields):
+        raise ValueError("requested stage window extends past the input recording")
+    players = [entry + 32 + i * PLAYER_STRIDE for i in range(2)]
+    active = [i for i, addr in enumerate(players) if struct.unpack_from("<I", ram, addr)[0] & 0x80000000]
+    if len(active) != 1:
+        raise ValueError(f"expected one active ship at entry, got {active}")
+    side = active[0]
+    player = players[side]
+    x, y = struct.unpack_from("<2I", ram, player + 0x10)
+    score, = struct.unpack_from("<I", ram, player + 0x280)
+    data = {
+        "stage": (stage,), "update": (update,), "side": (side + 1,), "tick": (tick,),
+        "seed": (seed,), "rank": (rank,), "xy": (x, y), "score": (score,),
+        "fighter": struct.unpack_from("<3I", ram, player + 4),
+        "stock": tuple(ram[player + 0x25A:player + 0x25F]),
+        "fire": tuple(ram[player + 0x25F:player + 0x266]),
+        "pod_count": (ram[player + 0x27B],),
+        "weapon": tuple(ram[player + 0x26D:player + 0x270]),
+        "invincible": (ram[player + 0x27A],),
+        "script": (script,), "scroll": (scroll,),
+    }
+
+    if 0x00100000 <= script <= len(ram) - 96:
+        for address in range(script + 2, script + 88, 2):
+            if struct.unpack_from("<H", ram, address)[0] == 0xFF0F:
+                data["layers"] = struct.unpack_from("<2H", ram, address + 2)
+                break
+    residue = 0x01A70000 + slot * 0x200
+    data["counter"] = tuple(ram[residue:residue + 192])
+    data["counter2"] = tuple(ram[residue + 192:residue + 384])
+    pod_base = entry + 32 + 2 * PLAYER_STRIDE + side * 0x90
+    for pod in range(3):
+        address = pod_base + pod * 0x30
+        data[f"pod{pod}"] = struct.unpack_from("<9I4HI", ram, address)
+
+    trace = []
+    start_scroll = None
+    for offset in range(count):
+        # the stage slot holds 2,400 rows; later ones come from the whole-run trace (RPL_XTRACE_LOADER, 0x01900000)
+        record = ROW.unpack_from(ram, ROWS + slot * 0x20000 + offset * ROW.size if offset < 2400
+                                 else TRACE + (update + offset) * ROW.size)
+        rand, st, xy, pts, en, bu, types, rk, cursor, clock, waiting, marker = record
+        if st >> 24 != scene or marker != update + offset + 1:
+            raise ValueError(f"missing Stage {stage} trace at route update {update + offset}")
+        if start_scroll is None and cursor + 4 <= len(ram) and struct.unpack_from("<H", ram, cursor + 2)[0] == 0xFF06:
+            start_scroll = offset
+        trace.append(f"{offset} {rand:08x} {scene} {st & 0xffffff} {xy >> 16} {xy & 0xffff} "
+                     f"{pts} {en} {bu} {types} {rk:x} {cursor:08x} {clock >> 16} {clock:08x} {waiting}\n")
+
+    if start_scroll is not None:
+        data["scroll_command"] = (start_scroll,)
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "stage.state").write_text("".join(f"{key} {' '.join(map(str, values))}\n" for key, values in data.items()))
+    (out / "ps2.txt").write_text("".join(trace))
+    with (out / "gates.tsv").open("w") as stream:
+        stream.write("update\tkind\targ\tready\n")
+        for gate_update, kind, arg, ready in gates:
+            if update <= gate_update < update + count:
+                stream.write(f"{gate_update - update}\t{kind}\t{arg}\t{ready}\n")
+    if stage == 2:
+        size, = struct.unpack_from("<I", ram, 0x01A78000)
+        if 0 < size <= 128:
+            with (out / "residency.tsv").open("w") as stream:
+                stream.write("update\ttype\tcaller\tready\n")
+                for index in range(size):
+                    gate_update, kind, ra, ready = struct.unpack_from("<4I", ram, 0x01A78004 + index * 16)
+                    stream.write(f"{gate_update - update}\t{kind}\t{ra - 8:08x}\t{ready}\n")
+    draws, = struct.unpack_from("<I", ram, 0x01B40000)
+    if 0 < draws <= 4000:
+        with (out / "rng.tsv").open("w") as stream:
+            stream.write("native_tick\tcaller\tseed_after\targument\n")
+            for index in range(draws):
+                draw_tick, ra, after, arg = struct.unpack_from("<4I", ram, 0x01B40010 + index * 16)
+                stream.write(f"{draw_tick}\t{ra - 8:08x}\t{after:08x}\t{arg:08x}\n")
+    words = [(row[HELD[0]], row[HELD[1]]) for row in fields[update:update + count]]
+    (out / "inputs.txt").write_text(f"mode arcade\nupdates {count}\n" + "".join(f"R {n} {a} {b}\n" for n, (a, b) in runs(words)))
+    print(f"Stage {stage}, P{side + 1}, route update {update}, native tick {tick}, {count} inputs, {data['pod_count'][0]} pods")
+
+
+def main():
+    cli = argparse.ArgumentParser(description=__doc__)
+    cli.add_argument("state", type=Path)
+    cli.add_argument("stage", type=int, choices=(2, 4, 6))
+    cli.add_argument("out", type=Path)
+    cli.add_argument("--count", type=int, default=1200, choices=range(1, 21001), metavar="N")
+    cli.add_argument("--recorded-version", type=int)
+    args = cli.parse_args()
+    try:
+        export_stage(args.state, args.stage, args.count, args.out, args.recorded_version)
+    except (OSError, ValueError, struct.error) as exc:
+        cli.error(str(exc))
+
+
+if __name__ == "__main__":
+    main()

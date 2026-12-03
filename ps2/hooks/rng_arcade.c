@@ -80,6 +80,7 @@ u32 rpl_effect_pools(void);
 u32 rpl_rose_phase(void);
 u32 rpl_rng_wide(void);
 u32 rpl_burst_kind18(void);
+u32 rpl_left_full(void);
 
 static u32 scale_all; /* rpl_rng_scale_all, sampled each frame */
 static u32 rng_wide;  /* rpl_rng_wide: a bounded draw keeps 16 bits, as the arcade's rand_n (n > 0xFFFF) */
@@ -266,6 +267,21 @@ s32 effect_alloc_retry(s32 n)
  * arcade and 1 on the PS2 (Stage 1 update 2386, L6). With RNG ARCADE the padding holds the high half of that word. */
 #define BURST_SIZE18 0x00201134u
 #define BURST_NEXT   0x00201140u
+
+/* The ship's step toward lower y (the Left input). For a diagonal the arcade's movement (0x0C0621D0) scales the speed
+ * (0x0C058060(48, speed), about 0.83) and passes it to the Left step 0x0C062100, which keeps it for the camera push
+ * but moves the ship by its full speed (+0x1C) all the same; the Right step 0x0C062040 moves by the argument. The
+ * port's Left step 0x0013B930 moves by the argument (a1), so on Up+Left and Down+Left the arcade's ship covers 2.25 px
+ * per update where the PS2's covers 1.87 (Dyne, route M1 Stage 1 update 499, P2). With RNG ARCADE the step's first
+ * eight words load the full speed into a3, which nothing reads before 0x0013B998, and subtract that; a1 stays the
+ * argument for the camera. Replay format 25 (rpl_left_full). */
+#define LEFT_STEP 0x0013B94Cu
+static const u32 left_port[8] = {0x3C030045u, 0x00C83021u, 0x2463C388u, 0x00063100u,
+				 0x00862021u, 0x00663021u, 0x8C830000u, 0x00651823u};
+static const u32 left_arcade[8] = {0x00C83021u, /* addu a2,a2,t0 */ 0x00063100u, /* sll a2,a2,4 */
+				   0x00862021u, /* addu a0,a0,a2: &ship.y */ 0x2486FFF4u, /* addiu a2,a0,-12: &ship+8 */
+				   0x8C870008u, /* lw a3,8(a0): the speed +0x1C */ 0x8C830000u, /* lw v1,0(a0) */
+				   0x00000000u, 0x00671823u /* subu v1,v1,a3 */};
 
 /* The other two effect allocators, as the arcade's 0x0C0AA630 (EFFECT_ALLOC2) and 0x0C0AA550 (EFFECT_ALLOC3): n slots
  * from the free cursor up to 0x1FF (word 0 clear), then from a second cursor among live slots whose flags have a bit
@@ -533,6 +549,18 @@ void rng_arcade_frame(void)
 				EE_RAM(u32, at[i] + 4u) = EFFECT_ENTRY1;
 				changed = 1;
 			}
+		}
+	}
+	{ /* the Left step at full speed */
+		const u32 *want = on && rpl_left_full() ? left_arcade : left_port;
+		const u32 *other = want == left_arcade ? left_port : left_arcade;
+		u32 i, is_other = 1;
+		for (i = 0; i < 8u; i++)
+			is_other &= EE_RAM(u32, LEFT_STEP + i * 4u) == other[i];
+		if (is_other) {
+			for (i = 0; i < 8u; i++)
+				EE_RAM(u32, LEFT_STEP + i * 4u) = want[i];
+			changed = 1;
 		}
 	}
 	{ /* kind 18's explosion size, read past the table as the arcade does (data: no flush) */

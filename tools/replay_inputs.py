@@ -112,10 +112,11 @@ def export_one(name: str, data: bytes, out_dir: Path, check: bool = True):
     rec["start_side"] = struct.unpack_from("<I", data, START_SIDE)[0] if version >= 5 else 0
     rec["players"] = [int(struct.unpack_from("<I", data, PLAYERS0 + p * PLAYER_STRIDE)[0] != 0) for p in range(2)]
     if not rec["practice"]:  # Noir: tools/mame_replay.lua (ibarablk); Arcade: tools/arcade_sync.lua (ibara)
-        xy = struct.unpack_from("<2I", data, PLAYERS0 + 0x10)
+        me = PLAYERS0 + (rec["start_side"] & 1) * PLAYER_STRIDE  # the record of the side that started
+        xy = struct.unpack_from("<2I", data, me + 0x10)
         lines = [f"mode {rec['mode']}", f"seed0 {h[15]}", f"frames0 {h[16]}", f"xy0 {xy[0]} {xy[1]}",
                  f"rank0 {struct.unpack_from('<I', data, RANK0)[0]}",
-                 "fire0 " + " ".join(str(b) for b in data[PLAYERS0 + 607:PLAYERS0 + 614]),
+                 "fire0 " + " ".join(str(b) for b in data[me + 607:me + 614]),
                  f"side {rec['start_side']}", f"tick0 {rec['tick0']}", f"players {rec['players'][0]} {rec['players'][1]}",
                  f"fighter {h[13]} {h[14]}", f"updates {len(fields)}"]
         lines += [f"check {c['update']} {c['score']}" for c in checks]
