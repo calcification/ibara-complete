@@ -1072,7 +1072,7 @@ def _arcade_config_sites(built: dict, rank_gauge: bool) -> None:
             built["words"] = [(place, addr, image[addr + row_size] if start <= addr < start + 6 * row_size else word)
                               for place, addr, word in built["words"]]
 
-    exit_row = 11 + rank_gauge
+    exit_row = 10 + rank_gauge  # rows 0-5, RANK GAUGE, FIGHTER TYPE, KEY CONFIG, AUTO BOMB, HEALTH BARS, EXIT (options.c cfg_set_noir)
     built["sites"] = [site for site in built["sites"] if site[0] not in replace]
     built["sites"] += [
         (0x001CBFE4, 0x2A420009, 0x2A420000 | exit_row + 1),

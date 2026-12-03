@@ -19,6 +19,25 @@ spec.loader.exec_module(hooks)
 pn = hooks.build_pnach
 
 
+class ArcadeConfigTests(unittest.TestCase):
+    def test_exit_row_is_the_first_exit_label(self):
+        # ARCADE MODE > CONFIG: the accept dispatcher's EXIT row (0x001CC290) and the row count must match the first
+        # EXIT label in options.c cfg_label, with and without the RANK GAUGE row (rows after it shift up by one).
+        import copy
+        base, _note = hooks._load_hook("kuro")
+        for rank_gauge in (True, False):
+            built = copy.deepcopy(base)
+            hooks._arcade_config_sites(built, rank_gauge)
+            image = {addr: word for _place, addr, word in built["words"]}
+            label = built["syms"]["cfg_label"]
+            rows = [image.get(label + 4 * i) for i in range(16)]
+            exit_row = rows.index(0x00301C50)
+            sites = {a: w for a, _o, w in built["sites"]}
+            self.assertEqual(sites[0x001CC290], 0x24020000 | exit_row, f"rank_gauge={rank_gauge}")
+            self.assertEqual(sites[0x001CC1FC], 0x24020000 | exit_row)
+            self.assertEqual(sites[0x001CBFE4], 0x2A420000 | (exit_row + 1))
+
+
 class EncodingTests(unittest.TestCase):
     def test_jal_encoding_matches_retail_site_preimage(self):
         # 0x0012E62C is documented (phase09) as `jal 0x0012AC60`.
