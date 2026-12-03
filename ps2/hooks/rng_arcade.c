@@ -55,6 +55,12 @@
 #define COVER_SEEN  0x001246FCu /* addu a1,t0,a1; lw a1,0(a1): grid 1, 0x00124690 */
 #define DEPTH_NEAR  0x00137CACu /* addu a1,a2,a1; lw a1,0(a1): grid 2, the depth lookup 0x00137B20 (nearer layer) */
 #define DEPTH_FAR   0x00137D30u /* addu a1,a1,a2; lw a1,0(a1): grid 2, 0x00137B20 */
+#define EFFECT_ALLOC 0x00120890u /* effect slots: n from the cursor (gp-28172) up to 0x1FF, the count found or 0 */
+#define EFFECT_FULL  0x0012091Cu /* sh v0,-28172(gp): a failed scan sets the cursor to 0x200 */
+#define EFFECT_FULL_WORD 0xA78291F4u
+#define BURST_A     0x0011F9DCu /* jal EFFECT_ALLOC in the two type-23 bursts (the second is 0x0011FB60) */
+#define BURST_B     0x0011FBD0u
+#define EFFECT_ALLOC_CALL 0x0C048224u
 #define DEPTH_PTS   0x00179F48u /* addu v1,a0,v1; lw v1,0(v1): grid 2, a 13-point check (arcade 0x0C07F800) */
 
 extern u32 kuro_on;
@@ -64,6 +70,7 @@ u32 rpl_rng_bound(void);
 u32 rpl_rng_scale_all(void);
 u32 rpl_grid_residue(void);
 u32 rpl_depth_residue(void);
+u32 rpl_effect_retry(void);
 
 static u32 scale_all; /* rpl_rng_scale_all, sampled each frame */
 
@@ -202,6 +209,20 @@ static void flush_caches(void)
 		      "memory");
 }
 
+/* in place of the bursts' call of EFFECT_ALLOC: as the arcade's bursts 0x0C0AAFE0 and 0x0C0AB100, a failed allocation is
+ * retried with half the count until it is 0 */
+s32 effect_alloc_retry(s32 n)
+{
+	s32 c = (s16)n;
+	while (c) {
+		const s32 got = ((s32(*)(s32))EFFECT_ALLOC)(c);
+		if (got)
+			return got;
+		c /= 2;
+	}
+	return 0;
+}
+
 /* the cell's add and load at a as the port's (add, load), or the jal to entry with the add in its delay slot; returns
  * 1 when the words changed */
 static u32 swap_cover(u32 a, u32 arcade, u32 add, u32 load, void (*entry)(void))
@@ -274,6 +295,21 @@ void rng_arcade_frame(void)
 		changed |= swap_cover(DEPTH_NEAR, depth, 0x00C52821u, 0x8CA50000u, cover_a1_entry);
 		changed |= swap_cover(DEPTH_FAR, depth, 0x00A62821u, 0x8CA50000u, cover_a1_entry);
 		changed |= swap_cover(DEPTH_PTS, depth, 0x00831821u, 0x8C630000u, cover_v1_entry);
+	}
+	{ /* effect allocation as the arcade's: a failure leaves the cursor, and the bursts retry with half */
+		const u32 retry = on && rpl_effect_retry();
+		const u32 call = 0x0C000000u | (((u32)effect_alloc_retry >> 2) & 0x03FFFFFFu);
+		const u32 want[3] = {retry ? 0u : EFFECT_FULL_WORD, retry ? call : EFFECT_ALLOC_CALL,
+				     retry ? call : EFFECT_ALLOC_CALL};
+		const u32 other[3] = {retry ? EFFECT_FULL_WORD : 0u, retry ? EFFECT_ALLOC_CALL : call,
+				      retry ? EFFECT_ALLOC_CALL : call};
+		const u32 at[3] = {EFFECT_FULL, BURST_A, BURST_B};
+		u32 i;
+		for (i = 0; i < 3u; i++)
+			if (EE_RAM(u32, at[i]) == other[i]) {
+				EE_RAM(u32, at[i]) = want[i];
+				changed = 1;
+			}
 	}
 	if (changed)
 		flush_caches();

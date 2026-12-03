@@ -444,7 +444,27 @@ saves what it uses so it fits any site), and the mask doubles to 256 bytes (`IBA
 
 **Result.** On L6, seed, score, enemy and bullet counts stay identical through update 1499 (1368 before).
 
-**Next: update 1500.** The seed differs with score and counts still equal.
+### Update 1500: effect slots when the table is full (K100, replay format 20)
+
+At update 1500 the arcade makes 142 draws and the PS2 133; the PS2 makes the missing 9 at the start of 1501. Both
+start the same type-23 burst (arcade 0x0C0AAFE0, PS2 0x0011FB60): a count `n / 2 + (rand() * n >> 16) + 1`, then the
+effect-slot allocator for that many slots (arcade 0x0C0AA710, PS2 0x00120890: free slots from a cursor up to 0x1FF).
+The table is nearly full here and the allocation fails. The two games then part:
+
+| | Arcade | PS2 |
+| --- | --- | --- |
+| Allocator, scan runs off the end | returns 0, cursor unchanged | returns 0, cursor set to 0x200 ("full") |
+| Burst, allocation failed | retries with half the count until 0 (0x0C0AB020, 0x0C0AB158) | gives up (0x0011F9EC, 0x0011FBE0) |
+
+So the arcade gets 3 particles (9 draws) at the second try, and the PS2 none. With RNG ARCADE (replay format 20,
+`rpl_effect_retry`) both PS2 bursts call `effect_alloc_retry` (rng_arcade.c), which halves and retries as the arcade
+does, and the allocator's failure path no longer stores 0x200 (0x0012091C becomes a nop).
+
+**Result.** On L6 the seed stays identical through update 2034 (1499 before), and seed, score, enemy and bullet counts
+through 2019 (enemy counts also differ at 355-356: the type-76 residency spot, see above).
+
+**Next: update 2020.** The enemy counts differ for two updates (2020-2021), then bullets from 2027 and the seed from
+2035.
 
 ### Stale enemy fields depend on how long the attract ran
 
