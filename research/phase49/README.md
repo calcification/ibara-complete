@@ -413,14 +413,38 @@ With RNG ARCADE the PS2's two cover loads (0x00124864 and 0x001246FC: the add an
 `cover_fire_entry` / `cover_seen_entry` (rng_arcade.c), with the add in the delay slot. A zero cell in rows 10-15
 reads as 1 where the arcade's is nonzero. The hook keeps a 128-byte mask, a bit per row (10-15) for each layer and
 column, not the bytes. The patch carries zeros there: the patcher computes the mask from the user's `ibara_u4`, which
-it now requires (`--ibara-rom`), and writes it after the tag `IBARA-GRID-01` (`build_black_label_iso.py --ibara-rom`
-does the same). Without the mask the hook acts as the port. It is switched each frame like the draws, from replay format 18 (`rpl_grid_residue`).
+it now requires (`--ibara-rom`), and writes it after the tag `IBARA-GRID-02` (`build_black_label_iso.py --ibara-rom`
+does the same; the tag was `IBARA-GRID-01`, 128 bytes, before K99). Without the mask the hook acts as the port. It is switched each frame like the draws, from replay format 18 (`rpl_grid_residue`).
 
 **Result.** On L6, seed, score, enemy and bullet counts stay identical through update 1368 (1117 before). A trace
 build that wrote the flash words into the PS2 grid gave the same 1368.
 
-**Next: update 1369.** The PS2 scores 10 points the arcade does not (9,640 against 9,630 at 1369, 9,660 against
-9,650 at 1370) and makes one draw more: an extra hit on the PS2.
+### Update 1369: the depth grid's boot residue (K99, replay format 19)
+
+At update 1369 the PS2 scores 10 points the arcade does not. Draws, enemy and shot tables (trace disc at stage tick
+1928; MAME dumps of the enemies, both shot tables and the hitbox table at ticks 1688/1689):
+
+* The first six PS2 draws of 1369 are the arcade's six of 1370, then the PS2 adds a type-23 burst and a hit marker.
+* One enemy differs: slot 37, a type-19 sub-33 part from update 1118, loses a hit point on the PS2 only.
+* Its position matches (x 0x00DE4000, y 0x02A64000: row 10). The eight player shots match too (in other slots).
+
+The arcade's shot test 0x0C05E6E0 (shots 0x0C285318 against enemies 191 down to 0) skips an enemy unless flag
+0x02000000 is set and byte +0xA9 >= +0xAB. Slot 37 has +0xA9 = 4 on both sides; +0xAB is 3 on the PS2 and 10 on the
+arcade. A MAME write tap shows 0x0C0A6934 (in 0x0C0A68C0, every update for every enemy) storing +0xAB =
+0x0C065A70(x, y). That lookup (PS2 0x00137B20) walks the layers and returns a layer's priority where its cell in a
+second grid, 0x0C393084 (PS2 0x004754E0, right after the cover grid), is nonzero. The boot loader's copy ends at
+0x0C39508C, just past this grid, and the background writes its rows 0-9 only, so rows 10-15 hold flash bytes from
+0x193084 on, as in the cover grid. On the arcade slot 37 is "behind" layer 10 and shots pass through it; on the PS2
+it is not.
+
+The arcade reads the grid in two places: 0x0C065A70 (two loads, PS2 0x00137CAC and 0x00137D30) and 0x0C07F800 (PS2
+0x00179F48). With RNG ARCADE all five PS2 loads of the two grids go through one cell routine (`cover_cell`, which
+saves what it uses so it fits any site), and the mask doubles to 256 bytes (`IBARA-GRID-02`): grid 1 from flash
+0x021068, grid 2 from 0x193084. The grid-2 sites are switched from replay format 19 (`rpl_depth_residue`).
+
+**Result.** On L6, seed, score, enemy and bullet counts stay identical through update 1499 (1368 before).
+
+**Next: update 1500.** The seed differs with score and counts still equal.
 
 ### Stale enemy fields depend on how long the attract ran
 

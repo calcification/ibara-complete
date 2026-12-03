@@ -152,12 +152,13 @@ IBARA_SET = (("ibara_u4", IBARA_U4_SIZE, IBARA_U4_CRC),  # program
              ("u23", 0x400000, 0xEE5E585D),               # sound
              ("u24", 0x400000, 0xF0AA3CB6))               # sound
 
-# RNG ARCADE's cover grid (ps2/hooks/rng_arcade.c, research/phase49 "Update 1118"): the arcade's grid 0x0C221068 (8
-# layers x 16 columns x 16 rows of words) keeps, in rows 10-15, the program bytes the boot loader copied there through
-# the flash mirror: flash offset 0x021068 on. The hook holds which of those words are nonzero, a bit per row for each
-# layer and column (128 bytes), after GRID_TAG; the patch carries zeros there.
-GRID_TAG = b"IBARA-GRID-01\0\0\0"
-GRID_FLASH = 0x021068
+# RNG ARCADE's background grids (ps2/hooks/rng_arcade.c, research/phase49 "Update 1118", "Update 1369"): the arcade's
+# grids 0x0C221068 (cover) and 0x0C393084 (depth), each 8 layers x 16 columns x 16 rows of words, keep in rows 10-15
+# the program bytes the boot loader copied there through the flash mirror (flash offsets 0x021068 and 0x193084 on). The
+# hook holds which of those words are nonzero, a bit per row for each grid, layer and column (256 bytes), after
+# GRID_TAG; the patch carries zeros there.
+GRID_TAG = b"IBARA-GRID-02\0\0\0"
+GRID_FLASH = (0x021068, 0x193084)
 
 
 def _rom_files(path, sizes):
@@ -208,13 +209,14 @@ def read_ibara_program(path):
 
 
 def grid_residue(program):
-    """The 128-byte nonzero mask of the cover grid's rows 10-15 (GRID_TAG) from ibara_u4."""
-    out = bytearray(128)
-    for lc in range(128):
-        for r in range(6):
-            a = GRID_FLASH + 4 * (lc * 16 + 10 + r)
-            if any(program[a:a + 4]):
-                out[lc] |= 1 << r
+    """The 256-byte nonzero mask of the two grids' rows 10-15 (GRID_TAG) from ibara_u4."""
+    out = bytearray(256)
+    for g, base in enumerate(GRID_FLASH):
+        for lc in range(128):
+            for r in range(6):
+                a = base + 4 * (lc * 16 + 10 + r)
+                if any(program[a:a + 4]):
+                    out[g * 128 + lc] |= 1 << r
     return bytes(out)
 
 

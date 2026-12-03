@@ -50,10 +50,12 @@
 #define LIBRARY_RAND_WORD 0x27BDFFF0u /* addiu sp,sp,-16 */
 #define BOUND_CALL 0x00111050u       /* rand(n): jal 0x00160310, the remainder (delay slot: a0 = seed >> 16) */
 #define BOUND_CALL_WORD 0x0C0580C4u
-#define COVER_FIRE  0x00124864u /* addu a2,t1,a2; lw a2,0(a2): the cell, in the fire check 0x001247F0 */
-#define COVER_FIRE_WORDS 0x01263021u, 0x8CC60000u
-#define COVER_SEEN  0x001246FCu /* addu a1,t0,a1; lw a1,0(a1): the cell, in 0x00124690 */
-#define COVER_SEEN_WORDS 0x01052821u, 0x8CA50000u
+/* the cover grids' cell loads (an add of base and offset, then the load): switched with RNG ARCADE */
+#define COVER_FIRE  0x00124864u /* addu a2,t1,a2; lw a2,0(a2): grid 1, the fire check 0x001247F0 */
+#define COVER_SEEN  0x001246FCu /* addu a1,t0,a1; lw a1,0(a1): grid 1, 0x00124690 */
+#define DEPTH_NEAR  0x00137CACu /* addu a1,a2,a1; lw a1,0(a1): grid 2, the depth lookup 0x00137B20 (nearer layer) */
+#define DEPTH_FAR   0x00137D30u /* addu a1,a1,a2; lw a1,0(a1): grid 2, 0x00137B20 */
+#define DEPTH_PTS   0x00179F48u /* addu v1,a0,v1; lw v1,0(v1): grid 2, a 13-point check (arcade 0x0C07F800) */
 
 extern u32 kuro_on;
 u32 rpl_game_opts(void);
@@ -61,6 +63,7 @@ u32 rpl_rng_calls(void);
 u32 rpl_rng_bound(void);
 u32 rpl_rng_scale_all(void);
 u32 rpl_grid_residue(void);
+u32 rpl_depth_residue(void);
 
 static u32 scale_all; /* rpl_rng_scale_all, sampled each frame */
 
@@ -126,46 +129,60 @@ __asm__(
 	".set pop\n"
 );
 
-/* rows 10..15 of the arcade's cover grid: bit r set when row 10 + r of [layer * 16 + column] is nonzero at boot. Zero
- * here and in the patch: the patcher writes it after the tag from the user's ibara_u4 (apply_kuro_patch.py GRID_TAG,
- * grid_residue), and so does build_black_label_iso.py --ibara-rom. Without it the hook acts as the port. */
+/* rows 10..15 of the arcade's two background grids: bit r set when row 10 + r of [grid * 128 + layer * 16 + column]
+ * is nonzero at boot. Zero here and in the patch: the patcher writes it after the tag from the user's ibara_u4
+ * (apply_kuro_patch.py GRID_TAG, grid_residue), and so does build_black_label_iso.py --ibara-rom. Without it the
+ * hook acts as the port. */
 struct grid_slot {
 	char tag[16];
-	u8 bits[128];
+	u8 bits[256];
 };
-const struct grid_slot grid_residue __attribute__((aligned(16))) = {"IBARA-GRID-01", {0}};
+const struct grid_slot grid_residue __attribute__((aligned(16))) = {"IBARA-GRID-02", {0}};
+static unsigned long long cover_save[5] __attribute__((used, aligned(16)));
 
-/* in place of the cell's add and load: the address is base + offset (the add moves to the delay slot), the cell comes
- * back in the same register, or 1 when it is zero but the arcade's is not. Temporaries t2..t7 only (unused there). */
-void cover_fire_entry(void);
-void cover_seen_entry(void);
+/* in place of a cell's add and load: the add moves to the jal's delay slot, so the entry gets the cell's address in
+ * the load's register and returns the cell there, or 1 when it is zero but the arcade's is not. Saves (64-bit) what it
+ * uses besides $at, so it fits any site. */
+void cover_a2_entry(void);
+void cover_a1_entry(void);
+void cover_v1_entry(void);
+#define COVER_ENTRY(name, reg) \
+	".globl " name "\n" name ":\n" \
+	"	lui	$1, %hi(cover_save)\n" \
+	"	addiu	$1, $1, %lo(cover_save)\n" \
+	"	sd	$12, 0($1)\n" \
+	"	sd	$13, 8($1)\n" \
+	"	sd	$14, 16($1)\n" \
+	"	sd	$15, 24($1)\n" \
+	"	sd	$31, 32($1)\n" \
+	"	bal	cover_cell\n" \
+	"	move	$12, " reg "\n" \
+	"	move	" reg ", $13\n" \
+	"	lui	$1, %hi(cover_save)\n" \
+	"	addiu	$1, $1, %lo(cover_save)\n" \
+	"	ld	$12, 0($1)\n" \
+	"	ld	$13, 8($1)\n" \
+	"	ld	$14, 16($1)\n" \
+	"	ld	$15, 24($1)\n" \
+	"	ld	$31, 32($1)\n" \
+	"	jr	$31\n" \
+	"	nop\n"
 __asm__(
 	".set push\n.set noreorder\n.set noat\n"
-	".globl cover_fire_entry\n"
-	"cover_fire_entry:\n"         /* a2 = t1 + a2 in the delay slot */
-	"	move	$10, $31\n"
-	"	bal	cover_cell\n"
-	"	move	$12, $6\n"
-	"	jr	$10\n"
-	"	move	$6, $13\n"
-	".globl cover_seen_entry\n"
-	"cover_seen_entry:\n"         /* a1 = t0 + a1 in the delay slot */
-	"	move	$10, $31\n"
-	"	bal	cover_cell\n"
-	"	move	$12, $5\n"
-	"	jr	$10\n"
-	"	move	$5, $13\n"
+	COVER_ENTRY("cover_a2_entry", "$6")
+	COVER_ENTRY("cover_a1_entry", "$5")
+	COVER_ENTRY("cover_v1_entry", "$3")
 	"cover_cell:\n"               /* t4 = the cell's address; t5 = its value or the residue's bit */
 	"	lw	$13, 0($12)\n"
 	"	bnez	$13, 1f\n"
 	"	lui	$14, 0x0047\n"
 	"	addiu	$14, $14, 0x34E0\n"
 	"	subu	$12, $12, $14\n"
-	"	srl	$12, $12, 2\n"         /* the cell's index */
+	"	srl	$12, $12, 2\n"         /* the cell's index from grid 1 (grid 2 follows it) */
 	"	andi	$14, $12, 15\n"
 	"	addiu	$14, $14, -10\n"      /* its row - 10 */
 	"	bltz	$14, 1f\n"
-	"	srl	$12, $12, 4\n"         /* layer * 16 + column */
+	"	srl	$12, $12, 4\n"         /* grid * 128 + layer * 16 + column */
 	"	lui	$15, %hi(grid_residue + 16)\n"
 	"	addu	$15, $15, $12\n"
 	"	lbu	$15, %lo(grid_residue + 16)($15)\n"
@@ -185,17 +202,15 @@ static void flush_caches(void)
 		      "memory");
 }
 
-/* the cell's add and load at a (COVER_FIRE or COVER_SEEN) as the port's, or the jal to entry with the add in its delay
- * slot; returns 1 when the words changed */
-static u32 swap_cover(u32 a, u32 arcade, u32 entry)
+/* the cell's add and load at a as the port's (add, load), or the jal to entry with the add in its delay slot; returns
+ * 1 when the words changed */
+static u32 swap_cover(u32 a, u32 arcade, u32 add, u32 load, void (*entry)(void))
 {
-	static const u32 port[2][2] = {{COVER_FIRE_WORDS}, {COVER_SEEN_WORDS}};
-	const u32 *w = port[a == COVER_SEEN];
-	const u32 jal = 0x0C000000u | ((entry >> 2) & 0x03FFFFFFu);
-	const u32 first = arcade ? jal : w[0], second = arcade ? w[0] : w[1];
+	const u32 jal = 0x0C000000u | (((u32)entry >> 2) & 0x03FFFFFFu);
+	const u32 first = arcade ? jal : add, second = arcade ? add : load;
 	if (EE_RAM(u32, a) == first && EE_RAM(u32, a + 4u) == second)
 		return 0;
-	if (EE_RAM(u32, a) != (arcade ? w[0] : jal)) /* not the other state: leave the code alone */
+	if (EE_RAM(u32, a) != (arcade ? add : jal)) /* not the other state: leave the code alone */
 		return 0;
 	EE_RAM(u32, a) = first;
 	EE_RAM(u32, a + 4u) = second;
@@ -221,6 +236,15 @@ void rng_arcade_frame(void)
 				dst[0x2200u + i] = EE_RAM(u32, 0x004734E0u + i * 4u);
 			for (i = 0; i < 8u * 0x54u / 4u; i++) /* the layers 0x00470A40 */
 				dst[0x2A00u + i] = EE_RAM(u32, 0x00470A40u + i * 4u);
+			{ /* shots 0x0044C9C0 (0xD00), 0x0044D6C0 (0x1380), hitboxes 0x0044EA40 (0x5000) at 0x01A00000 */
+				u32 *x = (u32 *)(0x01A00000u + (t - RNG_ARCADE_TRACE - 6u) * 0x8000u);
+				for (i = 0; i < 0xD00u / 4u; i++)
+					x[i] = EE_RAM(u32, 0x0044C9C0u + i * 4u);
+				for (i = 0; i < 0x1380u / 4u; i++)
+					x[0x400u + i] = EE_RAM(u32, 0x0044D6C0u + i * 4u);
+				for (i = 0; i < 0x5000u / 4u; i++)
+					x[0x900u + i] = EE_RAM(u32, 0x0044EA40u + i * 4u);
+			}
 		}
 		seen = t;
 	}
@@ -243,8 +267,14 @@ void rng_arcade_frame(void)
 		EE_RAM(u32, BOUND_CALL) = bto;
 		changed = 1;
 	}
-	changed |= swap_cover(COVER_FIRE, on && rpl_grid_residue(), (u32)cover_fire_entry);
-	changed |= swap_cover(COVER_SEEN, on && rpl_grid_residue(), (u32)cover_seen_entry);
+	{
+		const u32 cover = on && rpl_grid_residue(), depth = on && rpl_depth_residue();
+		changed |= swap_cover(COVER_FIRE, cover, 0x01263021u, 0x8CC60000u, cover_a2_entry);
+		changed |= swap_cover(COVER_SEEN, cover, 0x01052821u, 0x8CA50000u, cover_a1_entry);
+		changed |= swap_cover(DEPTH_NEAR, depth, 0x00C52821u, 0x8CA50000u, cover_a1_entry);
+		changed |= swap_cover(DEPTH_FAR, depth, 0x00A62821u, 0x8CA50000u, cover_a1_entry);
+		changed |= swap_cover(DEPTH_PTS, depth, 0x00831821u, 0x8C630000u, cover_v1_entry);
+	}
 	if (changed)
 		flush_caches();
 }

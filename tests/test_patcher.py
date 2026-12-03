@@ -134,14 +134,14 @@ class PatchTest(unittest.TestCase):
             hits = [b for b in lits if tag in b]
             self.assertEqual(len(hits), 1, name)
             k = hits[0].index(tag) + len(tag)
-            self.assertFalse(any(hits[0][k:k + 131]), name)
+            self.assertFalse(any(hits[0][k:k + 259]), name)
 
     def test_grid_residue_reads_nonzero_words(self):
         prog = bytearray(0x200000)
-        a = apply_kuro_patch.GRID_FLASH + 4 * (3 * 16 + 12)  # layer 0, column 3, row 12
+        a = apply_kuro_patch.GRID_FLASH[1] + 4 * (3 * 16 + 12)  # grid 2, layer 0, column 3, row 12
         prog[a + 2] = 1
         mask = apply_kuro_patch.grid_residue(bytes(prog))
-        self.assertEqual(mask[3], 1 << 2)
+        self.assertEqual(mask[128 + 3], 1 << 2)
         self.assertEqual(sum(mask), 4)
 
     def test_base_patch_has_no_noir_row(self):
