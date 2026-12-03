@@ -17,13 +17,15 @@ wait on it. They replace the open tasks of the 2 December handoff for now, excep
   arcade program goes in a tagged, zeroed slot that the patcher fills from the user's `ibara.zip` (see `GRID_TAG` in
   `patcher/apply_kuro_patch.py`).
 * A gameplay change that a recorded replay sees needs a replay format bump and a version gate (`rpl.c`: see
-  `rpl_rng_scale_all`, `rpl_grid_residue`). The format is now 23.
+  `rpl_rng_scale_all`, `rpl_grid_residue`). The format is now 24.
 * `tools/arcade_sync.lua` is shared: add options freely; with them off, behaviour must not change.
 
 ## Where lockstep stands
 
-Route L6 (Arcade NORMAL, RNG and RANK ARCADE, loader gates) against MAME master `50a26b44`, `-drc`: seed, score, enemy
-and bullet counts identical through **update 1368** of Stage 1. Details in [research/phase49](../research/phase49/README.md).
+Route L6 (Arcade NORMAL, RNG and RANK ARCADE, loader gates) against MAME master `50a26b44`, `-drc`, with
+`CLEAR_FREE=1 CLEAR_P2=1` (the attract demo's leftovers cleared, see Task 2): seed, score, enemy and bullet counts
+identical on **every update of the recording** (Stage 1 to update 2513). Details in
+[research/phase49](../research/phase49/README.md). Longer routes (Task 4) are now what limits the comparison.
 
 | Update | Cause | Fix |
 | --- | --- | --- |
@@ -31,7 +33,13 @@ and bullet counts identical through **update 1368** of Stage 1. Details in [rese
 | 707 | `rand(n)` remainder against the arcade's scaling | K96 (format 16) |
 | 991 | power-of-two bounds kept their low bits | K97 (format 17) |
 | 1118 | cover-grid rows 10-15 hold flash bytes from boot on the arcade | K98 (format 18) |
-| 1369 | an extra PS2 hit (+10 points, one draw) | Claude, open |
+| 1369 | the depth grid's boot residue | K99 (format 19) |
+| 1500 | type-23 bursts: effect slots when the table is full | K100 (format 20) |
+| 2020 | movement-script op 3's wrapped scroll term | K101 (format 21) |
+| 1868, 1987 | the attract demo's leftovers (free enemy slots, P2's record) | not emulated; `CLEAR_FREE=1 CLEAR_P2=1` |
+| 2035 | effect allocators: cursors on a failure, halving retry | K102 (format 22) |
+| 2123 | rose float phase without the slot term; rand_n keeps 16 bits | K103 (format 23) |
+| 2387 | kind 18's explosion size read past the table | K104 (format 24) |
 
 All of these act through OPTION > GAME SETTING > RNG ARCADE, in ARCADE MODE only.
 

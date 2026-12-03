@@ -79,12 +79,14 @@ u32 rpl_script_scroll(void);
 u32 rpl_effect_pools(void);
 u32 rpl_rose_phase(void);
 u32 rpl_rng_wide(void);
+u32 rpl_burst_kind18(void);
 
 static u32 scale_all; /* rpl_rng_scale_all, sampled each frame */
 static u32 rng_wide;  /* rpl_rng_wide: a bounded draw keeps 16 bits, as the arcade's rand_n (n > 0xFFFF) */
 
 #ifdef RNG_ARCADE_TRACE
 static void trace_draw(u32 caller, u32 n);
+static void trace_alloc(u32 ra, s32 n, u32 which, u32 ok);
 #endif
 
 /* the arcade's raw draw: one LCG step of the gameplay seed, bits 16..30 of seed + 1 (0..0x7FFF, as the library's) */
@@ -231,6 +233,9 @@ s32 effect_alloc_retry(s32 n)
 	s32 c = (s16)n;
 	while (c) {
 		const s32 got = ((s32(*)(s32))EFFECT_ALLOC)(c);
+#ifdef RNG_ARCADE_TRACE
+		trace_alloc((u32)__builtin_return_address(0), c, 1u, got != 0);
+#endif
 		if (got)
 			return got;
 		c /= 2;
@@ -238,13 +243,6 @@ s32 effect_alloc_retry(s32 n)
 	return 0;
 }
 
-/* The other two effect allocators, as the arcade's 0x0C0AA630 (EFFECT_ALLOC2) and 0x0C0AA550 (EFFECT_ALLOC3): n slots
- * from the free cursor up to 0x1FF (word 0 clear), then from a second cursor among live slots whose flags have a bit
- * of mask (1, or 3), all or nothing. A success moves the cursors as the port's does; a failure leaves both, where the
- * port's marks each scan it ran out of full (0x200). The arcade's three callers of 0x0C0AA630 (0x0C0AABB0,
- * 0x0C0AAD10, 0x0C0AAE80, the port's 0x0011FD9C, 0x0011FFA0, 0x001201AC) retry a failure with half the count until it
- * is 0; those of 0x0C0AA550 do not. At Stage 1 update 2034 (L6) a burst of 0x0C0AABB0 found no room for its count
- * on the PS2 and spawned none, where the arcade's retry spawned some, 5 draws each. */
 /* The roses' (type-7 items') float, 0x00132BC0 (arcade 0x0C06A990): y moves by 0xC000 x sin((phase + slot) x 4), the
  * phase the byte +0x4F. The port takes the slot as (item - 0x00453A40) / 88 and divides by 88 again (0x00132C30 ..
  * 0x00132C54), so the slot term is 0 below slot 88 and every rose floats in step. With RNG ARCADE the second division
@@ -255,6 +253,21 @@ s32 effect_alloc_retry(s32 n)
 #define ROSE_SLOT_SR      0x00132C54u
 #define ROSE_SLOT_SR_WORD 0x00031982u /* srl v1,v1,6 */
 
+/* The explosion size table (u16 by kind, 0x00201110, arcade 0x0C1EEB80; read by the explosions 0x0011D5C0 and three
+ * others, arcade 0x0C0ADA8A, 0x0C0ADC62, 0x0C0AB32A, 0x0C0AC48C) has 18 entries, but kinds 18 and 19 exist. For them
+ * the arcade reads on into the next table (0x0C1EEBA4, the PS2's 0x00201140), whose first word 0x00040000 gives 4 and
+ * 0; the port reads padding, 0 and 0. A kind-18 explosion's bursts ask for 4 + rand and 8 + rand effects on the
+ * arcade and 1 on the PS2 (Stage 1 update 2386, L6). With RNG ARCADE the padding holds the high half of that word. */
+#define BURST_SIZE18 0x00201134u
+#define BURST_NEXT   0x00201140u
+
+/* The other two effect allocators, as the arcade's 0x0C0AA630 (EFFECT_ALLOC2) and 0x0C0AA550 (EFFECT_ALLOC3): n slots
+ * from the free cursor up to 0x1FF (word 0 clear), then from a second cursor among live slots whose flags have a bit
+ * of mask (1, or 3), all or nothing. A success moves the cursors as the port's does; a failure leaves both, where the
+ * port's marks each scan it ran out of full (0x200). The arcade's three callers of 0x0C0AA630 (0x0C0AABB0,
+ * 0x0C0AAD10, 0x0C0AAE80, the port's 0x0011FD9C, 0x0011FFA0, 0x001201AC) retry a failure with half the count until it
+ * is 0; those of 0x0C0AA550 do not. At Stage 1 update 2034 (L6) a burst of 0x0C0AABB0 found no room for its count
+ * on the PS2 and spawned none, where the arcade's retry spawned some, 5 draws each. */
 #define EFFECT_ALLOC2 0x00120960u
 #define EFFECT_ALLOC3 0x00120AB0u
 #define EFFECT_ENTRY0 0x00042C3Cu /* dsll32 a1,a0,16: the first two words of both */
@@ -264,6 +277,24 @@ s32 effect_alloc_retry(s32 n)
 #define EFFECT_FREE   0x00338EE4u /* $gp-28172 (arcade 0x0C275DC4) */
 #define EFFECT_LIVE1  0x00338EE8u /* $gp-28168 (arcade 0x0C275440) */
 #define EFFECT_LIVE3  0x00338EF0u /* $gp-28160 (arcade 0x0C393082) */
+
+#ifdef RNG_ARCADE_TRACE
+/* TEST: each allocation in ticks RNG_ARCADE_TRACE .. +15 as (tick, caller, n | allocator << 16, ok << 31 | first slot)
+ * at 0x01AD0010, the count at 0x01AD0000 */
+static void trace_alloc(u32 ra, s32 n, u32 which, u32 ok)
+{
+	const u32 t = EE_RAM(u32, 0x00338EA0u) & 0xFFFFFFu;
+	u32 *c = (u32 *)0x01AD0000u, *e;
+	if (t < RNG_ARCADE_TRACE || t > RNG_ARCADE_TRACE + 15u || *c >= 4000u)
+		return;
+	e = (u32 *)0x01AD0010u + *c * 4u;
+	e[0] = t;
+	e[1] = ra;
+	e[2] = ((u32)n & 0xFFFFu) | which << 16;
+	e[3] = ok << 31 | EE_RAM(u16, EFFECT_LIST);
+	++*c;
+}
+#endif
 
 static s32 effect_take(s32 n, u32 live, u32 mask)
 {
@@ -296,7 +327,11 @@ s32 effect_alloc2_arcade(s32 n)
 {
 	s32 c = (s16)n;
 	while (c) {
-		if (effect_take(c, EFFECT_LIVE1, 1u))
+		const s32 ok = effect_take(c, EFFECT_LIVE1, 1u);
+#ifdef RNG_ARCADE_TRACE
+		trace_alloc((u32)__builtin_return_address(0), c, 2u, (u32)ok);
+#endif
+		if (ok)
 			return c;
 		c /= 2;
 	}
@@ -307,7 +342,11 @@ s32 effect_alloc2_arcade(s32 n)
 s32 effect_alloc3_arcade(s32 n)
 {
 	const s32 c = (s16)n;
-	return effect_take(c, EFFECT_LIVE3, 3u) ? c : 0;
+	const s32 ok = effect_take(c, EFFECT_LIVE3, 3u);
+#ifdef RNG_ARCADE_TRACE
+	trace_alloc((u32)__builtin_return_address(0), c, 3u, (u32)ok);
+#endif
+	return ok ? c : 0;
 }
 
 /* movement-script op 3 (wait until x reaches the argument) as the arcade's 0x0C0A6F50: done when the distance in
@@ -406,8 +445,15 @@ void rng_arcade_frame(void)
 				b[i * 4u + 3u] = EE_RAM(u32, a + 0x50u);
 			}
 		}
+		if (t != seen && t >= RNG_ARCADE_TRACE && t < RNG_ARCADE_TRACE + 16u) { /* effect pool: 16 bytes a slot */
+			u32 i, *b = (u32 *)(0x01AA0000u + (t - RNG_ARCADE_TRACE) * 0x2010u);
+			for (i = 0; i < 512u * 4u; i++)
+				b[i] = EE_RAM(u32, 0x00468340u + (i >> 2) * 0x3Cu + (i & 3u) * 4u);
+			b[2048] = EE_RAM(u16, 0x00338EE4u) | (u32)EE_RAM(u16, 0x00338EE8u) << 16;
+			b[2049] = EE_RAM(u16, 0x00338EF0u);
+		}
 		if (t != seen && t >= RNG_ARCADE_TRACE && t < RNG_ARCADE_TRACE + 512u) { /* items 0-7: index, 0x58 bytes */
-			u32 i, k = 0, *b = (u32 *)(0x01A00000u + (t - RNG_ARCADE_TRACE) * 0x300u);
+			u32 i, k = 0, *b = (u32 *)(0x01C20000u + (t - RNG_ARCADE_TRACE) * 0x300u);
 			for (i = 0; i < 8u; i++) {
 				const u32 a = 0x00453A40u + i * 0x58u;
 				u32 w;
@@ -482,6 +528,11 @@ void rng_arcade_frame(void)
 				changed = 1;
 			}
 		}
+	}
+	{ /* kind 18's explosion size, read past the table as the arcade does (data: no flush) */
+		const u16 want = on && rpl_burst_kind18() ? (u16)(EE_RAM(u32, BURST_NEXT) >> 16) : 0u;
+		if (EE_RAM(u16, BURST_SIZE18) != want)
+			EE_RAM(u16, BURST_SIZE18) = want;
 	}
 	{ /* the roses' float phase with the slot term */
 		const u32 rose = on && rpl_rose_phase();

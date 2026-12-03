@@ -13,6 +13,9 @@ RNG_ARCADE_TRACE=TICK (rng_arcade.c, by stage tick T):
   0x01B10000  bullets +0, +8, +0xC, +0x50 per tick in T..T+23 (0x1000 per tick)
   0x01B50000  per frame in T-40..T+87: tick, RNG ARCADE switch state, traced-draw count, seed
   0x01B60000  enemies +0, +4, +0x84, +0x88 per tick in T-96..T+31 (0xC00 per tick)
+  0x01AA0000  effect pool (16 bytes of each of 512 slots) and cursors per tick in T..T+15 (0x2010 per tick)
+  0x01AD0000  effect allocations in T..T+15: count, then (tick, caller, n | allocator << 16, ok << 31 | first slot)
+  0x01C20000  items 0-7 (index, then 0x58 bytes; 0xFFFFFFFF ends) per tick in T..T+511 (0x300 per tick)
 Keep test buffers out of 0x01D00000-0x01E80000 (rpl.c's replay buffer: writing there turns the replay's options off)
 and 0x01EC0000-0x01EDFFFF (rpl.c's own traces). syms.json is for tools/replay_check.py --syms. Afterwards run
 `git checkout ps2/prebuilt/kuro.json` if the build touched it."""

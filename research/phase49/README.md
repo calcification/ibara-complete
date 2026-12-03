@@ -562,7 +562,25 @@ With RNG ARCADE (format 23: `rpl_rose_phase`, `rpl_rng_wide`) the second divisio
 `move v1,a0`, 0x00132C54 a nop) and the bounded draws keep 16 bits.
 
 **Result.** Against the arcade with `CLEAR_FREE=1 CLEAR_P2=1`, score and enemy counts now match through the last row
-compared (update 2512), the bullet counts through 2511, and the seed through 2386. **Next: update 2387 (seed).**
+compared (update 2512), the bullet counts through 2511, and the seed through 2386.
+
+### Update 2387: kind 18's explosion size (K104, replay format 24)
+
+The draws agree role for role into update 2386 (arcade tick 2706). There the explosion 0x0C0ADBC0 (PS2 0x0011D5C0)
+calls two bursts with a size from the u16 table 0x0C1EEB80 by kind (PS2 0x00201110): `n = s/2 + (rand * s >> 16) + 1`
+effects from 0x0C0AABB0, then `2s` from 0x0C0AAFE0. The arcade asked for 4 and 6, the PS2 for 1 and 1. Snapshots of
+the effect pool (both sides, every slot) and a log of every allocation showed the pools identical at the start of
+the tick and the same requests until then.
+
+The size table has 18 entries in both programs, but kinds 18 and 19 exist (the radius table 0x0C1EEE14 and the
+table after the sizes, 0x0C1EEBA4, have them). For kind 18 the arcade reads on into that next table, whose first word
+0x00040000 gives the halves 4 and 0; the PS2 puts 12 bytes of padding between the two tables (0x00201134) and reads
+0. The table has four readers on each side (arcade 0x0C0AB32A, 0x0C0AC48C, 0x0C0ADA8A, 0x0C0ADC62; PS2 0x0011D7EC,
+0x0011DAB8, 0x0011E3E4, 0x0011F8B8), and nothing else reads the padding. With RNG ARCADE (format 24,
+`rpl_burst_kind18`) the padding holds the high half of the PS2's own 0x00201140, as the arcade reads it.
+
+**Result.** Against the arcade with `CLEAR_FREE=1 CLEAR_P2=1`, seed, score, enemy and bullet counts are identical on
+every update of route L6 (to update 2513, the end of the recording). The next step is a longer route.
 
 ### Stale enemy fields depend on how long the attract ran
 
