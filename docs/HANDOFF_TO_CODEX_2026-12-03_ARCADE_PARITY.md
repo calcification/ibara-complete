@@ -76,6 +76,10 @@ boot (the loader copies 0x39508C bytes from a 2 MB flash). There may be more.
 3. For each PC: what the routine does, whether the PS2 counterpart sees zeros instead, and whether it can change the
    game. Note the cover grid (0x0C221068, rows 10-15) is known.
 
+Also separate leftovers from the attract demo, which depend on `COIN_AT` and so are not one arcade behaviour: Claude
+found two (free enemy slots, P2's record in a one-player game; research/phase49 "Updates 1868 and 1987"), and
+compares against MAME with `CLEAR_FREE=1 CLEAR_P2=1`. Report any others the same way.
+
 Deliverable: a table of PCs, address ranges, and what each means, in `research/`. Fixes go behind RNG ARCADE with a
 format bump, and arcade data they need comes from the user's ROM set as above; send Claude the diff for `rng_arcade.c`, or put a new hook in its own file.
 

@@ -485,11 +485,35 @@ until x is -32, two updates later. With RNG ARCADE (replay format 21, `rpl_scrip
 points to `script_op3_arcade` (rng_arcade.c), the arcade's handler with the wrapped product.
 
 **Result.** On L6 the enemy counts now match through update 2198 (2019 before). The seed still matches through
-2034, and score through 2124. **Next: bullets at update 1879.** The bullet count first differs at 2027, but an
-order-free hash of the live bullets (sum of x, y and subtype; rpl.c trace rows at 0x01C00000, and a MAME tap of the
-pool 0x0C27E0FC) differs from update 1879. There a type-0x1E bullet spawns at another position (by 0.8 px in x) with
-another script step (+0x08: 8 on the PS2, 6 on the arcade). The type-0x17 launcher in slot 9 is at another step
-already at 1878 (5 against 8), with the same position.
+2034, and score through 2124. The bullet count first differs at 2027, but an order-free hash of the live bullets
+(sums of x, y, subtype, +0x08 and +0x0C; rpl.c trace rows at 0x01C00000, and a MAME tap of the pool 0x0C27E0FC)
+differs from update 1868. That turned out to be the arcade's attract leftovers, below.
+
+### Updates 1868 and 1987: the attract demo's leftovers (not PS2 differences)
+
+Two bullet differences before 2027 come from state the arcade's attract demo leaves behind. The PS2 starts a game
+with that state zeroed, and on the arcade it depends on how long the attract ran (`COIN_AT`), so neither is emulated.
+The comparison clears both on the arcade side instead (`arcade_sync.lua` `CLEAR_FREE=1 CLEAR_P2=1`).
+
+* **Update 1868 (from 1863): free enemy slots.** A type-10 enemy spawns at 1863 in slots 52 and 58, which the attract
+  used (type 66) and this game had not. The spawner does not reset the byte counter +0x98, and the routine
+  0x0C077A20 (PS2 0x00192D94) re-aims (`+0x88 = +0x8A + rand_n(256) - 128`, 0x0C077BB0) once the counter passes 29.
+  With 69 and 150 left there, the arcade draws twice at once, the PS2 30 updates later. Every draw after that in the
+  update goes to another consumer: at 1868 the two bullet spawns 0x0C0A81B0 (`+0x08 = rand_n(4) + 5`, PS2
+  0x00124484) get other values. With `CLEAR_FREE=1` the arcade makes the PS2's draws, role for role.
+* **Update 1987 (from 1900): P2's record.** The type-15 turrets turn (0x0C057430, PS2 0x00136AD0, 4 per update)
+  toward a player chosen by +0x9E. When the chosen player's record lacks flag 0x04000000 the routine switches to the
+  other, and in a one-player game neither has it, so the aim alternates between P1 and P2 every call. The PS2's P2
+  record is zero, the arcade's holds the attract demo's P2: at (149.5, 571.8) with `COIN_AT` 2400, (102.8, 584.5)
+  with 7000, (115.7, 511.6) with 15000. At update 1900 turret slot 1 turns down on the arcade and up on the PS2, and
+  at 1987 it fires at another angle (205 against 348). `CLEAR_P2=1` zeroes P2 at Stage 1 as the PS2 has it.
+
+So on a real board the turrets' aim in a one-player game depends on the attract before the coin. Matching one
+session's leftovers would need the attract emulated frame for frame; the PS2 keeps its zeros.
+
+**Result.** Against the arcade with `CLEAR_FREE=1 CLEAR_P2=1`, the bullet sets match through update 2056 and the
+bullet counts through 2232. The seed still differs from 2035 (the arcade makes one more draw, at a P1 death), score
+from 2123 and enemy counts from 2199. **Next: update 2035.**
 
 ### Stale enemy fields depend on how long the attract ran
 
@@ -510,6 +534,7 @@ parents did not move the update-1118 split, so they did not cause it. They are n
 
 * `COIN_AT=n`: the frame of the first coin (2400 before). The finish bound follows it.
 * `CLEAR_FREE=1`: zero the free enemy slots at the first Stage 1 update, as the PS2 has them.
+* `CLEAR_P2=1`: zero P2's record at the first Stage 1 update, as the PS2 has it (one-player games).
 
 The PS2 trace build defines `RPL_XTRACE_PLAY` (rpl.c): the per-update rows also during playback.
 

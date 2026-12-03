@@ -1112,19 +1112,23 @@ void rpl_update(void)
 			c[9] = EE_RAM(u32, 0x00338DD0u); /* stage scroll, signed 16.16; high half is the script clock */
 			c[10] = EE_RAM(u32, LOADER_WAIT);
 			c[11] = u + 1u;
-			{ /* TEST: the live bullets' x, y and subtype sums, for comparing bullet sets without slot order */
-				u32 *h = (u32 *)0x01C00000u + u * 3u, sx = 0, sy = 0, st = 0;
+			{ /* TEST: the live bullets' x, y, subtype, +0x08 and +0x0C sums, for comparing bullet sets without slot order */
+				u32 *h = (u32 *)0x01C00000u + u * 5u, sx = 0, sy = 0, st = 0, s8 = 0, sc = 0;
 				for (k = 0; k < PS2_BULLET_COUNT; k++) {
 					const u32 b = PS2_BULLETS_BASE + k * PS2_BULLET_STRIDE;
 					if (EE_RAM(u32, b) & 0x80000000u) {
 						sx += EE_RAM(u32, b + 0x28u);
 						sy += EE_RAM(u32, b + 0x2Cu);
 						st += EE_RAM(u32, b + 0x10u);
+						s8 += EE_RAM(u32, b + 0x08u);
+						sc += EE_RAM(u32, b + 0x0Cu);
 					}
 				}
 				h[0] = sx;
 				h[1] = sy;
 				h[2] = st;
+				h[3] = s8;
+				h[4] = sc;
 			}
 #endif
 #ifdef RPL_XTRACE_COMBAT

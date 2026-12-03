@@ -22,6 +22,10 @@
 -- CLEAR_FREE=1 zeroes the free enemy slots at the first Stage 1 update, as the PS2 has them. The arcade's spawners
 -- leave some fields as the slot's last user left them (the parent of a type 18/19 sub-24 part, the distance at +0x50),
 -- and what the attract left there depends on how long it ran (research/phase49, "Update 1118").
+-- CLEAR_P2=1 zeroes P2's record (0x0C283794 + 0x280, 0x280 bytes) at the first Stage 1 update of a one-player game,
+-- as the PS2 has it. The arcade leaves the attract demo's P2 there (its position depends on COIN_AT), and enemies that
+-- alternate their aim between the players (0x0C057430 toggles +0x9E when neither has flag 0x04000000) turn toward it
+-- (research/phase49, "Update 1900").
 -- TYPE13_LANE_TRACE=combat.txt matches the first type-13 plane's initial Y for the combat experiment.
 -- Its modified command timing makes that run unsuitable as the native arcade cadence reference.
 assert(emu.romname() == "ibara", "use the original Ibara arcade set (ibara)")
@@ -39,6 +43,7 @@ local INJECT = os.getenv("INJECT") ~= "0"
 local MAXUPD = tonumber(os.getenv("MAXUPD") or "1e9")
 local COIN_AT = tonumber(os.getenv("COIN_AT") or "2400")  -- the refresh of the coin (test: a longer attract first)
 local CLEAR_FREE = os.getenv("CLEAR_FREE") == "1"
+local CLEAR_P2 = os.getenv("CLEAR_P2") == "1"
 -- INVINCIBLE=1 (training runs for the slowdown cost model, research/phase51): keep P1 invincible (+0x269 = 240 every
 -- update, as research/phase22/cv1000_stage6.lua does) so a run that has drifted from the PS2 game keeps going, keep
 -- feeding through the scenes between stages, and number updates by counting tick changes (the gameplay tick restarts
@@ -160,7 +165,7 @@ local padlog = os.getenv("PADLOG") and assert(io.open(os.getenv("PADLOG"), "w"))
 if padlog then
   local pure = not INJECT and not os.getenv("LOADER_GATES") and not os.getenv("MATCH_RESIDENCY") and not KEEP_LIVES
     and not os.getenv("RANK_TRACE") and not os.getenv("TYPE13_LANE_TRACE") and not os.getenv("FRAMES_ADDR")
-    and not CLEAR_FREE
+    and not CLEAR_FREE and not CLEAR_P2
   padlog:write(string.format("# ibara arcade_sync padlog pure=%d replay=%s\n# frame p1 p2 coin (frame 0 = the coin)\n",
     pure and 1 or 0, replay))
 end
@@ -255,6 +260,9 @@ frame = function()
         local a = ENEMIES + k * 0xB4
         if sp:read_u32(a) == 0 then for o = 0, 0xB0, 4 do sp:write_u32(a + o, 0) end end
       end
+    end
+    if CLEAR_P2 then  -- the absent P2 as the PS2 has it: all zero
+      for o = 0, STRIDE - 4, 4 do sp:write_u32(P1 + STRIDE + o, 0) end
     end
     base = sp:read_u32(LOGIC); last = base
     row(0)

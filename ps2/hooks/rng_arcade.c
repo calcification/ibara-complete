@@ -99,20 +99,26 @@ u32 rng_arcade_draw(void)
 }
 
 #ifdef RNG_ARCADE_TRACE
-/* TEST: each draw in gameplay ticks RNG_ARCADE_TRACE .. +15 as (tick, caller, seed after, n) at 0x01ED0010, the
- * count at 0x01ED0000 (read from a savestate). The caller of rand(n) is the return address its frame saved. */
+/* TEST: each draw in gameplay ticks RNG_ARCADE_TRACE .. +15 as (tick, caller, seed after, n) at 0x01B40010, the
+ * count at 0x01B40000 (read from a savestate; 0x01ED0000 is zeroed mid-stage). The caller of rand(n) is the return address its frame saved. */
 static void trace_draw(u32 caller, u32 n)
 {
-	const u32 t = EE_RAM(u32, 0x00338EA0u), k = EE_RAM(u32, 0x01ED0000u);
-	if (t < RNG_ARCADE_TRACE || t > RNG_ARCADE_TRACE + 15u || k >= 4000u ||
-	    (k && ((u32 *)0x01ED0010u)[(k - 1u) * 4u] > t)) /* the first pass only */
+	const u32 t = EE_RAM(u32, 0x00338EA0u) & 0xFFFFFFu; /* the top byte can hold a flag */
+	u32 k = EE_RAM(u32, 0x01B40000u);
+	EE_RAM(u32, 0x01B40004u)++; /* every traced draw */
+	EE_RAM(u32, 0x01B40008u) = EE_RAM(u32, 0x00338EA0u); /* the tick word of the last one */
+	if (t < RNG_ARCADE_TRACE || t > RNG_ARCADE_TRACE + 15u)
 		return;
-	u32 *e = (u32 *)0x01ED0010u + k * 4u;
+	if (k && ((u32 *)0x01B40010u)[(k - 1u) * 4u] > t) /* a later pass (the attract ran first): keep the last */
+		k = 0;
+	if (k >= 4000u)
+		return;
+	u32 *e = (u32 *)0x01B40010u + k * 4u;
 	e[0] = t;
 	e[1] = caller;
 	e[2] = EE_RAM(u32, SEED);
 	e[3] = n;
-	EE_RAM(u32, 0x01ED0000u) = k + 1u;
+	EE_RAM(u32, 0x01B40000u) = k + 1u;
 }
 #endif
 
@@ -289,6 +295,8 @@ void rng_arcade_frame(void)
 				dst[0x2200u + i] = EE_RAM(u32, 0x004734E0u + i * 4u);
 			for (i = 0; i < 8u * 0x54u / 4u; i++) /* the layers 0x00470A40 */
 				dst[0x2A00u + i] = EE_RAM(u32, 0x00470A40u + i * 4u);
+			for (i = 0; i < 2u * 0x290u / 4u; i++) /* the players 0x0044C380 */
+				dst[0x2C00u + i] = EE_RAM(u32, 0x0044C380u + i * 4u);
 			{ /* shots 0x0044C9C0 (0xD00), 0x0044D6C0 (0x1380), hitboxes 0x0044EA40 (0x5000) at 0x01A00000 */
 				u32 *x = (u32 *)(0x01A00000u + (t - RNG_ARCADE_TRACE - 6u) * 0x8000u);
 				for (i = 0; i < 0xD00u / 4u; i++)
@@ -300,6 +308,26 @@ void rng_arcade_frame(void)
 				x = (u32 *)(0x01B00000u + (t - RNG_ARCADE_TRACE - 6u) * 0x8000u); /* bullets */
 				for (i = 0; i < 256u * 0x54u / 4u; i++)
 					x[i] = EE_RAM(u32, 0x00462F40u + i * 4u);
+			}
+		}
+		if (t != seen && t + 96u >= RNG_ARCADE_TRACE && t < RNG_ARCADE_TRACE + 32u) { /* enemies +0, +4, +0x84, +0x88 */
+			u32 i, *b = (u32 *)(0x01B60000u + (t + 96u - RNG_ARCADE_TRACE) * 0xC00u);
+			for (i = 0; i < 192u; i++) {
+				const u32 a = 0x0045A840u + i * 0xB4u;
+				b[i * 4u] = EE_RAM(u32, a);
+				b[i * 4u + 1u] = EE_RAM(u32, a + 4u);
+				b[i * 4u + 2u] = EE_RAM(u32, a + 0x84u);
+				b[i * 4u + 3u] = EE_RAM(u32, a + 0x88u);
+			}
+		}
+		if (t != seen && t >= RNG_ARCADE_TRACE && t < RNG_ARCADE_TRACE + 24u) { /* bullets +0, +8, +0xC, +0x50 */
+			u32 i, *b = (u32 *)(0x01B10000u + (t - RNG_ARCADE_TRACE) * 0x1000u);
+			for (i = 0; i < 256u; i++) {
+				const u32 a = 0x00462F40u + i * 0x54u;
+				b[i * 4u] = EE_RAM(u32, a);
+				b[i * 4u + 1u] = EE_RAM(u32, a + 8u);
+				b[i * 4u + 2u] = EE_RAM(u32, a + 0xCu);
+				b[i * 4u + 3u] = EE_RAM(u32, a + 0x50u);
 			}
 		}
 		seen = t;
@@ -353,4 +381,21 @@ void rng_arcade_frame(void)
 	}
 	if (changed)
 		flush_caches();
+#ifdef RNG_ARCADE_TRACE
+	{ /* TEST: per frame in ticks TRACE-40 .. TRACE+87: the switch state, the traced-draw count and the seed */
+		const u32 t = EE_RAM(u32, 0x00338EA0u) & 0xFFFFFFu;
+		static u32 n;
+		if (t + 40u >= RNG_ARCADE_TRACE && t < RNG_ARCADE_TRACE + 88u && n < 1000u) {
+			u32 *f = (u32 *)0x01B50000u + n * 4u;
+			f[0] = t;
+			f[1] = on | bound_on << 1 | (EE_RAM(u32, LIBRARY_RAND) == arcade) << 2 |
+			       (EE_RAM(u32, BOUND_CALL) == bound) << 3 | (u32)scene << 8 | (u32)EE_RAM(u8, ATTRACT) << 16 |
+			       kuro_on << 24 | (rpl_game_opts() & 1u) << 25 | rpl_rng_calls() << 26 |
+			       (EE_RAM(u32, ARRANGE) != 0u) << 27;
+			f[2] = EE_RAM(u32, 0x01B40004u);
+			f[3] = EE_RAM(u32, SEED);
+			n++;
+		}
+	}
+#endif
 }
