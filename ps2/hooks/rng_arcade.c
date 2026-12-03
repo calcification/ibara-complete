@@ -32,7 +32,7 @@
  * program bytes from flash 0x021068 on (MAME maps the mirror: ROM_RELOAD at 0x200000). 647 of the 768 cells are nonzero.
  * The PS2 clears them, so at Stage 1 update 1118 two type-19 volley parts (sub 33) entering from below fire on the PS2
  * and stay hidden on the arcade. With RNG ARCADE a zero cell in rows 10..15 reads as the arcade's: grid_residue holds
- * which are nonzero (a bit per row, rows 10..15, for each layer and column), not the bytes. Replay format 18
+ * which are nonzero (a bit per row, rows 10..15, for each layer and column), filled from the user's ibara set. Replay format 18
  * (rpl_grid_residue); the two loads switch each frame like the draws.
  *
  * Active in ARCADE MODE only (not Arrange or Noir, not the attract demo, whose recorded inputs expect the port's
@@ -126,17 +126,14 @@ __asm__(
 	".set pop\n"
 );
 
-/* rows 10..15 of the arcade's cover grid: bit r set when row 10 + r of [layer * 16 + column] is nonzero at boot */
-const u8 grid_residue[128] = {
-	0x23, 0x3A, 0x37, 0x1F, 0x12, 0x3B, 0x33, 0x00, 0x3F, 0x2F, 0x3F, 0x2F, 0x3D, 0x37, 0x3D, 0x3F,
-	0x3F, 0x3F, 0x3F, 0x3F, 0x3F, 0x3F, 0x3F, 0x3F, 0x3F, 0x3F, 0x3F, 0x3F, 0x3F, 0x3F, 0x1F, 0x27,
-	0x3F, 0x3D, 0x3F, 0x3E, 0x2A, 0x3C, 0x3F, 0x3F, 0x2B, 0x3F, 0x3F, 0x37, 0x1F, 0x1B, 0x0C, 0x13,
-	0x35, 0x3B, 0x3F, 0x3F, 0x3F, 0x36, 0x3D, 0x3B, 0x3F, 0x1F, 0x1F, 0x3F, 0x24, 0x3B, 0x37, 0x2F,
-	0x17, 0x37, 0x39, 0x3F, 0x35, 0x3F, 0x3D, 0x39, 0x3F, 0x3F, 0x1F, 0x39, 0x3B, 0x0C, 0x1F, 0x1F,
-	0x3C, 0x2F, 0x3F, 0x3F, 0x3F, 0x3F, 0x3F, 0x3F, 0x3F, 0x3F, 0x3F, 0x3F, 0x3F, 0x3F, 0x3F, 0x3F,
-	0x3F, 0x3F, 0x3F, 0x3F, 0x3F, 0x3F, 0x3F, 0x3F, 0x3F, 0x3F, 0x3D, 0x33, 0x2F, 0x16, 0x3F, 0x1F,
-	0x2E, 0x10, 0x3F, 0x3B, 0x16, 0x3E, 0x3D, 0x36, 0x38, 0x25, 0x3F, 0x1F, 0x3D, 0x3F, 0x1B, 0x2F,
+/* rows 10..15 of the arcade's cover grid: bit r set when row 10 + r of [layer * 16 + column] is nonzero at boot. Zero
+ * here and in the patch: the patcher writes it after the tag from the user's ibara_u4 (apply_kuro_patch.py GRID_TAG,
+ * grid_residue), and so does build_black_label_iso.py --ibara-rom. Without it the hook acts as the port. */
+struct grid_slot {
+	char tag[16];
+	u8 bits[128];
 };
+const struct grid_slot grid_residue __attribute__((aligned(16))) = {"IBARA-GRID-01", {0}};
 
 /* in place of the cell's add and load: the address is base + offset (the add moves to the delay slot), the cell comes
  * back in the same register, or 1 when it is zero but the arcade's is not. Temporaries t2..t7 only (unused there). */
@@ -169,9 +166,9 @@ __asm__(
 	"	addiu	$14, $14, -10\n"      /* its row - 10 */
 	"	bltz	$14, 1f\n"
 	"	srl	$12, $12, 4\n"         /* layer * 16 + column */
-	"	lui	$15, %hi(grid_residue)\n"
+	"	lui	$15, %hi(grid_residue + 16)\n"
 	"	addu	$15, $15, $12\n"
-	"	lbu	$15, %lo(grid_residue)($15)\n"
+	"	lbu	$15, %lo(grid_residue + 16)($15)\n"
 	"	srlv	$15, $15, $14\n"
 	"	andi	$13, $15, 1\n"
 	"1:	jr	$31\n"

@@ -11,8 +11,11 @@ wait on it. They replace the open tasks of the 2 December handoff for now, excep
 * Use the pinned toolchain. After a hook change, refresh the prebuilt image (`python3 scripts/build_ee_hooks.py`).
 * Regenerate **both** patches: `patcher/ibara_kuro.patch` from a plain build (no `--bl-rom`), `patcher/ibara_base.patch`
   from a `--no-noir` build (`scripts/make_patch.py`).
-* `cmp` each applied patch against a direct build (KURO with `--bl-rom` on both sides). `tests/` must pass.
-* Never commit ROMs or ROM bytes. Facts derived from them (addresses, tables, masks) are fine.
+* `cmp` each applied patch against a direct build, with the same ROM sets on both sides: `--ibara-rom` for both
+  patches (the patcher now requires it), plus `--bl-rom` for KURO. `tests/` must pass.
+* Never commit ROMs or data read out of them. Addresses and descriptions are fine. Anything the game needs from the
+  arcade program goes in a tagged, zeroed slot that the patcher fills from the user's `ibara.zip` (see `GRID_TAG` in
+  `patcher/apply_kuro_patch.py`).
 * A gameplay change that a recorded replay sees needs a replay format bump and a version gate (`rpl.c`: see
   `rpl_rng_scale_all`, `rpl_grid_residue`). The format is now 18.
 * `tools/arcade_sync.lua` is shared: add options freely; with them off, behaviour must not change.
@@ -74,7 +77,7 @@ boot (the loader copies 0x39508C bytes from a 2 MB flash). There may be more.
    game. Note the cover grid (0x0C221068, rows 10-15) is known.
 
 Deliverable: a table of PCs, address ranges, and what each means, in `research/`. Fixes go behind RNG ARCADE with a
-format bump; send Claude the diff for `rng_arcade.c`, or put a new hook in its own file.
+format bump, and arcade data they need comes from the user's ROM set as above; send Claude the diff for `rng_arcade.c`, or put a new hook in its own file.
 
 ## Task 3: one-command lockstep
 

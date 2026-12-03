@@ -6,9 +6,23 @@ this project has done so far. Your ISO is only read; no game data is in this fol
 
 ## Use
 
-* **Windows:** install Python 3 (python.org), then select `Ibara (Japan).iso` and your `ibarablk.zip` and drag both
-  onto `apply_kuro_patch.bat`. `Ibara KURO.iso` appears next to the ISO.
-* **Any system:** `python3 apply_kuro_patch.py "Ibara (Japan).iso" "Ibara KURO.iso" --bl-rom ibarablk.zip`
+* **Windows:** install Python 3 (python.org), then select `Ibara (Japan).iso`, your `ibara.zip` and (for NOIR MODE)
+  your `ibarablk.zip`, and drag them together onto `apply_kuro_patch.bat`. `Ibara KURO.iso` appears next to the ISO.
+* **Any system:**
+  `python3 apply_kuro_patch.py "Ibara (Japan).iso" "Ibara KURO.iso" --ibara-rom ibara.zip --bl-rom ibarablk.zip`
+  (`--rom FILE` takes either set and tells which it is from its contents.)
+
+**`--ibara-rom` (required):** your own complete original Ibara arcade ROM set (MAME's `ibara.zip`, or the folder
+holding its ROMs). ARCADE MODE's arcade parity (OPTION → GAME SETTING → RNG ARCADE) reads facts from the arcade's
+program that the patch does not carry; today, which cells of the arcade's background cover grid hold leftover program
+bytes from boot (research/phase49, "Update 1118"). Every file of the set is checked by size and CRC:
+
+| ROM | Bytes | CRC |
+| --- | ---: | --- |
+| `ibara_u4` (program) | 2,097,152 | `d5fb6657` |
+| `u2` (graphics) | 138,412,032 | `55840976` |
+| `u23` (sound) | 4,194,304 | `ee5e585d` |
+| `u24` (sound) | 4,194,304 | `f0aa3cb6` |
 
 **`--bl-rom`:** your own complete Ibara Kuro Black Label arcade ROM set (MAME's `ibarablk.zip`, or the folder holding
 its ROMs). NOIR MODE is built only with it. Every file of the set is checked by size and CRC, and a missing or damaged

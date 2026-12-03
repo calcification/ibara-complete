@@ -106,6 +106,44 @@ class PatchTest(unittest.TestCase):
             for name in ("ibarablk_u4", "ibarablk_u2", "u23", "u24"):
                 self.assertIn(name, str(caught.exception))
 
+    def test_whole_ibara_set_is_required(self):
+        import tempfile
+        import zipfile
+        with tempfile.TemporaryDirectory() as d:
+            z = Path(d) / "ibara.zip"
+            with zipfile.ZipFile(z, "w") as out:  # wrong program, no graphics or sound
+                out.writestr("ibara_u4", b"\0" * 0x200000)
+            with self.assertRaises(SystemExit) as caught:
+                apply_kuro_patch.check_ibara_set(z)
+            for name in ("ibara_u4", "u2", "u23", "u24"):
+                self.assertIn(name, str(caught.exception))
+            self.assertIsNone(apply_kuro_patch.rom_kind(z))
+
+    def test_patcher_refuses_without_ibara_set(self):
+        with self.assertRaises(SystemExit) as caught:
+            apply_kuro_patch.main(["in.iso", "out.iso"])
+        self.assertIn("--ibara-rom", str(caught.exception))
+
+    def test_patches_have_an_empty_cover_grid_slot(self):
+        # the tag, then zero mask bytes (literal zeros or zeros copied from the retail disc) in both patches: the mask
+        # comes from the user's ibara_u4, never the patch
+        tag = apply_kuro_patch.GRID_TAG.rstrip(b"\0")
+        for name in ("ibara_kuro.patch", "ibara_base.patch"):
+            _s, _d, _m, _sha, _note, records = apply_kuro_patch.read_patch(ROOT / "patcher" / name)
+            lits = [op[1] for _a, _n, ops in records for op in ops if op[0] == 1]
+            hits = [b for b in lits if tag in b]
+            self.assertEqual(len(hits), 1, name)
+            k = hits[0].index(tag) + len(tag)
+            self.assertFalse(any(hits[0][k:k + 131]), name)
+
+    def test_grid_residue_reads_nonzero_words(self):
+        prog = bytearray(0x200000)
+        a = apply_kuro_patch.GRID_FLASH + 4 * (3 * 16 + 12)  # layer 0, column 3, row 12
+        prog[a + 2] = 1
+        mask = apply_kuro_patch.grid_residue(bytes(prog))
+        self.assertEqual(mask[3], 1 << 2)
+        self.assertEqual(sum(mask), 4)
+
     def test_base_patch_has_no_noir_row(self):
         """ibara_base.patch (no ROM set) carries no NOIR MODE label or header art and leaves the Mode Select
         dispatcher to retail."""

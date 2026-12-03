@@ -57,6 +57,9 @@ def main(argv=None) -> int:
                          "Arrange's RANK gauge in Arcade (launcher and KURO); arrange: retail behaviour, no row")
     ap.add_argument("--bl-rom", type=Path, help="your own ibarablk ROM (zip or ibarablk_u2): copies the Black Label RANK "
                     "bar's artwork into the disc (research/phase19); without it KURO shows Arrange's gauge")
+    ap.add_argument("--ibara-rom", type=Path, help="your own ibara ROM set (MAME's ibara.zip): writes the arcade's "
+                    "cover-grid residue for RNG ARCADE, as the patcher does (research/phase49); without it the slot "
+                    "stays zero, as in the patch")
     args = ap.parse_args(argv)
 
     if args.output.exists():
@@ -111,6 +114,25 @@ def main(argv=None) -> int:
             print(f"Black Label ship-select theme added (archive entry {entry})")
         else:
             print("No ship-select theme: no sound ROMs (u23 / u24) next to the given ROM")
+    if args.ibara_rom:
+        sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "patcher"))
+        import apply_kuro_patch as kp
+        mask = kp.grid_residue(kp.read_ibara_program(args.ibara_rom))
+        at, pos = None, 0
+        with args.output.open("rb") as f:
+            while at is None:
+                chunk = f.read(1 << 26)
+                if not chunk:
+                    break
+                k = chunk.find(kp.GRID_TAG)
+                if k >= 0:
+                    at = pos + k
+                pos += len(chunk) - 16
+                f.seek(pos)
+        if at is None:
+            raise ValueError("cover-grid slot not found in the built disc")
+        kp.inject_grid(args.output, at, mask)
+        print(f"Arcade cover-grid residue written from {args.ibara_rom}")
     print(f"\nCreated {args.output}")
     print(f"Launcher executable CRC {crc:08X}, SHA-256 {sha}")
     if args.no_noir:

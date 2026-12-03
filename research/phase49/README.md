@@ -412,7 +412,9 @@ bytes from flash 0x021068 on. The background writes rows 0-9 only (0x0C0AED90: 1
 With RNG ARCADE the PS2's two cover loads (0x00124864 and 0x001246FC: the add and the load) become a `jal` to
 `cover_fire_entry` / `cover_seen_entry` (rng_arcade.c), with the add in the delay slot. A zero cell in rows 10-15
 reads as 1 where the arcade's is nonzero. The hook keeps a 128-byte mask, a bit per row (10-15) for each layer and
-column, not the bytes. It is switched each frame like the draws, from replay format 18 (`rpl_grid_residue`).
+column, not the bytes. The patch carries zeros there: the patcher computes the mask from the user's `ibara_u4`, which
+it now requires (`--ibara-rom`), and writes it after the tag `IBARA-GRID-01` (`build_black_label_iso.py --ibara-rom`
+does the same). Without the mask the hook acts as the port. It is switched each frame like the draws, from replay format 18 (`rpl_grid_residue`).
 
 **Result.** On L6, seed, score, enemy and bullet counts stay identical through update 1368 (1117 before). A trace
 build that wrote the flash words into the PS2 grid gave the same 1368.
