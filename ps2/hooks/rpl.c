@@ -30,7 +30,7 @@
 #define FIELDS     19u /* pad words, player buttons, rank delta, bomb inhibition during loading */
 
 #define RPL_MAGIC  0x42464249u /* "IBFB" */
-#define RPL_FORMAT 25u          /* 25: RNG ARCADE's full-speed Left step on diagonals; 24: RNG ARCADE's kind-18 explosion size; 23: RNG ARCADE's rose float phase and 16-bit bounded draws; 22: RNG ARCADE's other two effect allocators; 21: RNG ARCADE's script op 3 scroll term; 20: RNG ARCADE's effect allocation retries; 19: RNG ARCADE's depth-grid residue; 18: RNG ARCADE's cover-grid residue; 17: RNG ARCADE scales every bounded draw; 16: RNG ARCADE's bounded draws; 15: Black Label mixed rose merges; 14: SLOWDOWN ARCADE in Noir and Arrange; 13: RNG ARCADE's arcade draws (rng_arcade.c); 12: GAME SETTING options; 11: boss-clear roses; 10: checkpoints every 512 updates; 9: frames without an update; 8: bomb wait */
+#define RPL_FORMAT 26u          /* 26: RNG ARCADE runs enemy types 9 and 12 off screen, type 75 turns after its event, a piercing kill ends the shot; 25: RNG ARCADE's full-speed Left step on diagonals; 24: RNG ARCADE's kind-18 explosion size; 23: RNG ARCADE's rose float phase and 16-bit bounded draws; 22: RNG ARCADE's other two effect allocators; 21: RNG ARCADE's script op 3 scroll term; 20: RNG ARCADE's effect allocation retries; 19: RNG ARCADE's depth-grid residue; 18: RNG ARCADE's cover-grid residue; 17: RNG ARCADE scales every bounded draw; 16: RNG ARCADE's bounded draws; 15: Black Label mixed rose merges; 14: SLOWDOWN ARCADE in Noir and Arrange; 13: RNG ARCADE's arcade draws (rng_arcade.c); 12: GAME SETTING options; 11: boss-clear roses; 10: checkpoints every 512 updates; 9: frames without an update; 8: bomb wait */
 /* header + stream, below the memory card buffers (mcfile.c, 0x01E80000). The game's stage data grows up from about
  * 0x00980000 and reached 0x01740000 at Stage 4 in PCSX2: a buffer at 0x01700000 (K63-K66) was overwritten by Stage 4's
  * load and the recorder's header writes corrupted it, freezing the game after the Stage 3 boss. */
@@ -296,8 +296,11 @@ static void apply(const u16 *f)
 	for (p = 0; p < 2; p++)
 		for (i = 0; i < 5u; i++)
 			EE_RAM(u16, PS2_PLAYER_BASE + p * PS2_PLAYER_STRIDE + PS2_PLAYER_HELD + 2u * i) = f[6 + p * 5 + i];
+#ifndef RPL_TEST_FREE_RANK /* TEST: the game's own rank, for a recording relabelled to a newer format (its rank
+			     * changes belong to the older rules' game) */
 	rank_prev += (u32)f[16] | (u32)f[17] << 16;
 	EE_RAM(u32, RANK) = rank_prev;
+#endif
 }
 
 /* playback: decode the next update's fields into next[]; pad reads until then see its pads (as recorded, the pads
@@ -847,6 +850,16 @@ u32 rpl_left_full(void)
 	return !(play_pending || cur == RPL_PLAY) || HEAD->version >= 25u;
 }
 
+/* RNG ARCADE runs the type 9 and 12 handler at any y (0x0C06FF30), type 75 turns from the update after its event
+ * (0x0C078420) and a piercing kill from the second shot list ends that shot (0x0C05EBEA), as the arcade (format 26) */
+u32 rpl_part_window(void)
+{
+#ifdef RPL_TEST_PART_WINDOW /* TEST: for a recording older than format 26 */
+	return 1u;
+#endif
+	return !(play_pending || cur == RPL_PLAY) || HEAD->version >= 26u;
+}
+
 /* RNG ARCADE floats each rose with its slot's phase, as the arcade (format 23) */
 u32 rpl_rose_phase(void)
 {
@@ -1298,6 +1311,7 @@ enum { G_RES, G_BG, G_QUEUE, G_QUEUES, G_REQ, G_REQ2 };
 #define GATE_HOLD_MAX 600u /* draw-only passes before one update gives up and plays on (10 seconds) */
 u32 rpl_gate_stat[5];      /* plays: holds, forced passes, forced misses, unmatched checks, longest hold */
 static u32 gate_holds;
+static u32 hold_rank; /* the rank when the current hold began */
 u32 rpl_res_orig(u32 type);
 
 static u32 gate_real(u32 kind, u32 arg)
@@ -1413,6 +1427,8 @@ u32 rpl_may_update(void)
 			if ((ev[i] & 1u) && kind <= G_QUEUES && !gate_real(kind, ev[i] >> 1 & 0x7FFu)) {
 				if (gate_holds >= GATE_HOLD_MAX)
 					break;
+				if (!gate_holds)
+					hold_rank = EE_RAM(u32, RANK);
 				gate_holds++;
 				rpl_gate_stat[0]++;
 				if (gate_holds > rpl_gate_stat[4])
@@ -1421,6 +1437,8 @@ u32 rpl_may_update(void)
 			}
 		}
 	}
+	if (gate_holds)
+		EE_RAM(u32, RANK) = hold_rank; /* the draw-only path runs the time creep (0x0012E478), the recording did not */
 	gate_holds = 0;
 	return 1;
 }

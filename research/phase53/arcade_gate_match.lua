@@ -109,8 +109,32 @@ local function left_step()
     left_done = true
   end
 end
+-- PORT_PART_WINDOW=1: enemy types 9 and 12 (handler 0x0C06FF30) do nothing while their y is negative or at least
+-- 0x3C00001, as the PS2 port's handler 0x0018D3B0 (its first two branches): a control for PS2 recordings older than
+-- replay format 26 (rng_arcade.c PART_WINDOW). The table entries point at a stub after the gate stub (base + 0x300).
+local port_window, window_done = os.getenv("PORT_PART_WINDOW") == "1", false
+local function part_window()
+  if not port_window or window_done then return end
+  local stub, handlers = base + 0x300, 0x0C1D9668
+  for a = stub, stub + 0x33, 4 do assert(sp:read_u32(a) == 0, string.format("%08x is in use", a)) end
+  local code = {0x624F,          -- exts.w r4,r2 (the slot)
+                0xD108, 0x0217,  -- r1 = 0xB4; macl = slot * 0xB4
+                0xD108, 0x001A, 0x301C, 0x500A,  -- r0 = 0x0C26CD40 + macl; r0 = y (+40)
+                0x4011, 0x8B05,  -- y < 0: return
+                0xD106, 0x3013, 0x8902,  -- y >= 0x3C00001: return
+                0xD105, 0x412B, 0x0009,  -- jmp 0x0C06FF30
+                0x000B, 0x0009, 0x0009}  -- rts
+  for i, w in ipairs(code) do sp:write_u16(stub + (i - 1) * 2, w) end
+  sp:write_u32(stub + 0x24, 0xB4); sp:write_u32(stub + 0x28, 0x0C26CD40)
+  sp:write_u32(stub + 0x2C, 0x03C00001); sp:write_u32(stub + 0x30, 0x0C06FF30)
+  for _, t in ipairs({9, 12}) do
+    assert(sp:read_u32(handlers + t * 4) == 0x0C06FF30, "unexpected enemy handler table")
+    sp:write_u32(handlers + t * 4, stub)
+  end
+  window_done = true
+end
 local gate_match_only = gate_match
-gate_match = function(n) gate_match_only(n); batch_effects(n); left_step() end
+gate_match = function(n) gate_match_only(n); batch_effects(n); left_step(); part_window() end
 
 -- RNG_OUT=path RNG_FIRST_TICK=t RNG_LAST_TICK=t: every arcade draw in those gameplay ticks (as
 -- research/phase49/arcade_rng_tap.lua): tick scene PC PR seed_after

@@ -38,6 +38,7 @@ This temporarily batches the opening secondary events, bypasses the arcade textu
 - `BATCH_EFFECTS=1` / `EXTEND_BATCH=1`: the Stage 2 opening-event batching from `arcade_stage2_probe.lua`.
 - `RNG_OUT=path RNG_FIRST_TICK=t RNG_LAST_TICK=t`: every arcade draw in those gameplay ticks.
 - `PORT_LEFT=1`: the arcade's Left step moves by its argument, as the PS2 port did before replay format 25. Use it to compare against a PS2 trace of an older recording.
+- `PORT_PART_WINDOW=1`: enemy types 9 and 12 do nothing while their y is negative or at least 0x3C00001, as the PS2 port did before replay format 26 (only that part of format 26; see below).
 
 Stage entry now also carries the enemy slots' fire counters (`+0x9B`) and `+0x9E` (`counter`, `counter2` in `stage.state`). Neither machine's factories or slot init write them, and only game start clears them. So a later stage's type-6 enemies start from what Stage 1 left. Without them, Stage 2 of M1 split at update 639.
 
@@ -52,3 +53,23 @@ Results on M1 (recorded at format 24, 20,508 updates). The arcade loader waits a
 | Stage 2 from entry, `PORT_LEFT=1`, slot counters imported | 692 | 2428 |
 
 In the format 25 run the PS2 keeps firing the player's volleys every 8 updates from update 1081 while shot is held with no direction, but the arcade stops. The extra rank (−0x1E per volley) lets a type-13 enemy fire at update 1224.
+
+### Replay format 26: three more port differences in Stage 1
+
+With the card's own rules (format 24) the PS2 and the arcade first differ at update 3457. Three differences in the port's enemy and shot code explain every later Stage 1 split. RNG ARCADE now runs each as the arcade does, from replay format 26 (`rpl_part_window`; recordings before 26 keep the port's rules):
+
+1. Enemy types 9 and 12 share the handler `0x0018D3B0` (arcade `0x0C06FF30`). The port's handler returns at once while the enemy's y is negative or at least 0x3C00001 (`0x0018D3D4`, `0x0018D3DC`). The arcade has no such test. On M1 a part spawned above the screen (update 3217, slot 69, y −16) never takes its direction, so its type-12 child never fires. On the arcade the child fires and retargets at update 3456. RNG ARCADE turns both branches into nops.
+2. Type 75 (`0x00193A20`, arcade `0x0C078420`) turns toward the angle at +0x88 one step of +0x86 per update while its mode (+0x9F) is 1. Its 30-update event sets the mode to 1. The port then branches back to the mode test and takes the first step in the same update (`0x00194094`). The arcade goes to the frame update and takes the first step in the next update. Its frame (+0xC) and its next event then come one update early (M1 slot 6 from 3659: the event's draw at 3726 on the PS2, 3727 on the arcade). RNG ARCADE branches to the frame update (`0x00193B68`).
+3. The player's second shot list (`0x0044D6C0`, 3 × 16 shots per player; arcade `0x0C21F8A0`) against the enemies (`0x0012B2D0`, arcade `0x0C05EAC8`). After any hit the arcade goes to the next shot (`0x0C05EBEA`). After a piercing shot (flag 0x800000) kills its enemy, the port adds the kill score and goes on testing the same shot against the remaining enemies (`0x0012B5B4` falls through). So it can hit a second enemy in that update, scoring 10 more and drawing for debris. On M1 at update 3828 shot 80 kills slot 1 and hits slot 0. RNG ARCADE jumps to the next shot (`0x0012B370`). The first shot list (`0x0012B660`) already goes to the next shot.
+
+Playback no longer counts rank time creep during a replay hold. A hold runs the draw-only path `0x0012E1EC`, and that path passes the time creep at `0x0012E478`. The recording never ran those passes. Forced rank hid this, but a test with the game's own rank (`RPL_TEST_FREE_RANK`) lost 0x10 of rank per held pass (0x190 at update 322). `rpl_may_update` now restores the rank the hold began with.
+
+Test defines for `build_trace_disc.py --define`: `RPL_TEST_PART_WINDOW` plays an older recording under the format 26 rules. `RPL_TEST_FREE_RANK` lets the game keep its own rank instead of the recorded deltas, which belong to the older rules' game once the two differ. `RNG_ARCADE_TRACE_SLOT=n` records slot n per tick at `0x01BD0000` (ticks T−400..T+31). With `--rng-tick T` the trace disc also logs rank events at `0x01BC0000` and player-shot hits (tick, shot, enemy, positions) at `0x01BF0000`, for ticks T−16..T+200.
+
+| Run (M1 Stage 1, MAME `PORT_LEFT=1`) | Seed matches through | x, y, score, bullets, rank match through |
+| --- | --- | --- |
+| PS2 at format 24 | 3456 | 3456 (score), 5227 (y) |
+| PS2 with format 26 rules and its own rank | 6862 | 6926 (end of the trace) |
+
+From 6863, after the Stage 1 boss, the two machines draw the same seed values but hand one of them to a different consumer across an update boundary (the arcade's effect `0x0C0AB958` at the end of 6862, the PS2's player `0x00139148` at the start of 6863). From 6865 the end-of-update seeds stay apart. This does not change Stage 1 play. The Stage 2 fixture imports the PS2 seed at entry.
+

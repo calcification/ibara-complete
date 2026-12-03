@@ -81,6 +81,7 @@ u32 rpl_rose_phase(void);
 u32 rpl_rng_wide(void);
 u32 rpl_burst_kind18(void);
 u32 rpl_left_full(void);
+u32 rpl_part_window(void);
 
 static u32 scale_all; /* rpl_rng_scale_all, sampled each frame */
 static u32 rng_wide;  /* rpl_rng_wide: a bounded draw keeps 16 bits, as the arcade's rand_n (n > 0xFFFF) */
@@ -153,6 +154,182 @@ __asm__(
 	"	move	$6, $29\n"
 	".set pop\n"
 );
+
+#ifdef RNG_ARCADE_TRACE
+/* TEST: each rank event (0x00129DF0 harder, 0x00129DC0 easier) in ticks RNG_ARCADE_TRACE - 16 .. + 200 as (tick, caller,
+ * amount | easier << 31, rank before) at 0x01BC0010, the count at 0x01BC0000 */
+void rank_trace(u32 ra, u32 amount)
+{
+	const u32 t = EE_RAM(u32, 0x00338EA0u) & 0xFFFFFFu;
+	u32 k = EE_RAM(u32, 0x01BC0000u);
+	if (EE_RAM(u8, SCENE) != 2u || t + 16u < RNG_ARCADE_TRACE || t > RNG_ARCADE_TRACE + 200u)
+		return;
+	if (k && ((u32 *)0x01BC0010u)[(k - 1u) * 4u] > t)
+		k = 0;
+	if (k >= 4000u)
+		return;
+	u32 *e = (u32 *)0x01BC0010u + k * 4u;
+	e[0] = t;
+	e[1] = ra;
+	e[2] = amount;
+	e[3] = EE_RAM(u32, 0x00338EB4u);
+	EE_RAM(u32, 0x01BC0000u) = k + 1u;
+}
+/* TEST: each player-shot hit (0x0012B89C, the debris call before the 10 points) in ticks RNG_ARCADE_TRACE - 16 .. + 200
+ * as (tick, shot, enemy, shot x, shot y, enemy x, enemy y, enemy +0) at 0x01BF0010, the count at 0x01BF0000 */
+void hit_trace(u32 shot, u32 enemy)
+{
+	const u32 t = EE_RAM(u32, 0x00338EA0u) & 0xFFFFFFu;
+	u32 k = EE_RAM(u32, 0x01BF0000u);
+	if (EE_RAM(u8, SCENE) != 2u || t + 16u < RNG_ARCADE_TRACE || t > RNG_ARCADE_TRACE + 200u || k >= 1000u)
+		return;
+	u32 *e = (u32 *)0x01BF0010u + k * 8u;
+	e[0] = t;
+	e[1] = shot;
+	e[2] = enemy;
+	e[3] = EE_RAM(u32, shot + 0x10u);
+	e[4] = EE_RAM(u32, shot + 0x14u);
+	e[5] = EE_RAM(u32, enemy + 0x24u);
+	e[6] = EE_RAM(u32, enemy + 0x28u);
+	e[7] = EE_RAM(u32, enemy);
+	EE_RAM(u32, 0x01BF0000u) = k + 1u;
+}
+void hit_trace_stub(void);
+void hit_trace_stub2(void);
+/* registers by number: the game uses o32 names ($8-$15 are t0-t7), this file n32 */
+__asm__(
+	".set push\n.set noreorder\n.set noat\n"
+	".globl hit_trace_stub\n"
+	"hit_trace_stub:\n"
+	"	addiu $sp,$sp,-288\n"
+	"	sq $31,0($sp)\n"
+	"	sq $1,16($sp)\n"
+	"	sq $2,32($sp)\n"
+	"	sq $3,48($sp)\n"
+	"	sq $4,64($sp)\n"
+	"	sq $5,80($sp)\n"
+	"	sq $6,96($sp)\n"
+	"	sq $7,112($sp)\n"
+	"	sq $8,128($sp)\n"
+	"	sq $9,144($sp)\n"
+	"	sq $10,160($sp)\n"
+	"	sq $11,176($sp)\n"
+	"	sq $12,192($sp)\n"
+	"	sq $13,208($sp)\n"
+	"	sq $14,224($sp)\n"
+	"	sq $15,240($sp)\n"
+	"	sq $24,256($sp)\n"
+	"	sq $25,272($sp)\n"
+	"	move $4,$18\n"
+	"	jal hit_trace\n"
+	"	move $5,$17\n"
+	"	lq $31,0($sp)\n"
+	"	lq $1,16($sp)\n"
+	"	lq $2,32($sp)\n"
+	"	lq $3,48($sp)\n"
+	"	lq $4,64($sp)\n"
+	"	lq $5,80($sp)\n"
+	"	lq $6,96($sp)\n"
+	"	lq $7,112($sp)\n"
+	"	lq $8,128($sp)\n"
+	"	lq $9,144($sp)\n"
+	"	lq $10,160($sp)\n"
+	"	lq $11,176($sp)\n"
+	"	lq $12,192($sp)\n"
+	"	lq $13,208($sp)\n"
+	"	lq $14,224($sp)\n"
+	"	lq $15,240($sp)\n"
+	"	lq $24,256($sp)\n"
+	"	lq $25,272($sp)\n"
+	"	j 0x0011F960\n"
+	"	addiu $sp,$sp,288\n"
+	".globl hit_trace_stub2\n"
+	"hit_trace_stub2:\n"
+	"	addiu $sp,$sp,-288\n"
+	"	sq $31,0($sp)\n"
+	"	sq $1,16($sp)\n"
+	"	sq $2,32($sp)\n"
+	"	sq $3,48($sp)\n"
+	"	sq $4,64($sp)\n"
+	"	sq $5,80($sp)\n"
+	"	sq $6,96($sp)\n"
+	"	sq $7,112($sp)\n"
+	"	sq $8,128($sp)\n"
+	"	sq $9,144($sp)\n"
+	"	sq $10,160($sp)\n"
+	"	sq $11,176($sp)\n"
+	"	sq $12,192($sp)\n"
+	"	sq $13,208($sp)\n"
+	"	sq $14,224($sp)\n"
+	"	sq $15,240($sp)\n"
+	"	sq $24,256($sp)\n"
+	"	sq $25,272($sp)\n"
+	"	move $4,$20\n"
+	"	jal hit_trace\n"
+	"	move $5,$19\n"
+	"	lq $31,0($sp)\n"
+	"	lq $1,16($sp)\n"
+	"	lq $2,32($sp)\n"
+	"	lq $3,48($sp)\n"
+	"	lq $4,64($sp)\n"
+	"	lq $5,80($sp)\n"
+	"	lq $6,96($sp)\n"
+	"	lq $7,112($sp)\n"
+	"	lq $8,128($sp)\n"
+	"	lq $9,144($sp)\n"
+	"	lq $10,160($sp)\n"
+	"	lq $11,176($sp)\n"
+	"	lq $12,192($sp)\n"
+	"	lq $13,208($sp)\n"
+	"	lq $14,224($sp)\n"
+	"	lq $15,240($sp)\n"
+	"	lq $24,256($sp)\n"
+	"	lq $25,272($sp)\n"
+	"	j 0x0011F960\n"
+	"	addiu $sp,$sp,288\n"
+	".set pop\n");
+void rank_trace_harder(void);
+void rank_trace_easier(void);
+__asm__(
+	".set push\n.set noreorder\n.set noat\n"
+	".globl rank_trace_harder\n"
+	"rank_trace_harder:\n"
+	"	addiu	$29, $29, -32\n"
+	"	sd	$31, 0($29)\n"
+	"	sd	$4, 8($29)\n"
+	"	move	$5, $4\n"
+	"	move	$4, $31\n"
+	"	jal	rank_trace\n"
+	"	nop\n"
+	"	ld	$31, 0($29)\n"
+	"	ld	$4, 8($29)\n"
+	"	addiu	$29, $29, 32\n"
+	"	lw	$5, -28220($28)\n"
+	"	lui	$1, 0x0012\n"
+	"	ori	$1, $1, 0x9E00\n"
+	"	jr	$1\n"
+	"	sltu	$1, $4, $5\n"
+	".globl rank_trace_easier\n"
+	"rank_trace_easier:\n"
+	"	addiu	$29, $29, -32\n"
+	"	sd	$31, 0($29)\n"
+	"	sd	$4, 8($29)\n"
+	"	lui	$5, 0x8000\n"
+	"	or	$5, $5, $4\n"
+	"	move	$4, $31\n"
+	"	jal	rank_trace\n"
+	"	nop\n"
+	"	ld	$31, 0($29)\n"
+	"	ld	$4, 8($29)\n"
+	"	addiu	$29, $29, 32\n"
+	"	lw	$5, -28220($28)\n"
+	"	lui	$3, 0x0012\n"
+	"	ori	$3, $3, 0x9DD0\n"
+	"	jr	$3\n"
+	"	lw	$3, -28228($28)\n"
+	".set pop\n"
+);
+#endif
 
 /* rows 10..15 of the arcade's two background grids: bit r set when row 10 + r of [grid * 128 + layer * 16 + column]
  * is nonzero at boot. Zero here and in the patch: the patcher writes it after the tag from the user's ibara_u4
@@ -282,6 +459,36 @@ static const u32 left_arcade[8] = {0x00C83021u, /* addu a2,a2,t0 */ 0x00063100u,
 				   0x00862021u, /* addu a0,a0,a2: &ship.y */ 0x2486FFF4u, /* addiu a2,a0,-12: &ship+8 */
 				   0x8C870008u, /* lw a3,8(a0): the speed +0x1C */ 0x8C830000u, /* lw v1,0(a0) */
 				   0x00000000u, 0x00671823u /* subu v1,v1,a3 */};
+
+/* Enemy types 9 and 12 share the handler 0x0018D3B0 (arcade 0x0C06FF30). The port's starts by returning while the
+ * enemy's y is negative or at least 0x3C00001 (0x0018D3D4 beqz, 0x0018D3DC bltz); the arcade has no such test. A part
+ * spawned above the screen (route M1 Stage 1 update 3217, slot 69 at y -16) then never takes its direction or the
+ * scroll flag 0x100, so it stays above the screen and its child (type 12, slot 70) never fires; on the arcade the child
+ * fires and retargets at update 3456. With RNG ARCADE both branches are nops (their delay slots run either way).
+ * Replay format 26 (rpl_part_window). */
+#define PART_WINDOW 0x0018D3D4u
+static const u32 part_port[3] = {0x102001A0u, 0x0080802Du, 0x0460019Eu}; /* beqz at; move s0,a0; bltz v1 */
+static const u32 part_arcade[3] = {0x00000000u, 0x0080802Du, 0x00000000u};
+
+/* Enemy type 75 (handler 0x00193A20, arcade 0x0C078420) turns toward a target angle +0x88 one step of +0x86 per update
+ * while its mode +0x9F is 1. Its 30-update event (mode 0) picks the target and sets the mode to 1; the port's then
+ * branches back to the mode test (0x00194094) and takes the first step in that update, the arcade's goes straight to
+ * the frame update (0x0C0784B4) and takes it in the next. Its frame +0xC (from +0x86) then steps one update early and
+ * its next event one update early (route M1 Stage 1, slot 6, from update 3659; the event's draw at 3726, arcade 3727).
+ * With RNG ARCADE the branch goes to the frame update (0x00193B68). Replay format 26 (rpl_part_window). */
+#define TURN_STEP 0x00194094u
+#define TURN_PORT 0x1000FE8Fu /* b 0x00193AD4 */
+#define TURN_ARCADE 0x1000FEB4u /* b 0x00193B68 */
+
+/* The player's second shot list (0x0044D6C0, 3 x 16 shots a player; the arcade's 0x0C21F8A0) against the enemies
+ * (0x0012B2D0, arcade 0x0C05EAC8): after a hit the arcade goes to the next shot (0x0C05EBEA) in every case. The port
+ * does too, except after a piercing shot (0x800000) kills its enemy: it adds the kill score and then tests the same shot
+ * against the remaining enemies (0x0012B5B4 falls through to 0x0012B5B8), so it can hit a second enemy in that update
+ * (10 points and a debris draw: route M1 Stage 1 update 3828, shot 80 kills slot 1 and hits slot 0). With RNG ARCADE
+ * the kill goes to the next shot (0x0012B370). Replay format 26 (rpl_part_window). */
+#define PIERCE_KILL 0x0012B5B4u
+#define PIERCE_PORT 0x00000000u   /* nop */
+#define PIERCE_ARCADE 0x1000FF6Eu /* b 0x0012B370 */
 
 /* The other two effect allocators, as the arcade's 0x0C0AA630 (EFFECT_ALLOC2) and 0x0C0AA550 (EFFECT_ALLOC3): n slots
  * from the free cursor up to 0x1FF (word 0 clear), then from a second cursor among live slots whose flags have a bit
@@ -434,6 +641,8 @@ void rng_arcade_frame(void)
 				dst[0x2A00u + i] = EE_RAM(u32, 0x00470A40u + i * 4u);
 			for (i = 0; i < 2u * 0x290u / 4u; i++) /* the players 0x0044C380 */
 				dst[0x2C00u + i] = EE_RAM(u32, 0x0044C380u + i * 4u);
+			for (i = 0; i < 0x9C0u / 4u; i++) /* the second player's other shots 0x0044E080 (48 x 0x34) */
+				dst[0x2D50u + i] = EE_RAM(u32, 0x0044E080u + i * 4u);
 			{ /* shots 0x0044C9C0 (0xD00), 0x0044D6C0 (0x1380), hitboxes 0x0044EA40 (0x5000) at 0x01A00000 */
 				u32 *x = (u32 *)(0x01A00000u + (t - RNG_ARCADE_TRACE - 6u) * 0x8000u);
 				for (i = 0; i < 0xD00u / 4u; i++)
@@ -457,6 +666,14 @@ void rng_arcade_frame(void)
 				b[i * 4u + 3u] = EE_RAM(u32, a + 0x88u);
 			}
 		}
+#ifdef RNG_ARCADE_TRACE_SLOT
+		if (t != seen && t + 400u >= RNG_ARCADE_TRACE && t < RNG_ARCADE_TRACE + 32u) { /* TEST: one enemy's record */
+			u32 i, *b = (u32 *)(0x01BD0000u + (t + 400u - RNG_ARCADE_TRACE) * 0xC0u);
+			for (i = 0; i < 0xB4u / 4u; i++)
+				b[i] = EE_RAM(u32, 0x0045A840u + RNG_ARCADE_TRACE_SLOT * 0xB4u + i * 4u);
+			b[47] = t;
+		}
+#endif
 		if (t != seen && t >= RNG_ARCADE_TRACE && t < RNG_ARCADE_TRACE + 24u) { /* bullets +0, +8, +0xC, +0x50 */
 			u32 i, *b = (u32 *)(0x01B10000u + (t - RNG_ARCADE_TRACE) * 0x1000u);
 			for (i = 0; i < 256u; i++) {
@@ -489,6 +706,13 @@ void rng_arcade_frame(void)
 			b[k * 23u] = 0xFFFFFFFFu;
 		}
 		seen = t;
+		if (EE_RAM(u32, 0x00129DFCu) == 0x8F8591C4u) { /* lw a1,-28220(gp) -> j rank_trace_harder */
+			EE_RAM(u32, 0x00129DFCu) = 0x08000000u | (((u32)rank_trace_harder >> 2) & 0x03FFFFFFu);
+			EE_RAM(u32, 0x00129DCCu) = 0x08000000u | (((u32)rank_trace_easier >> 2) & 0x03FFFFFFu);
+			EE_RAM(u32, 0x0012B89Cu) = 0x0C000000u | (((u32)hit_trace_stub >> 2) & 0x03FFFFFFu);
+			EE_RAM(u32, 0x0012B53Cu) = 0x0C000000u | (((u32)hit_trace_stub2 >> 2) & 0x03FFFFFFu);
+			flush_caches();
+		}
 	}
 #endif
 	const u32 on = !kuro_on && !EE_RAM(u32, ARRANGE) && !EE_RAM(u8, ATTRACT) && scene >= 2u && scene <= 7u &&
@@ -560,6 +784,32 @@ void rng_arcade_frame(void)
 		if (is_other) {
 			for (i = 0; i < 8u; i++)
 				EE_RAM(u32, LEFT_STEP + i * 4u) = want[i];
+			changed = 1;
+		}
+	}
+	{ /* types 9 and 12 at any y */
+		const u32 *want = on && rpl_part_window() ? part_arcade : part_port;
+		const u32 *other = want == part_arcade ? part_port : part_arcade;
+		u32 i, is_other = 1;
+		for (i = 0; i < 3u; i++)
+			is_other &= EE_RAM(u32, PART_WINDOW + i * 4u) == other[i];
+		if (is_other) {
+			for (i = 0; i < 3u; i++)
+				EE_RAM(u32, PART_WINDOW + i * 4u) = want[i];
+			changed = 1;
+		}
+	}
+	{ /* type 75's first turn step in the update after its event */
+		const u32 want = on && rpl_part_window() ? TURN_ARCADE : TURN_PORT;
+		if (EE_RAM(u32, TURN_STEP) == (want == TURN_ARCADE ? TURN_PORT : TURN_ARCADE)) {
+			EE_RAM(u32, TURN_STEP) = want;
+			changed = 1;
+		}
+	}
+	{ /* the second shot list's piercing kill ends the shot's tests */
+		const u32 want = on && rpl_part_window() ? PIERCE_ARCADE : PIERCE_PORT;
+		if (EE_RAM(u32, PIERCE_KILL) == (want == PIERCE_ARCADE ? PIERCE_PORT : PIERCE_ARCADE)) {
+			EE_RAM(u32, PIERCE_KILL) = want;
 			changed = 1;
 		}
 	}

@@ -20,6 +20,7 @@ def main():
     cli.add_argument("--ibara-rom", required=True)
     cli.add_argument("--sync-stage", type=int, choices=(2, 4, 6))
     cli.add_argument("--rng-tick", type=int)
+    cli.add_argument("--define", action="append", default=[], help="an extra hook define (repeatable), e.g. RPL_TEST_FREE_RANK")
     args = cli.parse_args()
     scene = args.sync_stage + 1 if args.sync_stage else 0
     profile = hooks.HOOKS["kuro"]
@@ -29,6 +30,7 @@ def main():
     ]
     if args.rng_tick is not None:
         profile["defines"].append(f"RNG_ARCADE_TRACE={args.rng_tick}u")
+    profile["defines"].extend(args.define)
     result = disc.main([
         args.iso, "--output", args.output,
         "--bl-rom", args.bl_rom, "--ibara-rom", args.ibara_rom,
