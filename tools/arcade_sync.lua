@@ -18,6 +18,10 @@
 -- MATCH_RESIDENCY=1 also delays the opening wave of enemy type 76 until its first recorded ready check.
 -- RANK_TRACE=ps2.txt copies the PS2 rank into MAME before each update (diagnostic only).
 -- COMBAT_OUT=path logs live enemy and bullet records in updates 600..799.
+-- COIN_AT=refresh puts the coin in at another refresh than 2400 (Start 60 refreshes later), for a longer attract.
+-- CLEAR_FREE=1 zeroes the free enemy slots at the first Stage 1 update, as the PS2 has them. The arcade's spawners
+-- leave some fields as the slot's last user left them (the parent of a type 18/19 sub-24 part, the distance at +0x50),
+-- and what the attract left there depends on how long it ran (research/phase49, "Update 1118").
 -- TYPE13_LANE_TRACE=combat.txt matches the first type-13 plane's initial Y for the combat experiment.
 -- Its modified command timing makes that run unsuitable as the native arcade cadence reference.
 assert(emu.romname() == "ibara", "use the original Ibara arcade set (ibara)")
@@ -33,6 +37,8 @@ local replay = assert(os.getenv("REPLAY"), "set REPLAY (tools/replay_inputs.py o
 local out = assert(io.open(assert(os.getenv("OUT"), "set OUT"), "w"))
 local INJECT = os.getenv("INJECT") ~= "0"
 local MAXUPD = tonumber(os.getenv("MAXUPD") or "1e9")
+local COIN_AT = tonumber(os.getenv("COIN_AT") or "2400")  -- the refresh of the coin (test: a longer attract first)
+local CLEAR_FREE = os.getenv("CLEAR_FREE") == "1"
 -- INVINCIBLE=1 (training runs for the slowdown cost model, research/phase51): keep P1 invincible (+0x269 = 240 every
 -- update, as research/phase22/cv1000_stage6.lua does) so a run that has drifted from the PS2 game keeps going, keep
 -- feeding through the scenes between stages, and number updates by counting tick changes (the gameplay tick restarts
@@ -154,6 +160,7 @@ local padlog = os.getenv("PADLOG") and assert(io.open(os.getenv("PADLOG"), "w"))
 if padlog then
   local pure = not INJECT and not os.getenv("LOADER_GATES") and not os.getenv("MATCH_RESIDENCY") and not KEEP_LIVES
     and not os.getenv("RANK_TRACE") and not os.getenv("TYPE13_LANE_TRACE") and not os.getenv("FRAMES_ADDR")
+    and not CLEAR_FREE
   padlog:write(string.format("# ibara arcade_sync padlog pure=%d replay=%s\n# frame p1 p2 coin (frame 0 = the coin)\n",
     pure and 1 or 0, replay))
 end
@@ -221,18 +228,18 @@ local frame
 emu.register_frame_done(function()
   frame()
   -- what is set now is held during the next frame
-  if padlog and refresh >= 2400 then padlog:write(string.format("%d %d %d %d\n", refresh - 2400, held[1], held[2], held[3])) end
+  if padlog and refresh >= COIN_AT then padlog:write(string.format("%d %d %d %d\n", refresh - COIN_AT, held[1], held[2], held[3])) end
 end)
 frame = function()
   refresh = refresh + 1
-  if refresh == 2400 then COIN:set_value(1); held[3] = 1 elseif refresh == 2408 then COIN:clear_value(); held[3] = 0 end
-  if refresh == 2460 then START[1]:set_value(1); held[1] = held[1] | 0x200
-  elseif refresh == 2468 then START[1]:clear_value(); held[1] = held[1] & ~0x200 end
-  if phase == "boot" and refresh > 2470 and sp:read_u8(SCENE) == 1 and not opening then
+  if refresh == COIN_AT then COIN:set_value(1); held[3] = 1 elseif refresh == COIN_AT + 8 then COIN:clear_value(); held[3] = 0 end
+  if refresh == COIN_AT + 60 then START[1]:set_value(1); held[1] = held[1] | 0x200
+  elseif refresh == COIN_AT + 68 then START[1]:clear_value(); held[1] = held[1] & ~0x200 end
+  if phase == "boot" and refresh > COIN_AT + 70 and sp:read_u8(SCENE) == 1 and not opening then
     opening = true  -- the PS2 player usually holds shot through the opening: so does the arcade one
     local a = input_at(0); set_word(1, a & 0x10)
   end
-  if phase == "boot" and refresh > 2460 and sp:read_u8(SCENE) == 2 then
+  if phase == "boot" and refresh > COIN_AT + 60 and sp:read_u8(SCENE) == 2 then
     phase = "feed"
     if INJECT then
       sp:write_u32(SEED, cfg.seed0[1])
@@ -242,6 +249,12 @@ frame = function()
       -- rapid-fire timers; PS2 0x0013B380, arcade 0x0C062424)
       if cfg.fire0 then for i = 1, 7 do sp:write_u8(P1 + 599 + i, cfg.fire0[i]) end end
       sp:write_u32(P1 + 0x10, cfg.xy0[1]); sp:write_u32(P1 + 0x14, cfg.xy0[2])
+    end
+    if CLEAR_FREE then  -- free enemy slots as the PS2 has them at Stage 1: all zero
+      for k = 0, 191 do
+        local a = ENEMIES + k * 0xB4
+        if sp:read_u32(a) == 0 then for o = 0, 0xB0, 4 do sp:write_u32(a + o, 0) end end
+      end
     end
     base = sp:read_u32(LOGIC); last = base
     row(0)
@@ -254,7 +267,7 @@ frame = function()
   if KEEP_LIVES then
     away = sp:read_u8(SCENE) < 2 and away + 1 or 0
     if away > 600 then finish(); return end
-  elseif sp:read_u8(SCENE) < 2 or refresh > 2460 + 4 * total + 20000 then finish(); return end
+  elseif sp:read_u8(SCENE) < 2 or refresh > COIN_AT + 60 + 4 * total + 20000 then finish(); return end
   local lg = sp:read_u32(LOGIC)
   if lg == last then return end
   last = lg

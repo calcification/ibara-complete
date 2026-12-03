@@ -30,7 +30,7 @@
 #define FIELDS     19u /* pad words, player buttons, rank delta, bomb inhibition during loading */
 
 #define RPL_MAGIC  0x42464249u /* "IBFB" */
-#define RPL_FORMAT 16u          /* 16: RNG ARCADE's bounded draws; 15: Black Label mixed rose merges; 14: SLOWDOWN ARCADE in Noir and Arrange; 13: RNG ARCADE's arcade draws (rng_arcade.c); 12: GAME SETTING options; 11: boss-clear roses; 10: checkpoints every 512 updates; 9: frames without an update; 8: bomb wait */
+#define RPL_FORMAT 18u          /* 18: RNG ARCADE's cover-grid residue; 17: RNG ARCADE scales every bounded draw; 16: RNG ARCADE's bounded draws; 15: Black Label mixed rose merges; 14: SLOWDOWN ARCADE in Noir and Arrange; 13: RNG ARCADE's arcade draws (rng_arcade.c); 12: GAME SETTING options; 11: boss-clear roses; 10: checkpoints every 512 updates; 9: frames without an update; 8: bomb wait */
 /* header + stream, below the memory card buffers (mcfile.c, 0x01E80000). The game's stage data grows up from about
  * 0x00980000 and reached 0x01740000 at Stage 4 in PCSX2: a buffer at 0x01700000 (K63-K66) was overwritten by Stage 4's
  * load and the recorder's header writes corrupted it, freezing the game after the Stage 3 boss. */
@@ -790,6 +790,18 @@ u32 rpl_rng_bound(void)
 	return !(play_pending || cur == RPL_PLAY) || HEAD->version >= 16u;
 }
 
+/* RNG ARCADE scales power-of-two bounds too (format 17; format 16 kept their low bits) */
+u32 rpl_rng_scale_all(void)
+{
+	return !(play_pending || cur == RPL_PLAY) || HEAD->version >= 17u;
+}
+
+/* RNG ARCADE hides enemies behind the arcade's cover-grid residue (format 18) */
+u32 rpl_grid_residue(void)
+{
+	return !(play_pending || cur == RPL_PLAY) || HEAD->version >= 18u;
+}
+
 /* a boss-clear rose merging with an ordinary one keeps both roses' components (bl_boss_roses.c) except in a playback
  * recorded before format 15 */
 u32 rpl_mixed_roses(void)
@@ -1049,13 +1061,17 @@ void rpl_update(void)
 	{ /* TEST: per recorded update, for the arcade comparison (tools/arcade_sync.py): RNG seed, scene << 24 | stage tick,
 	   * P1 x << 16 | y (pixels), P1 score, live enemies, live enemy bullets, the sum of the live enemies' types,
 	   * stored rank. LOADER adds the script cursor, scroll, live wait flag and row marker. */
-		const u32 u = HEAD->updates;
+#ifdef RPL_XTRACE_PLAY /* TEST: the same rows while a replay plays (the update played so far) */
+		const u32 u = cur == RPL_REC ? HEAD->updates : rpl_stat[0], tracing = cur == RPL_REC || cur == RPL_PLAY;
+#else
+		const u32 u = HEAD->updates, tracing = cur == RPL_REC;
+#endif
 #ifdef RPL_XTRACE_LOADER
 		const u32 words = 12u, limit = 13000u;
 #else
 		const u32 words = 8u, limit = 20000u;
 #endif
-		if (cur == RPL_REC && u < limit) {
+		if (tracing && u < limit) {
 			u32 *c = (u32 *)(TRACE_LO + u * words * 4u), k, en = 0, ty = 0, bu = 0;
 			for (k = 0; k < 192u; k++)
 				if (EE_RAM(u32, 0x0045A840u + k * 0xB4u) & 0x80000000u) {

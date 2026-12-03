@@ -355,20 +355,92 @@ and 0 and 5 another. On the PS2 the same draw names the same seed but picks anot
   use it.
 * **PS2.** `rand(n)` (0x00110FE0) takes the remainder: `(seed >> 16) % n`, through 0x00160310 at 0x00111050.
 
-The arcade's raw draws masked to a power of two (`rand() & (n - 1)`) also became `rand(n)` in places. The PS2 has
-`rand(n)` calls with n = 4096, 8192 and 16384, which `rand_n` never uses. So with RNG ARCADE, `rng_arcade_bound`
-replaces the remainder:
+K96 guessed that the PS2's power-of-two `rand(n)` calls were the arcade's masked raw draws (`rand() & (n - 1)`),
+because n = 4096, 8192 and 16384 seemed missing from the arcade's `rand_n` calls. That was wrong (see update 991
+below). K96's `rng_arcade_bound` replaced the remainder:
 
 * n a power of two keeps the low bits of the arcade's draw (`(seed + 1) >> 16`);
 * any other n scales.
 
 It is active from replay format 16 on. On a new route (L6) the seed stays identical through update 990.
 
-**Next: update 991.** The arcade makes one draw more there. Candidates are a power-of-two `rand_n` site (the arcade
-takes the top bits there, and 32 such sites have constant n) or another library call. A draw-level trace on both
-sides names it. The PS2 trace hook `RPL_RNG_TRACE` shares 0x00111050 with this change, so it needs moving first.
+### Update 991: power-of-two bounds scale too (K97, replay format 17)
+
+At update 991 the arcade makes one draw more. A type-9 segment dies: the death handler 0x0C0A1FF0 draws
+`rand_n(4)` (0x0C0A2028) and switches on it:
+
+| Case | Arcade call | Draws after |
+| --- | --- | --- |
+| 0 | 0x0C0AB240 | |
+| 1 | 0x0C0AC800 | |
+| 2 | 0x0C0AD970 | |
+| 3 | 0x0C0AD830 (calls 0x0C0AB240, then one `rand_n` more) | one more |
+
+The arcade scaled the draw and took case 3; the PS2 kept the low bits and took another case. The arcade has
+`rand_n` calls for every power of two the PS2 uses: 128 power-of-two sites, including `rand_n(0x400)` through a
+register at 0x0C0ADD82. The PS2 has 112 sites with a constant power-of-two n. So from format 17 every bounded draw
+scales (`rpl_rng_scale_all`); format 16 playback keeps its low bits. For n = 32768 both give the draw itself.
+
+**Result.** On L6 the seed, score, enemy and bullet counts stay identical through update 1117 (990 before).
+
+### Update 1118: the cover grid's boot residue (K98, replay format 18)
+
+At update 1118 two type-19 parts (slots 36 and 37, sub 33: a volley of three shots) fire on the PS2 and not on the
+arcade. Their fire path, arcade and PS2:
+
+| Step | Arcade | PS2 |
+| --- | --- | --- |
+| Parent walk | 0x0C0A03F0 | 0x00127F80 |
+| Parent flag (copies 0x100 from the parent) | 0x0C0A0670 | 0x00127B80 |
+| Timing (counter +0x9B, threshold `a2 + (a1 * (rank >> 16) >> 8)`) | 0x0C0A9E40 | 0x00122120 |
+| Cover check | 0x0C0A9BB0 | 0x001247F0 (twin 0x00124690) |
+| Target pick (raw draw & 1) | 0x0C0580D0 | 0x00136DC0 |
+
+The cover check walks 8 background layers (arcade 0x0C26CAE0, stride 76; PS2 0x00470A40, stride 0x54). A layer
+counts when it is active (bit 29) and its priority (+0x42) is above the enemy's (+0xA9). Its cell in the cover grid
+(arcade 0x0C221068, PS2 0x004734E0; 8 layers x 256 words) is at `column * 16 + row`, with
+`column = ((layer x + x) >> 21) & 15` and `row = ((y - 0x01600000) >> 21) & 15`. A nonzero cell hides the enemy: it
+does not fire.
+
+At update 1117 the layer records match, and grid rows 0-9 match. Rows 10-15 differ: the PS2's are zero, and the
+arcade's hold 647 nonzero words of 768. A MAME write tap on those rows (to update 1120, `-nodrc`) saw one writer:
+0xA0000098, the boot loader, at tick 16. It copies 0x39508C bytes from flash (0xA0000000) to RAM (0x0C000000). The
+flash is 2 MB, and above 2 MB it repeats (MAME: `ROM_RELOAD(0x200000, 0x200000)`). So the grid starts as program
+bytes from flash 0x021068 on. The background writes rows 0-9 only (0x0C0AED90: 16 columns x 10 rows), so rows
+10-15 (y from 0x02A00000 down, below the screen) keep the program bytes for good. All 768 words match the flash.
+
+With RNG ARCADE the PS2's two cover loads (0x00124864 and 0x001246FC: the add and the load) become a `jal` to
+`cover_fire_entry` / `cover_seen_entry` (rng_arcade.c), with the add in the delay slot. A zero cell in rows 10-15
+reads as 1 where the arcade's is nonzero. The hook keeps a 128-byte mask, a bit per row (10-15) for each layer and
+column, not the bytes. It is switched each frame like the draws, from replay format 18 (`rpl_grid_residue`).
+
+**Result.** On L6, seed, score, enemy and bullet counts stay identical through update 1368 (1117 before). A trace
+build that wrote the flash words into the PS2 grid gave the same 1368.
+
+**Next: update 1369.** The PS2 scores 10 points the arcade does not (9,640 against 9,630 at 1369, 9,660 against
+9,650 at 1370) and makes one draw more: an extra hit on the PS2.
+
+### Stale enemy fields depend on how long the attract ran
+
+Enemy spawners leave some fields from a slot's last user. In the type 18/19 sub-24 part these are:
+
+* the parent +0x7C, written before the game by the formation spawner 0x0C07FEB0;
+* +0x50, the distance accumulator (arcade 0x0C0A1590, PS2 0x00126A40, which add the speed +0x8C);
+* +0x0C = (+0x50 >> 16) & 3.
+
+At update 1437 the arcade has residue in 154 free slots, the PS2 in 3. The arcade's residue at game start depends
+on how long the attract ran: with `COIN_AT` 2400 and 7000 the state is the same, with 15000 it differs. So these
+fields are session-dependent on the arcade itself. Clearing free slots at Stage 1 (`CLEAR_FREE=1`) or zeroing the
+parents did not move the update-1118 split, so they did not cause it. They are not emulated.
 
 ### Reproduce
+
+`tools/arcade_sync.lua` options for these runs (off by default):
+
+* `COIN_AT=n`: the frame of the first coin (2400 before). The finish bound follows it.
+* `CLEAR_FREE=1`: zero the free enemy slots at the first Stage 1 update, as the PS2 has them.
+
+The PS2 trace build defines `RPL_XTRACE_PLAY` (rpl.c): the per-update rows also during playback.
 
 ```sh
 # PS2: a trace disc with RNG ARCADE (RPL_XTRACE_LOADER), the lockstep route, then

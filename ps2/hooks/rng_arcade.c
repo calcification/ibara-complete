@@ -18,9 +18,22 @@
  * The bounded draw differs too. The arcade's rand_n (0x0C050D70) scales: (rand() * n) >> 15, the top bits. The PS2's
  * rand(n) (0x00110FE0) takes the remainder (seed >> 16) % n (0x00160310 at 0x00111050), so a draw that names the
  * same seed picks another value: at Stage 1 update 707 an enemy's explosion (arcade 0x0C0A0E20: rand_n(6), case 1
- * a type-3 effect 0x0C0AC800 with four draws) takes another case on the PS2. The arcade's raw draws masked to a
- * power of two (rand() & (n - 1)) became rand(n) too in places, so: n a power of two keeps the low bits (of the
- * arcade's seed + 1), any other n scales (rng_arcade_bound; replay format 16, rpl_rng_bound).
+ * a type-3 effect 0x0C0AC800 with four draws) takes another case on the PS2. So rng_arcade_bound scales (replay
+ * format 16, rpl_rng_bound). Format 16 kept the low bits for a power-of-two n, on the guess that those sites were
+ * masked raw draws in the arcade; they are not: the arcade has rand_n calls for every power of two the PS2 uses (128
+ * sites; n = 1024 through a register at 0x0C0ADD82), and at Stage 1 update 990 a type-9 segment's death draws
+ * rand_n(4) (0x0C0A2028) and takes case 3 (0x0C0AD830, one draw more) where the low bits took another. From format
+ * 17 every n scales (rpl_rng_scale_all); for n = 32768 both give the draw itself.
+ *
+ * The arcade's cover grid (0x0C221068: 8 layers x 16 columns x 16 rows of words, the PS2's 0x004734E0) hides an
+ * enemy whose cell is nonzero: it does not fire (0x0C0A9BB0, the PS2's 0x001247F0 and its twin 0x00124690). The
+ * background writes rows 0..9 only. Rows 10..15 (y from 0x02A00000 down, below the screen) keep what the boot loader
+ * left there: it copies 0x39508C bytes from the 2 MB flash to RAM, and past 2 MB the flash repeats, so those rows hold
+ * program bytes from flash 0x021068 on (MAME maps the mirror: ROM_RELOAD at 0x200000). 647 of the 768 cells are nonzero.
+ * The PS2 clears them, so at Stage 1 update 1118 two type-19 volley parts (sub 33) entering from below fire on the PS2
+ * and stay hidden on the arcade. With RNG ARCADE a zero cell in rows 10..15 reads as the arcade's: grid_residue holds
+ * which are nonzero (a bit per row, rows 10..15, for each layer and column), not the bytes. Replay format 18
+ * (rpl_grid_residue); the two loads switch each frame like the draws.
  *
  * Active in ARCADE MODE only (not Arrange or Noir, not the attract demo, whose recorded inputs expect the port's
  * draws), with RNG ARCADE as the current game uses it. A playback follows its recording: format 12 recordings made
@@ -37,29 +50,134 @@
 #define LIBRARY_RAND_WORD 0x27BDFFF0u /* addiu sp,sp,-16 */
 #define BOUND_CALL 0x00111050u       /* rand(n): jal 0x00160310, the remainder (delay slot: a0 = seed >> 16) */
 #define BOUND_CALL_WORD 0x0C0580C4u
+#define COVER_FIRE  0x00124864u /* addu a2,t1,a2; lw a2,0(a2): the cell, in the fire check 0x001247F0 */
+#define COVER_FIRE_WORDS 0x01263021u, 0x8CC60000u
+#define COVER_SEEN  0x001246FCu /* addu a1,t0,a1; lw a1,0(a1): the cell, in 0x00124690 */
+#define COVER_SEEN_WORDS 0x01052821u, 0x8CA50000u
 
 extern u32 kuro_on;
 u32 rpl_game_opts(void);
 u32 rpl_rng_calls(void);
 u32 rpl_rng_bound(void);
+u32 rpl_rng_scale_all(void);
+u32 rpl_grid_residue(void);
+
+static u32 scale_all; /* rpl_rng_scale_all, sampled each frame */
+
+#ifdef RNG_ARCADE_TRACE
+static void trace_draw(u32 caller, u32 n);
+#endif
 
 /* the arcade's raw draw: one LCG step of the gameplay seed, bits 16..30 of seed + 1 (0..0x7FFF, as the library's) */
 u32 rng_arcade_draw(void)
 {
 	const u32 seed = EE_RAM(u32, SEED) * 0x41C64E6Du + 0x3039u;
 	EE_RAM(u32, SEED) = seed;
+#ifdef RNG_ARCADE_TRACE
+	{
+		u32 ra, s0;
+		__asm__ __volatile__("move %0, $31\n\tmove %1, $16" : "=r"(ra), "=r"(s0));
+		trace_draw(ra, 0x80000000u | s0); /* raw draws: the caller's s0 (the enemy, in the target pick 0x00136DC0) */
+	}
+#endif
 	return ((seed + 1u) >> 16) & 0x7FFFu;
 }
 
-/* in place of the remainder in rand(n) (n > 0); the seed is already stored */
-u32 rng_arcade_bound(u32 high, u32 n)
+#ifdef RNG_ARCADE_TRACE
+/* TEST: each draw in gameplay ticks RNG_ARCADE_TRACE .. +15 as (tick, caller, seed after, n) at 0x01ED0010, the
+ * count at 0x01ED0000 (read from a savestate). The caller of rand(n) is the return address its frame saved. */
+static void trace_draw(u32 caller, u32 n)
+{
+	const u32 t = EE_RAM(u32, 0x00338EA0u), k = EE_RAM(u32, 0x01ED0000u);
+	if (t < RNG_ARCADE_TRACE || t > RNG_ARCADE_TRACE + 15u || k >= 4000u ||
+	    (k && ((u32 *)0x01ED0010u)[(k - 1u) * 4u] > t)) /* the first pass only */
+		return;
+	u32 *e = (u32 *)0x01ED0010u + k * 4u;
+	e[0] = t;
+	e[1] = caller;
+	e[2] = EE_RAM(u32, SEED);
+	e[3] = n;
+	EE_RAM(u32, 0x01ED0000u) = k + 1u;
+}
+#endif
+
+/* in place of the remainder in rand(n) (n > 0); the seed is already stored. frame: rand(n)'s stack pointer (its saved
+ * ra at +0), from rng_arcade_bound_entry */
+u32 rng_arcade_bound(u32 high, u32 n, u32 frame)
 {
 	const u32 r = ((EE_RAM(u32, SEED) + 1u) >> 16) & 0x7FFFu;
 	(void)high;
-	if (!(n & (n - 1u)))
+	(void)frame;
+#ifdef RNG_ARCADE_TRACE
+	trace_draw(EE_RAM(u32, frame), n);
+#endif
+	if (!scale_all && !(n & (n - 1u)))
 		return r & (n - 1u);
 	return (r * n) >> 15;
 }
+
+void rng_arcade_bound_entry(void);
+__asm__(
+	".set push\n.set noreorder\n"
+	".globl rng_arcade_bound_entry\n"
+	"rng_arcade_bound_entry:\n"
+	"	j	rng_arcade_bound\n"
+	"	move	$6, $29\n"
+	".set pop\n"
+);
+
+/* rows 10..15 of the arcade's cover grid: bit r set when row 10 + r of [layer * 16 + column] is nonzero at boot */
+const u8 grid_residue[128] = {
+	0x23, 0x3A, 0x37, 0x1F, 0x12, 0x3B, 0x33, 0x00, 0x3F, 0x2F, 0x3F, 0x2F, 0x3D, 0x37, 0x3D, 0x3F,
+	0x3F, 0x3F, 0x3F, 0x3F, 0x3F, 0x3F, 0x3F, 0x3F, 0x3F, 0x3F, 0x3F, 0x3F, 0x3F, 0x3F, 0x1F, 0x27,
+	0x3F, 0x3D, 0x3F, 0x3E, 0x2A, 0x3C, 0x3F, 0x3F, 0x2B, 0x3F, 0x3F, 0x37, 0x1F, 0x1B, 0x0C, 0x13,
+	0x35, 0x3B, 0x3F, 0x3F, 0x3F, 0x36, 0x3D, 0x3B, 0x3F, 0x1F, 0x1F, 0x3F, 0x24, 0x3B, 0x37, 0x2F,
+	0x17, 0x37, 0x39, 0x3F, 0x35, 0x3F, 0x3D, 0x39, 0x3F, 0x3F, 0x1F, 0x39, 0x3B, 0x0C, 0x1F, 0x1F,
+	0x3C, 0x2F, 0x3F, 0x3F, 0x3F, 0x3F, 0x3F, 0x3F, 0x3F, 0x3F, 0x3F, 0x3F, 0x3F, 0x3F, 0x3F, 0x3F,
+	0x3F, 0x3F, 0x3F, 0x3F, 0x3F, 0x3F, 0x3F, 0x3F, 0x3F, 0x3F, 0x3D, 0x33, 0x2F, 0x16, 0x3F, 0x1F,
+	0x2E, 0x10, 0x3F, 0x3B, 0x16, 0x3E, 0x3D, 0x36, 0x38, 0x25, 0x3F, 0x1F, 0x3D, 0x3F, 0x1B, 0x2F,
+};
+
+/* in place of the cell's add and load: the address is base + offset (the add moves to the delay slot), the cell comes
+ * back in the same register, or 1 when it is zero but the arcade's is not. Temporaries t2..t7 only (unused there). */
+void cover_fire_entry(void);
+void cover_seen_entry(void);
+__asm__(
+	".set push\n.set noreorder\n.set noat\n"
+	".globl cover_fire_entry\n"
+	"cover_fire_entry:\n"         /* a2 = t1 + a2 in the delay slot */
+	"	move	$10, $31\n"
+	"	bal	cover_cell\n"
+	"	move	$12, $6\n"
+	"	jr	$10\n"
+	"	move	$6, $13\n"
+	".globl cover_seen_entry\n"
+	"cover_seen_entry:\n"         /* a1 = t0 + a1 in the delay slot */
+	"	move	$10, $31\n"
+	"	bal	cover_cell\n"
+	"	move	$12, $5\n"
+	"	jr	$10\n"
+	"	move	$5, $13\n"
+	"cover_cell:\n"               /* t4 = the cell's address; t5 = its value or the residue's bit */
+	"	lw	$13, 0($12)\n"
+	"	bnez	$13, 1f\n"
+	"	lui	$14, 0x0047\n"
+	"	addiu	$14, $14, 0x34E0\n"
+	"	subu	$12, $12, $14\n"
+	"	srl	$12, $12, 2\n"         /* the cell's index */
+	"	andi	$14, $12, 15\n"
+	"	addiu	$14, $14, -10\n"      /* its row - 10 */
+	"	bltz	$14, 1f\n"
+	"	srl	$12, $12, 4\n"         /* layer * 16 + column */
+	"	lui	$15, %hi(grid_residue)\n"
+	"	addu	$15, $15, $12\n"
+	"	lbu	$15, %lo(grid_residue)($15)\n"
+	"	srlv	$15, $15, $14\n"
+	"	andi	$13, $15, 1\n"
+	"1:	jr	$31\n"
+	"	nop\n"
+	".set pop\n"
+);
 
 static void flush_caches(void)
 {
@@ -70,16 +188,53 @@ static void flush_caches(void)
 		      "memory");
 }
 
+/* the cell's add and load at a (COVER_FIRE or COVER_SEEN) as the port's, or the jal to entry with the add in its delay
+ * slot; returns 1 when the words changed */
+static u32 swap_cover(u32 a, u32 arcade, u32 entry)
+{
+	static const u32 port[2][2] = {{COVER_FIRE_WORDS}, {COVER_SEEN_WORDS}};
+	const u32 *w = port[a == COVER_SEEN];
+	const u32 jal = 0x0C000000u | ((entry >> 2) & 0x03FFFFFFu);
+	const u32 first = arcade ? jal : w[0], second = arcade ? w[0] : w[1];
+	if (EE_RAM(u32, a) == first && EE_RAM(u32, a + 4u) == second)
+		return 0;
+	if (EE_RAM(u32, a) != (arcade ? w[0] : jal)) /* not the other state: leave the code alone */
+		return 0;
+	EE_RAM(u32, a) = first;
+	EE_RAM(u32, a + 4u) = second;
+	return 1;
+}
+
 /* every frame (kuro.c kuro_frame) */
 void rng_arcade_frame(void)
 {
 	const u8 scene = EE_RAM(u8, SCENE);
+#ifdef RNG_ARCADE_TRACE
+	{ /* TEST: the enemy table (192 x 0xB4 at 0x0045A840) at the start of ticks RNG_ARCADE_TRACE + 5 and + 6 */
+		static u32 seen;
+		const u32 t = EE_RAM(u32, 0x00338EA0u);
+		static u32 taken; /* the first pass only (the stage tick restarts each stage) */
+		if (t != seen && (t == RNG_ARCADE_TRACE + 6u || t == RNG_ARCADE_TRACE + 7u) &&
+		    !(taken & (1u << (t - RNG_ARCADE_TRACE - 6u)))) {
+			u32 i, *dst = (u32 *)(0x01EE0000u + (t - RNG_ARCADE_TRACE - 6u) * 0xC000u);
+			taken |= 1u << (t - RNG_ARCADE_TRACE - 6u);
+			for (i = 0; i < 192u * 0xB4u / 4u; i++)
+				dst[i] = EE_RAM(u32, 0x0045A840u + i * 4u);
+			for (i = 0; i < 0x2000u / 4u; i++) /* the cover grid 0x004734E0 (0x00124800) */
+				dst[0x2200u + i] = EE_RAM(u32, 0x004734E0u + i * 4u);
+			for (i = 0; i < 8u * 0x54u / 4u; i++) /* the layers 0x00470A40 */
+				dst[0x2A00u + i] = EE_RAM(u32, 0x00470A40u + i * 4u);
+		}
+		seen = t;
+	}
+#endif
 	const u32 on = !kuro_on && !EE_RAM(u32, ARRANGE) && !EE_RAM(u8, ATTRACT) && scene >= 2u && scene <= 7u &&
 		       (rpl_game_opts() & 1u) && rpl_rng_calls();
 	const u32 arcade = 0x08000000u | (((u32)rng_arcade_draw >> 2) & 0x03FFFFFFu); /* j (the delay slot's lui v0 is
 										      * overwritten by the draw) */
-	const u32 bound = 0x0C000000u | (((u32)rng_arcade_bound >> 2) & 0x03FFFFFFu);
+	const u32 bound = 0x0C000000u | (((u32)rng_arcade_bound_entry >> 2) & 0x03FFFFFFu);
 	const u32 bound_on = on && rpl_rng_bound();
+	scale_all = rpl_rng_scale_all();
 	const u32 from = on ? LIBRARY_RAND_WORD : arcade, to = on ? arcade : LIBRARY_RAND_WORD;
 	const u32 bfrom = bound_on ? BOUND_CALL_WORD : bound, bto = bound_on ? bound : BOUND_CALL_WORD;
 	u32 changed = 0;
@@ -91,6 +246,8 @@ void rng_arcade_frame(void)
 		EE_RAM(u32, BOUND_CALL) = bto;
 		changed = 1;
 	}
+	changed |= swap_cover(COVER_FIRE, on && rpl_grid_residue(), (u32)cover_fire_entry);
+	changed |= swap_cover(COVER_SEEN, on && rpl_grid_residue(), (u32)cover_seen_entry);
 	if (changed)
 		flush_caches();
 }
