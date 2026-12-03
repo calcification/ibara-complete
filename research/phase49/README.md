@@ -541,7 +541,28 @@ same on both (arcade 0x0C05A336/0x0C05A7F0, PS2 0x0012E190/0x0013C214).
 
 **Result.** Against the arcade with `CLEAR_FREE=1 CLEAR_P2=1`, the seed now matches through update 2219 (2034
 before), enemy counts through 2311 (2198) and bullet counts through 2320 (2232). Score still differs from 2123
-(12180 on the PS2, 12580 on the arcade), the earliest difference left. **Next: update 2123 (score).**
+(12180 on the PS2, 12580 on the arcade), the earliest difference left.
+
+### Update 2123: roses and P1's death spill (K103, replay format 23)
+
+The 400 points at 2123 are a rose (type-7 item) picked up at update 2122 on the arcade, 2124 on the PS2 (pickup
+dispatcher 0x0C06D0B0, handler 0x0C06D370: rank -= 0x300 and the score). Per-tick dumps of the item pools (arcade
+0x0C38C064, 256 x 0x54; PS2 0x00453A40, 256 x 0x58; slots and x, y, vx, vy at +0x28..+0x34 agree) showed two causes.
+
+* **The rose float.** Each update a rose's y moves by `0xC000 * sin((phase + slot) * 4)`, the phase the byte +0x4F
+  (arcade 0x0C06A990, PS2 0x00132BC0). The port takes the slot as `(item - 0x00453A40) / 88` and then divides by 88
+  again (multiply by 0xBA2E8BA3, `>> 6`, 0x00132C30..0x00132C54), so its slot term is 0 below slot 88 and all roses
+  bob in step. A rose spawned in slot 3 at update 1991 moved 0x1C2C on its first update on the arcade and not at all
+  on the PS2; from then on its y differed by up to 8 pixels, so P1 touched it two updates later.
+* **P1's death spill.** At P1's death 0x0C0649F0 spawns items with `vx = rand_n(0x20000) + 0x58000`. The arcade's
+  rand_n 0x0C050D70 keeps 16 bits of `(raw * n) >> 15` (`extu.w`), so for n above 0xFFFF it drops bit 16;
+  rng_arcade_bound did not. At update 1974 the item's vx was 0x66CE4 on the arcade and 0x76CE4 on the PS2.
+
+With RNG ARCADE (format 23: `rpl_rose_phase`, `rpl_rng_wide`) the second division is skipped (0x00132C44 becomes
+`move v1,a0`, 0x00132C54 a nop) and the bounded draws keep 16 bits.
+
+**Result.** Against the arcade with `CLEAR_FREE=1 CLEAR_P2=1`, score and enemy counts now match through the last row
+compared (update 2512), the bullet counts through 2511, and the seed through 2386. **Next: update 2387 (seed).**
 
 ### Stale enemy fields depend on how long the attract ran
 

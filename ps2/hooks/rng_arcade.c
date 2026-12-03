@@ -77,8 +77,11 @@ u32 rpl_depth_residue(void);
 u32 rpl_effect_retry(void);
 u32 rpl_script_scroll(void);
 u32 rpl_effect_pools(void);
+u32 rpl_rose_phase(void);
+u32 rpl_rng_wide(void);
 
 static u32 scale_all; /* rpl_rng_scale_all, sampled each frame */
+static u32 rng_wide;  /* rpl_rng_wide: a bounded draw keeps 16 bits, as the arcade's rand_n (n > 0xFFFF) */
 
 #ifdef RNG_ARCADE_TRACE
 static void trace_draw(u32 caller, u32 n);
@@ -135,7 +138,7 @@ u32 rng_arcade_bound(u32 high, u32 n, u32 frame)
 #endif
 	if (!scale_all && !(n & (n - 1u)))
 		return r & (n - 1u);
-	return (r * n) >> 15;
+	return rng_wide ? ((r * n) >> 15) & 0xFFFFu : (r * n) >> 15; /* the arcade's extu.w (0x0C050D88) */
 }
 
 void rng_arcade_bound_entry(void);
@@ -242,6 +245,16 @@ s32 effect_alloc_retry(s32 n)
  * 0x0C0AAD10, 0x0C0AAE80, the port's 0x0011FD9C, 0x0011FFA0, 0x001201AC) retry a failure with half the count until it
  * is 0; those of 0x0C0AA550 do not. At Stage 1 update 2034 (L6) a burst of 0x0C0AABB0 found no room for its count
  * on the PS2 and spawned none, where the arcade's retry spawned some, 5 draws each. */
+/* The roses' (type-7 items') float, 0x00132BC0 (arcade 0x0C06A990): y moves by 0xC000 x sin((phase + slot) x 4), the
+ * phase the byte +0x4F. The port takes the slot as (item - 0x00453A40) / 88 and divides by 88 again (0x00132C30 ..
+ * 0x00132C54), so the slot term is 0 below slot 88 and every rose floats in step. With RNG ARCADE the second division
+ * is skipped: the mfhi becomes move v1,a0 and the shift a nop. */
+#define ROSE_SLOT_HI      0x00132C44u
+#define ROSE_SLOT_HI_WORD 0x00001810u /* mfhi v1 */
+#define ROSE_SLOT_MOVE    0x00801821u /* move v1,a0 */
+#define ROSE_SLOT_SR      0x00132C54u
+#define ROSE_SLOT_SR_WORD 0x00031982u /* srl v1,v1,6 */
+
 #define EFFECT_ALLOC2 0x00120960u
 #define EFFECT_ALLOC3 0x00120AB0u
 #define EFFECT_ENTRY0 0x00042C3Cu /* dsll32 a1,a0,16: the first two words of both */
@@ -393,6 +406,20 @@ void rng_arcade_frame(void)
 				b[i * 4u + 3u] = EE_RAM(u32, a + 0x50u);
 			}
 		}
+		if (t != seen && t >= RNG_ARCADE_TRACE && t < RNG_ARCADE_TRACE + 512u) { /* items 0-7: index, 0x58 bytes */
+			u32 i, k = 0, *b = (u32 *)(0x01A00000u + (t - RNG_ARCADE_TRACE) * 0x300u);
+			for (i = 0; i < 8u; i++) {
+				const u32 a = 0x00453A40u + i * 0x58u;
+				u32 w;
+				if (!EE_RAM(u32, a))
+					continue;
+				b[k * 23u] = i;
+				for (w = 0; w < 22u; w++)
+					b[k * 23u + 1u + w] = EE_RAM(u32, a + w * 4u);
+				k++;
+			}
+			b[k * 23u] = 0xFFFFFFFFu;
+		}
 		seen = t;
 	}
 #endif
@@ -403,6 +430,7 @@ void rng_arcade_frame(void)
 	const u32 bound = 0x0C000000u | (((u32)rng_arcade_bound_entry >> 2) & 0x03FFFFFFu);
 	const u32 bound_on = on && rpl_rng_bound();
 	scale_all = rpl_rng_scale_all();
+	rng_wide = rpl_rng_wide();
 	const u32 from = on ? LIBRARY_RAND_WORD : arcade, to = on ? arcade : LIBRARY_RAND_WORD;
 	const u32 bfrom = bound_on ? BOUND_CALL_WORD : bound, bto = bound_on ? bound : BOUND_CALL_WORD;
 	u32 changed = 0;
@@ -454,6 +482,17 @@ void rng_arcade_frame(void)
 				changed = 1;
 			}
 		}
+	}
+	{ /* the roses' float phase with the slot term */
+		const u32 rose = on && rpl_rose_phase();
+		const u32 at[2] = {ROSE_SLOT_HI, ROSE_SLOT_SR};
+		const u32 port[2] = {ROSE_SLOT_HI_WORD, ROSE_SLOT_SR_WORD}, arc[2] = {ROSE_SLOT_MOVE, 0u};
+		u32 i;
+		for (i = 0; i < 2u; i++)
+			if (EE_RAM(u32, at[i]) == (rose ? port[i] : arc[i])) {
+				EE_RAM(u32, at[i]) = rose ? arc[i] : port[i];
+				changed = 1;
+			}
 	}
 	{
 		const u32 want = on && rpl_script_scroll() ? (u32)script_op3_arcade : SCRIPT_OP3_PORT;

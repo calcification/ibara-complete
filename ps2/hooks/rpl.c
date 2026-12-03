@@ -30,7 +30,7 @@
 #define FIELDS     19u /* pad words, player buttons, rank delta, bomb inhibition during loading */
 
 #define RPL_MAGIC  0x42464249u /* "IBFB" */
-#define RPL_FORMAT 22u          /* 22: RNG ARCADE's other two effect allocators; 21: RNG ARCADE's script op 3 scroll term; 20: RNG ARCADE's effect allocation retries; 19: RNG ARCADE's depth-grid residue; 18: RNG ARCADE's cover-grid residue; 17: RNG ARCADE scales every bounded draw; 16: RNG ARCADE's bounded draws; 15: Black Label mixed rose merges; 14: SLOWDOWN ARCADE in Noir and Arrange; 13: RNG ARCADE's arcade draws (rng_arcade.c); 12: GAME SETTING options; 11: boss-clear roses; 10: checkpoints every 512 updates; 9: frames without an update; 8: bomb wait */
+#define RPL_FORMAT 23u          /* 23: RNG ARCADE's rose float phase and 16-bit bounded draws; 22: RNG ARCADE's other two effect allocators; 21: RNG ARCADE's script op 3 scroll term; 20: RNG ARCADE's effect allocation retries; 19: RNG ARCADE's depth-grid residue; 18: RNG ARCADE's cover-grid residue; 17: RNG ARCADE scales every bounded draw; 16: RNG ARCADE's bounded draws; 15: Black Label mixed rose merges; 14: SLOWDOWN ARCADE in Noir and Arrange; 13: RNG ARCADE's arcade draws (rng_arcade.c); 12: GAME SETTING options; 11: boss-clear roses; 10: checkpoints every 512 updates; 9: frames without an update; 8: bomb wait */
 /* header + stream, below the memory card buffers (mcfile.c, 0x01E80000). The game's stage data grows up from about
  * 0x00980000 and reached 0x01740000 at Stage 4 in PCSX2: a buffer at 0x01700000 (K63-K66) was overwritten by Stage 4's
  * load and the recorder's header writes corrupted it, freezing the game after the Stage 3 boss. */
@@ -824,6 +824,18 @@ u32 rpl_script_scroll(void)
 u32 rpl_effect_pools(void)
 {
 	return !(play_pending || cur == RPL_PLAY) || HEAD->version >= 22u;
+}
+
+/* RNG ARCADE's bounded draws keep 16 bits, as the arcade's rand_n 0x0C050D70 (format 23) */
+u32 rpl_rng_wide(void)
+{
+	return !(play_pending || cur == RPL_PLAY) || HEAD->version >= 23u;
+}
+
+/* RNG ARCADE floats each rose with its slot's phase, as the arcade (format 23) */
+u32 rpl_rose_phase(void)
+{
+	return !(play_pending || cur == RPL_PLAY) || HEAD->version >= 23u;
 }
 
 /* a boss-clear rose merging with an ordinary one keeps both roses' components (bl_boss_roses.c) except in a playback

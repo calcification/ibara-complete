@@ -17,7 +17,7 @@ wait on it. They replace the open tasks of the 2 December handoff for now, excep
   arcade program goes in a tagged, zeroed slot that the patcher fills from the user's `ibara.zip` (see `GRID_TAG` in
   `patcher/apply_kuro_patch.py`).
 * A gameplay change that a recorded replay sees needs a replay format bump and a version gate (`rpl.c`: see
-  `rpl_rng_scale_all`, `rpl_grid_residue`). The format is now 22.
+  `rpl_rng_scale_all`, `rpl_grid_residue`). The format is now 23.
 * `tools/arcade_sync.lua` is shared: add options freely; with them off, behaviour must not change.
 
 ## Where lockstep stands
