@@ -582,6 +582,8 @@ BL_SHIP_PATCHES = [
     # Arrange's seven-slot weapon stock bar uses the same player stock and selected-weapon fields as KURO.
     (0x001285EC, 0x106000D0, "raw", 0x00000000),
     (0x0012E434, 0x0C04A170, "jal", "kuro_weapon_bar"),
+    # ... without Arrange's pod formation name ("NORMAL", "WIDE", ...): Black Label has no formations.
+    (0x00128758, 0x0C073B10, "raw", 0x00000000),
     # Move the bomb-stock glyph rows and the P1 fragment strip clear of the Noir weapon bar.
     (0x0012C3E0, 0x24A50001, "raw", 0x24A50003),
     (0x00337EA8, 0x00000004, "raw", 0x00000006),  # P1 fragment strip column
