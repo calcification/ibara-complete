@@ -1,0 +1,752 @@
+diff --git a/ps2/hooks/rpl.c b/ps2/hooks/rpl.c
+index 82a6284..f4f3d73 100644
+--- a/ps2/hooks/rpl.c
++++ b/ps2/hooks/rpl.c
+@@ -136,6 +136,9 @@ struct rpl_head {
+ };
+ #define CAMERA 0x00338DD4u
+ #define PODS 0x0044C8A0u
++#ifdef RPL_EVEN_STAGE_TRACE
++#include "../../research/phase53/stage_entry_trace.h"
++#endif
+ #define BG_SLOTS 0x00470A40u
+ #define RPL_FORMAT2_SIZE __builtin_offsetof(struct rpl_head, target_cursor)
+ #define RPL_FORMAT3_SIZE __builtin_offsetof(struct rpl_head, shot0)
+@@ -1113,8 +1116,21 @@ void rpl_update(void)
+ #else
+ 		const u32 words = 8u, limit = 20000u;
+ #endif
++#ifdef RPL_EVEN_STAGE_TRACE
++		u32 first = 0u;
++		volatile u32 *stage_row = tracing ? trace_even_stage_entry(u, &first) : 0;
++		if (first && cur == RPL_PLAY && EE_RAM(u8, SCENE) == RPL_EVEN_SYNC_SCENE &&
++		    HEAD->version < RPL_FORMAT)
++			HEAD->version = RPL_FORMAT;
++		const u32 trace_player = PS2_PLAYER_BASE + (HEAD->start_side & 1u) * PS2_PLAYER_STRIDE;
++		if (stage_row || (tracing && u < limit)) {
++			volatile u32 *c = stage_row ? stage_row : (volatile u32 *)(TRACE_LO + u * words * 4u);
++			u32 k, en = 0, ty = 0, bu = 0;
++#else
++		const u32 trace_player = PS2_PLAYER_BASE;
+ 		if (tracing && u < limit) {
+ 			u32 *c = (u32 *)(TRACE_LO + u * words * 4u), k, en = 0, ty = 0, bu = 0;
++#endif
+ 			for (k = 0; k < 192u; k++)
+ 				if (EE_RAM(u32, 0x0045A840u + k * 0xB4u) & 0x80000000u) {
+ 					en++;
+@@ -1124,9 +1140,9 @@ void rpl_update(void)
+ 				bu += (EE_RAM(u32, PS2_BULLETS_BASE + k * PS2_BULLET_STRIDE) & 0x80000000u) != 0u;
+ 			c[0] = EE_RAM(u32, SEED);
+ 			c[1] = (u32)EE_RAM(u8, SCENE) << 24 | (EE_RAM(u32, TICK) & 0xFFFFFFu);
+-			c[2] = (EE_RAM(u32, PS2_PLAYER_BASE + PS2_PLAYER_X) & 0xFFFF0000u) |
+-			       (EE_RAM(u32, PS2_PLAYER_BASE + PS2_PLAYER_Y) >> 16);
+-			c[3] = EE_RAM(u32, PS2_PLAYER_BASE + PS2_PLAYER_SCORE);
++			c[2] = (EE_RAM(u32, trace_player + PS2_PLAYER_X) & 0xFFFF0000u) |
++			       (EE_RAM(u32, trace_player + PS2_PLAYER_Y) >> 16);
++			c[3] = EE_RAM(u32, trace_player + PS2_PLAYER_SCORE);
+ 			c[4] = en;
+ 			c[5] = bu;
+ 			c[6] = ty;
+@@ -1338,7 +1354,28 @@ static u32 gate(u32 kind, u32 arg)
+ 	return real;
+ }
+ 
++#ifdef RPL_EVEN_STAGE_TRACE
++u32 rpl_gate_res(u32 type, u32 caller)
++{
++	const u32 ready = gate(G_RES, type & 0xFFFFu);
++	if (cur == RPL_PLAY && EE_RAM(u8, SCENE) == RPL_EVEN_SYNC_SCENE && (type == 37u || type == 38u)) {
++		volatile u32 *trace = (volatile u32 *)0x01A78000u;
++		const u32 n = trace[0];
++		if (n < 128u) {
++			trace[1u + n * 4u] = rpl_stat[0];
++			trace[2u + n * 4u] = type;
++			trace[3u + n * 4u] = caller;
++			trace[4u + n * 4u] = ready;
++			trace[0] = n + 1u;
++		}
++	}
++	return ready;
++}
++#define STAGE_TRACE_CALLER "	move $a1,$ra\n"
++#else
+ u32 rpl_gate_res(u32 type) { return gate(G_RES, type & 0xFFFFu); }
++#define STAGE_TRACE_CALLER ""
++#endif
+ u32 rpl_gate_bg(void) { return gate(G_BG, 0); }
+ u32 rpl_gate_queue(void) { return gate(G_QUEUE, 0); }
+ u32 rpl_gate_queues(void) { return gate(G_QUEUES, 0); }
+@@ -1391,7 +1428,7 @@ u32 rpl_queue_poll(u32 ready)
+ 	".globl " name "\n" name ":\n" \
+ 	"	addiu $sp,$sp,-0xB0\n	sq $ra,0x00($sp)\n	sq $s0,0x10($sp)\n	sq $s1,0x20($sp)\n" \
+ 	"	sq $s2,0x30($sp)\n	sq $s3,0x40($sp)\n	sq $s4,0x50($sp)\n	sq $s5,0x60($sp)\n" \
+-	"	sq $s6,0x70($sp)\n	sq $s7,0x80($sp)\n	sq $fp,0x90($sp)\n	jal " fn "\n	sq $gp,0xA0($sp)\n" \
++	"	sq $s6,0x70($sp)\n	sq $s7,0x80($sp)\n	sq $fp,0x90($sp)\n" STAGE_TRACE_CALLER "	jal " fn "\n	sq $gp,0xA0($sp)\n" \
+ 	"	lq $gp,0xA0($sp)\n	lq $fp,0x90($sp)\n	lq $s7,0x80($sp)\n	lq $s6,0x70($sp)\n" \
+ 	"	lq $s5,0x60($sp)\n	lq $s4,0x50($sp)\n	lq $s3,0x40($sp)\n	lq $s2,0x30($sp)\n" \
+ 	"	lq $s1,0x20($sp)\n	lq $s0,0x10($sp)\n	lq $ra,0x00($sp)\n	jr $ra\n	addiu $sp,$sp,0xB0\n"
+diff --git a/research/phase53/README.md b/research/phase53/README.md
+new file mode 100644
+index 0000000..eaba2c1
+--- /dev/null
++++ b/research/phase53/README.md
+@@ -0,0 +1,31 @@
++# Later-stage Arcade parity fixture
++
++The trace build captures the beginning of Arcade Normal stages 2, 4 and 6. Test a recording from the main replay menu. An older replay keeps its recorded rules up to the requested stage. At entry, `--sync-stage` switches to the checkout's RNG rules in RAM. Use the original replay format to validate the stream checksum when exporting.
++
++```sh
++python3 research/phase53/build_trace_disc.py CLEAN.iso TRACE.iso trace-syms.json \
++  --ibara-rom ibara.zip --bl-rom ibarablk.zip --sync-stage 2
++python3 research/phase53/export_stage.py TRACE.p2s 2 RUN --count 1200 --recorded-version 15
++```
++
++In the example, save the PCSX2 state at least 1,200 updates after Stage 2 entry. The trace build records up to 2,400 updates per supported stage. Add `--rng-tick N` at build time to export the draw trace around native PS2 tick N. Output includes an entry state, a replay input slice, gameplay rows and the loader answers from the original recording.
++
++Use fresh cfg and NVRAM directories for each MAME run. The fixture selects the Normal stage by its position in the level list. It imports the active player's seed, rank, position, fire state, score, ship, lives, bombs, shot level, fragments and pods. It supports the P1 and P2 routes with one active player. The capture omits active effects and enemies carried across the stage boundary.
++
++```sh
++START_STAGE=2 STAGE_STATE=RUN/stage.state REPLAY=RUN/inputs.txt OUT=RUN/arc.txt \
++  MATCH_STAGE_LOADER=1 MAXUPD=1200 MAME ibara -rompath ROMS -nodrc \
++  -video none -sound none -nothrottle -skip_gameinfo -noreadconfig \
++  -nonvram_save -cfg_directory RUN/cfg -nvram_directory RUN/nvram \
++  -autoboot_delay 0 -autoboot_script tools/arcade_sync.lua
++
++python3 research/phase53/compare_stage.py RUN/ps2.txt RUN/arc.txt
++```
++
++Omit `MATCH_STAGE_LOADER` to leave the arcade's opening loader untouched. For the Stage 2 timing experiment, use `research/phase53/arcade_stage2_probe.lua` as the autoboot script and add these environment variables.
++
++```sh
++BATCH_EFFECTS=1 BYPASS_TEXTURE=1 EXTEND_BATCH=1 MATCH_WAVE_GATES=RUN/gates.tsv MATCH_TYPE6=1
++```
++
++This temporarily batches the opening secondary events, bypasses the arcade texture check on the first type-38 group, matches the recorded FF00 type-76 wait, and reproduces the first two failed type-6 texture checks while still consuming their script records. Use the SH-3 interpreter (`-nodrc`) for these temporary opcode writes. Use the native replay path to measure slowdown.
+diff --git a/research/phase53/arcade_stage2_probe.lua b/research/phase53/arcade_stage2_probe.lua
+new file mode 100644
+index 0000000..594299d
+--- /dev/null
++++ b/research/phase53/arcade_stage2_probe.lua
+@@ -0,0 +1,115 @@
++-- Stage 2 opening-event and texture-readiness diagnostic for original Ibara (U4).
++-- Run from the repository root with START_STAGE=2 and MAME -nodrc.
++-- BATCH_EFFECTS=1 batches the opening events. BYPASS_TEXTURE=1 forces enemy texture readiness.
++assert(os.getenv("START_STAGE") == "2", "the probe only supports Stage 2")
++local program = manager.machine.devices[":maincpu"].spaces.program
++local batch = os.getenv("BATCH_EFFECTS") == "1"
++local bypass = os.getenv("BYPASS_TEXTURE") == "1"
++local extend = os.getenv("EXTEND_BATCH") == "1"
++assert(not extend or batch, "EXTEND_BATCH requires BATCH_EFFECTS")
++
++local function checked(address, old, new)
++    assert(program:read_u16(address)==old,string.format("unexpected word at %08x",address))
++    program:write_u16(address,new)
++end
++local scroll_command
++for line in io.lines(assert(os.getenv("STAGE_STATE"))) do
++    local value = line:match("^scroll_command (%d+)$")
++    if value then scroll_command = tonumber(value) end
++end
++assert(scroll_command)
++
++-- FF00 retries while the first type-76 group's textures are unavailable.
++-- Apply the recorded PS2 wait to this one command, preserving the stage clock.
++local wave = {cursor = 0x0c1efee4}
++local gates = os.getenv("MATCH_WAVE_GATES")
++if gates then
++    for line in io.lines(gates) do
++        local n, ready = line:match("^(%d+)%s+0%s+76%s+([01])$")
++        if ready == "0" then
++            wave.first = wave.first or tonumber(n)
++        elseif ready == "1" and wave.first then
++            wave.release = tonumber(n)
++            break
++        end
++    end
++    assert(wave.first and wave.release and wave.release > wave.first, "missing a completed Stage 2 type-76 wait")
++end
++
++-- A type-6 spawn consumes the command when its texture is unavailable.
++-- Keep the script moving and suppress only the failed factory attempts.
++local skip_type6, type6_held = {}, false
++if os.getenv("MATCH_TYPE6") == "1" then
++    assert(gates, "MATCH_TYPE6 requires MATCH_WAVE_GATES")
++    local accepted
++    for line in io.lines(gates) do
++        local n, ready = line:match("^(%d+)%s+0%s+6%s+([01])$")
++        n = tonumber(n)
++        if n and n > wave.release then
++            if ready == "1" then
++                accepted = n
++                break
++            end
++            skip_type6[n] = true
++        end
++    end
++    assert(accepted, "missing the first successful Stage 2 type-6 request")
++end
++
++local function stage2_variant(n)
++    if type6_held then
++        checked(0x0c07a682, 0xe000, 0x480b)
++        type6_held = false
++    end
++    if skip_type6[n] then
++        assert(program:read_u32(0x0c2859a0) == 0x0c1efeee,
++            "expected the first Stage 2 type-6 command")
++        checked(0x0c07a682, 0x480b, 0xe000)
++        type6_held = true
++    end
++    if n == wave.first or n == wave.release then
++        assert(program:read_u32(0x0c2859a0) == wave.cursor and program:read_u16(wave.cursor+2) == 0xff00,
++            "expected the Stage 2 FF00 type-76 command")
++        if n == wave.first then
++            checked(wave.cursor, 0, 0x7fff)
++        else
++            checked(wave.cursor, 0x7fff, 0)
++        end
++    end
++    if bypass then
++        if n==1 then checked(0x0c0a3494,0x480b,0xe001) end
++        if n==500 then checked(0x0c0a3494,0xe001,0x480b) end
++    end
++    if not batch then return end
++    local restore_update = scroll_command + (extend and 6 or 5)
++    -- Repeat the current layer after a successful dispatch during the opening.
++    -- Keep the failure branch on its original path so an unavailable event can wait.
++    if n==scroll_command+3 then
++        checked(0x0c060f28,0x8901,0x8903)
++        checked(0x0c060f2e,0xaf72,0xaf5f)
++        checked(0x0c060f30,0x7901,0x0009)
++        checked(0x0c060f32,0x0009,0xaf6f)
++        checked(0x0c1f021c,1,2)
++    elseif n==scroll_command+4 then
++        checked(0x0c1f021c,2,1)
++        checked(0x0c1f022e,1,2)
++    elseif n==scroll_command+5 then
++        checked(0x0c1f022e,2,1)
++    end
++    if n == restore_update then
++        checked(0x0c060f28,0x8903,0x8901)
++        checked(0x0c060f2e,0xaf5f,0xaf72)
++        checked(0x0c060f30,0x0009,0x7901)
++        checked(0x0c060f32,0xaf6f,0x0009)
++    end
++end
++
++local file = assert(io.open("tools/arcade_sync.lua", "r"))
++local fixture = file:read("*a")
++file:close()
++local replacements
++fixture, replacements = fixture:gsub("local function row%(n%)\n",
++    "local function row(n)\n    stage2_variant(n)\n", 1)
++assert(replacements == 1, "expected the Phase 53 arcade_sync.lua row hook")
++local env = setmetatable({stage2_variant = stage2_variant}, {__index = _ENV})
++assert(load(fixture, "@tools/arcade_sync.lua", "t", env))()
+diff --git a/research/phase53/arcade_stage_entry.lua b/research/phase53/arcade_stage_entry.lua
+new file mode 100644
+index 0000000..847f2dc
+--- /dev/null
++++ b/research/phase53/arcade_stage_entry.lua
+@@ -0,0 +1,120 @@
++-- Test-only later-stage start for the original Ibara set. State files are produced
++-- by export_stage.py from the first PS2 update of that stage.
++local entry = {}
++local INTRO = 0x0C1EEEC6
++local BOOT_SCRIPT = 0x0C28599C
++local PODS = 0x0C27DC84
++
++local function fields(path)
++    local cfg = {}
++    for line in io.lines(path) do
++        local name, values = line:match("^(%S+)%s+(.+)$")
++        assert(name and not cfg[name], "invalid or duplicate stage state field")
++        local words = {}
++        for value in values:gmatch("%S+") do
++            words[#words+1] = assert(math.tointeger(tonumber(value)), "invalid stage state number")
++        end
++        cfg[name] = words
++    end
++    return cfg
++end
++
++function entry.open(space, number, path, addr)
++    local state = fields(path)
++    assert(state.stage[1] == number, "stage state does not match START_STAGE")
++    assert(state.side[1] == 1 or state.side[1] == 2, "expected a single player at stage entry")
++    local side = state.side[1]
++    local player = addr.p1 + (side-1) * addr.stride
++    local setup = {side=side}
++    local wait = os.getenv("MATCH_STAGE_LOADER") == "1"
++    local ready_command
++    local release
++    if wait then
++        assert(state.scroll_command and state.scroll_command[1] >= 4,
++            "loader alignment requires a trace with the opening FF06 command")
++        release = state.scroll_command[1] - 3
++    end
++
++    function setup.loader(update)
++        if not wait then return end
++        if update == 1 then
++            ready_command = space:read_u32(addr.script)
++            assert(space:read_u16(ready_command+2) == 0xFF08 and
++                space:read_u16(ready_command+6) == 0xFF05 and
++                space:read_u16(ready_command+12) == 0xFF09 and
++                space:read_u16(ready_command+18) == 0xFF06,
++                "unexpected arcade opening background-command sequence")
++            assert(space:read_u16(ready_command) == 0, "unexpected background command time")
++            space:write_u16(ready_command,0x7FFF)
++        elseif update == release then
++            assert(space:read_u32(addr.script) == ready_command and space:read_u16(ready_command) == 0x7FFF,
++                "the Stage 2 background wait did not persist")
++            space:write_u16(ready_command,0)
++            emu.print_info(string.format("Stage %d FF08: restored at update %d to match PS2 FF06 at %d",
++                number, release, state.scroll_command[1]))
++        end
++    end
++
++    function setup.warp()
++        if space:read_u8(BOOT_SCRIPT) == 0 or space:read_u32(addr.logic) ~= 0
++            or space:read_u32(addr.script) ~= INTRO then
++            return false
++        end
++        -- The argument is a level-data ID. Normal order is 1, 3, 4, 2, 5, 6.
++        -- Select by position in the command stream to preserve that order.
++        local cursor = INTRO + number * 6
++        assert(space:read_u16(cursor+2) == 0xFF02, "expected a Normal arcade stage command")
++        local content = space:read_u16(cursor+4)
++        assert(content >= 1 and content <= 6, "invalid Arcade level-data ID")
++        space:write_u32(addr.script,cursor)
++        space:write_u8(addr.scene,number)
++        emu.print_info(string.format("Stage %d selects Normal level data %d", number, content))
++        return true
++    end
++
++    function setup.inject()
++        local script = space:read_u32(addr.script)
++        if state.layers and space:read_u16(script+2) == 0xFF0F then
++            local first, second = space:read_u16(script+4),space:read_u16(script+6)
++            emu.print_info(string.format("Stage %d background IDs: PS2 %d/%d, arcade %d/%d",
++                number, state.layers[1], state.layers[2], first, second))
++        end
++        space:write_u32(addr.seed,state.seed[1])
++        space:write_u32(addr.rank,state.rank[1])
++        space:write_u32(player+0x10,state.xy[1])
++        space:write_u32(player+0x14,state.xy[2])
++        space:write_u32(player+0x270,state.score[1])
++        for i, value in ipairs(state.fighter) do
++            space:write_u32(player+i*4,value)
++        end
++        space:write_u8(player+0x269,state.invincible[1])
++        space:write_u8(player+0x26A,state.pod_count[1])
++        for i, value in ipairs(state.weapon) do
++            space:write_u8(player+0x264+i,value)
++        end
++        for index=0,2 do
++            local record = state["pod"..index]
++            local target = PODS + (side-1)*0x90 + index*0x30
++            for i=1,9 do
++                space:write_u32(target+(i-1)*4,record[i])
++            end
++            for i=10,13 do
++                space:write_u16(target+36+(i-10)*2,record[i])
++            end
++            for i=0,3 do
++                space:write_u8(target+44+i,(record[14]>>(8*i))&0xFF)
++            end
++        end
++        for i, value in ipairs(state.stock) do
++            space:write_u8(player+0x252+i,value)
++        end
++        for i, value in ipairs(state.fire) do
++            space:write_u8(player+0x257+i,value)
++        end
++        emu.print_info(string.format("Stage %d entry: P%d, PS2 update %d/tick %d, arcade tick %d",
++            number, side, state.update[1], state.tick[1], space:read_u32(addr.logic)))
++    end
++    return setup
++end
++
++return entry
+diff --git a/research/phase53/build_trace_disc.py b/research/phase53/build_trace_disc.py
+new file mode 100644
+index 0000000..124e05e
+--- /dev/null
++++ b/research/phase53/build_trace_disc.py
+@@ -0,0 +1,43 @@
++#!/usr/bin/env python3
++"""Build a local Arcade trace disc with an optional later-stage RNG switch."""
++import argparse
++import json
++import sys
++from pathlib import Path
++
++ROOT = Path(__file__).resolve().parents[2]
++sys.path.insert(0, str(ROOT / "scripts"))
++import build_black_label_iso as disc
++import build_ee_hooks as hooks
++
++
++def main():
++    cli = argparse.ArgumentParser(description=__doc__)
++    cli.add_argument("iso")
++    cli.add_argument("output")
++    cli.add_argument("symbols", type=Path)
++    cli.add_argument("--bl-rom", required=True)
++    cli.add_argument("--ibara-rom", required=True)
++    cli.add_argument("--sync-stage", type=int, choices=(2, 4, 6))
++    cli.add_argument("--rng-tick", type=int)
++    args = cli.parse_args()
++    scene = args.sync_stage + 1 if args.sync_stage else 0
++    profile = hooks.HOOKS["kuro"]
++    profile["defines"] = [
++        *profile["defines"], "RPL_XTRACE_LOADER", "RPL_XTRACE_PLAY",
++        "RPL_EVEN_STAGE_TRACE", f"RPL_EVEN_SYNC_SCENE={scene}u",
++    ]
++    if args.rng_tick is not None:
++        profile["defines"].append(f"RNG_ARCADE_TRACE={args.rng_tick}u")
++    result = disc.main([
++        args.iso, "--output", args.output,
++        "--bl-rom", args.bl_rom, "--ibara-rom", args.ibara_rom,
++    ])
++    if result == 0:
++        built, _ = hooks._load_hook("kuro")
++        args.symbols.write_text(json.dumps({"syms": {key: f"{value:08X}" for key, value in built["syms"].items()}}))
++    return result
++
++
++if __name__ == "__main__":
++    sys.exit(main())
+diff --git a/research/phase53/compare_stage.py b/research/phase53/compare_stage.py
+new file mode 100644
+index 0000000..d7821bb
+--- /dev/null
++++ b/research/phase53/compare_stage.py
+@@ -0,0 +1,42 @@
++#!/usr/bin/env python3
++"""Report the first mismatch by field in stage-relative PS2 and MAME traces."""
++import argparse
++import csv
++import sys
++from pathlib import Path
++
++FIELDS = {
++    "seed": 1, "scene": 2, "x": 4, "y": 5, "score": 6, "enemies": 7,
++    "bullets": 8, "enemy_type_sum": 9, "rank": 10,
++}
++
++
++def read_rows(path):
++    rows = [line.split() for line in path.read_text().splitlines()]
++    if not rows:
++        raise ValueError(f"{path}: trace is empty")
++    for update, row in enumerate(rows):
++        if len(row) != 15 or int(row[0]) != update:
++            raise ValueError(f"{path}: invalid or missing row at relative update {update}")
++    return rows
++
++
++def main():
++    parser = argparse.ArgumentParser(description=__doc__)
++    parser.add_argument("ps2", type=Path)
++    parser.add_argument("arcade", type=Path)
++    args = parser.parse_args()
++    try:
++        ps2, arcade = read_rows(args.ps2), read_rows(args.arcade)
++    except (OSError, ValueError) as exc:
++        parser.error(str(exc))
++    print(f"Compared {min(len(ps2), len(arcade))} updates (PS2 {len(ps2)}, arcade {len(arcade)})")
++    out = csv.writer(sys.stdout)
++    out.writerow(("field", "first_different_update", "ps2", "arcade"))
++    for field, col in FIELDS.items():
++        mismatch = next(((p[0], p[col], a[col]) for p, a in zip(ps2, arcade) if p[col] != a[col]), None)
++        out.writerow((field, *(mismatch or ("", "", ""))))
++
++
++if __name__ == "__main__":
++    main()
+diff --git a/research/phase53/export_stage.py b/research/phase53/export_stage.py
+new file mode 100644
+index 0000000..3f6d007
+--- /dev/null
++++ b/research/phase53/export_stage.py
+@@ -0,0 +1,130 @@
++#!/usr/bin/env python3
++"""Export one stage's PS2 entry state, input slice and per-update trace."""
++import argparse
++import struct
++import sys
++from pathlib import Path
++
++ROOT = Path(__file__).resolve().parents[2]
++sys.path[:0] = [str(ROOT / "scripts"), str(ROOT / "tools")]
++from p2s_tools import load_ee
++from replay_check import MAGIC, adler
++from replay_inputs import HEAD, HELD, decode, runs
++
++REPLAY = 0x01D00000
++ENTRY = 0x01A80000
++ROWS = 0x01A10000
++ROW = struct.Struct("<12I")
++PLAYER_STRIDE = 0x290
++
++
++def export_stage(state, stage, count, out, recorded_version):
++    ram = load_ee(state)
++    header = HEAD.unpack_from(ram, REPLAY)
++    if header[0] != MAGIC or header[6] != 0 or header[11] != 0:
++        raise ValueError("expected an Arcade Normal replay")
++    replay = bytearray(ram[REPLAY:REPLAY + header[3] + header[4]])
++    if recorded_version is not None:
++        struct.pack_into("<I", replay, 8, recorded_version)
++    if adler(replay[8:]) != header[1]:
++        raise ValueError("use the original recorded version for an in-RAM stage-boundary override")
++    gates = []
++    fields, _, _ = decode(replay, loader_gates=gates)
++    if len(fields) != header[5]:
++        raise ValueError("incomplete input stream")
++
++    slot = (stage - 2) // 2
++    entry = ENTRY + slot * 0x800
++    magic, update, scene, tick, seed, rank, script, scroll = struct.unpack_from("<8I", ram, entry)
++    if magic != 0x45535431 or scene != stage + 1:
++        raise ValueError("the trace has no requested stage entry")
++    if update + count > len(fields):
++        raise ValueError("requested stage window extends past the input recording")
++    players = [entry + 32 + i * PLAYER_STRIDE for i in range(2)]
++    active = [i for i, addr in enumerate(players) if struct.unpack_from("<I", ram, addr)[0] & 0x80000000]
++    if len(active) != 1:
++        raise ValueError(f"expected one active ship at entry, got {active}")
++    side = active[0]
++    player = players[side]
++    x, y = struct.unpack_from("<2I", ram, player + 0x10)
++    score, = struct.unpack_from("<I", ram, player + 0x280)
++    data = {
++        "stage": (stage,), "update": (update,), "side": (side + 1,), "tick": (tick,),
++        "seed": (seed,), "rank": (rank,), "xy": (x, y), "score": (score,),
++        "fighter": struct.unpack_from("<3I", ram, player + 4),
++        "stock": tuple(ram[player + 0x25A:player + 0x25F]),
++        "fire": tuple(ram[player + 0x25F:player + 0x266]),
++        "pod_count": (ram[player + 0x27B],),
++        "weapon": tuple(ram[player + 0x26D:player + 0x270]),
++        "invincible": (ram[player + 0x27A],),
++        "script": (script,), "scroll": (scroll,),
++    }
++
++    if 0x00100000 <= script <= len(ram) - 96:
++        for address in range(script + 2, script + 88, 2):
++            if struct.unpack_from("<H", ram, address)[0] == 0xFF0F:
++                data["layers"] = struct.unpack_from("<2H", ram, address + 2)
++                break
++    pod_base = entry + 32 + 2 * PLAYER_STRIDE + side * 0x90
++    for pod in range(3):
++        address = pod_base + pod * 0x30
++        data[f"pod{pod}"] = struct.unpack_from("<9I4HI", ram, address)
++
++    trace = []
++    start_scroll = None
++    for offset in range(count):
++        record = ROW.unpack_from(ram, ROWS + slot * 0x20000 + offset * ROW.size)
++        rand, st, xy, pts, en, bu, types, rk, cursor, clock, waiting, marker = record
++        if st >> 24 != scene or marker != update + offset + 1:
++            raise ValueError(f"missing Stage {stage} trace at route update {update + offset}")
++        if start_scroll is None and cursor + 4 <= len(ram) and struct.unpack_from("<H", ram, cursor + 2)[0] == 0xFF06:
++            start_scroll = offset
++        trace.append(f"{offset} {rand:08x} {scene} {st & 0xffffff} {xy >> 16} {xy & 0xffff} "
++                     f"{pts} {en} {bu} {types} {rk:x} {cursor:08x} {clock >> 16} {clock:08x} {waiting}\n")
++
++    if start_scroll is not None:
++        data["scroll_command"] = (start_scroll,)
++    out.mkdir(parents=True, exist_ok=True)
++    (out / "stage.state").write_text("".join(f"{key} {' '.join(map(str, values))}\n" for key, values in data.items()))
++    (out / "ps2.txt").write_text("".join(trace))
++    with (out / "gates.tsv").open("w") as stream:
++        stream.write("update\tkind\targ\tready\n")
++        for gate_update, kind, arg, ready in gates:
++            if update <= gate_update < update + count:
++                stream.write(f"{gate_update - update}\t{kind}\t{arg}\t{ready}\n")
++    if stage == 2:
++        size, = struct.unpack_from("<I", ram, 0x01A78000)
++        if 0 < size <= 128:
++            with (out / "residency.tsv").open("w") as stream:
++                stream.write("update\ttype\tcaller\tready\n")
++                for index in range(size):
++                    gate_update, kind, ra, ready = struct.unpack_from("<4I", ram, 0x01A78004 + index * 16)
++                    stream.write(f"{gate_update - update}\t{kind}\t{ra - 8:08x}\t{ready}\n")
++    draws, = struct.unpack_from("<I", ram, 0x01B40000)
++    if 0 < draws <= 4000:
++        with (out / "rng.tsv").open("w") as stream:
++            stream.write("native_tick\tcaller\tseed_after\targument\n")
++            for index in range(draws):
++                draw_tick, ra, after, arg = struct.unpack_from("<4I", ram, 0x01B40010 + index * 16)
++                stream.write(f"{draw_tick}\t{ra - 8:08x}\t{after:08x}\t{arg:08x}\n")
++    words = [(row[HELD[0]], row[HELD[1]]) for row in fields[update:update + count]]
++    (out / "inputs.txt").write_text(f"mode arcade\nupdates {count}\n" + "".join(f"R {n} {a} {b}\n" for n, (a, b) in runs(words)))
++    print(f"Stage {stage}, P{side + 1}, route update {update}, native tick {tick}, {count} inputs, {data['pod_count'][0]} pods")
++
++
++def main():
++    cli = argparse.ArgumentParser(description=__doc__)
++    cli.add_argument("state", type=Path)
++    cli.add_argument("stage", type=int, choices=(2, 4, 6))
++    cli.add_argument("out", type=Path)
++    cli.add_argument("--count", type=int, default=1200, choices=range(1, 2401), metavar="N")
++    cli.add_argument("--recorded-version", type=int)
++    args = cli.parse_args()
++    try:
++        export_stage(args.state, args.stage, args.count, args.out, args.recorded_version)
++    except (OSError, ValueError, struct.error) as exc:
++        cli.error(str(exc))
++
++
++if __name__ == "__main__":
++    main()
+diff --git a/research/phase53/stage_entry_trace.h b/research/phase53/stage_entry_trace.h
+new file mode 100644
+index 0000000..8cf8138
+--- /dev/null
++++ b/research/phase53/stage_entry_trace.h
+@@ -0,0 +1,36 @@
++/* A trace-only snapshot of the PS2's first update in each even stage. */
++#define EVEN_STAGE_TRACE_BASE 0x01A80000u
++#define EVEN_STAGE_TRACE_STRIDE 0x800u
++#define EVEN_STAGE_TRACE_PLAYERS (2u * PS2_PLAYER_STRIDE / 4u)
++#define EVEN_STAGE_ROWS 2400u
++#define EVEN_STAGE_DATA 0x01A10000u
++#define EVEN_STAGE_DATA_STRIDE 0x20000u
++_Static_assert(32u + 2u * PS2_PLAYER_STRIDE + 6u * 0x30u <= EVEN_STAGE_TRACE_STRIDE, "entry fits");
++_Static_assert(EVEN_STAGE_ROWS * 12u * 4u <= EVEN_STAGE_DATA_STRIDE, "rows fit");
++static volatile u32 *trace_even_stage_entry(u32 update, u32 *first)
++{
++	const u32 scene = EE_RAM(u8, SCENE);
++	if (scene < 3u || scene > 7u || !(scene & 1u))
++		return 0;
++	const u32 index = (scene - 3u) / 2u;
++	volatile u32 *row = (volatile u32 *)(EVEN_STAGE_TRACE_BASE + index * EVEN_STAGE_TRACE_STRIDE);
++	if (!row[0]) {
++		*first = 1u;
++		row[1] = update;
++		row[2] = scene;
++		row[3] = EE_RAM(u32, TICK);
++		row[4] = EE_RAM(u32, SEED);
++		row[5] = EE_RAM(u32, RANK);
++		row[6] = EE_RAM(u32, 0x00338E00u); /* stage script cursor */
++		row[7] = EE_RAM(u32, 0x00338DD0u); /* stage scroll */
++		for (u32 i = 0; i < EVEN_STAGE_TRACE_PLAYERS; i++)
++			row[8u + i] = EE_RAM(u32, PS2_PLAYER_BASE + i * 4u);
++		for (u32 i = 0; i < 6u * 0x30u / 4u; i++)
++			row[8u + EVEN_STAGE_TRACE_PLAYERS + i] = EE_RAM(u32, PODS + i * 4u);
++		row[0] = 0x45535431u;
++	}
++	const u32 relative = update - row[1];
++	if (relative >= EVEN_STAGE_ROWS)
++		return 0;
++	return (volatile u32 *)(EVEN_STAGE_DATA + index * EVEN_STAGE_DATA_STRIDE) + relative * 12u;
++}
+diff --git a/tools/arcade_sync.lua b/tools/arcade_sync.lua
+index ec4a9f1..5126675 100644
+--- a/tools/arcade_sync.lua
++++ b/tools/arcade_sync.lua
+@@ -26,6 +26,9 @@
+ -- as the PS2 has it. The arcade leaves the attract demo's P2 there (its position depends on COIN_AT), and enemies that
+ -- alternate their aim between the players (0x0C057430 toggles +0x9E when neither has flag 0x04000000) turn toward it
+ -- (research/phase49, "Update 1900").
++-- START_STAGE=2,4,6 STAGE_STATE=path: test-only native later-stage entry
++-- using a stage-relative REPLAY created by research/phase53/export_stage.py.
++-- MATCH_STAGE_LOADER=1 matches the PS2 opening loader wait for diagnostic comparisons.
+ -- TYPE13_LANE_TRACE=combat.txt matches the first type-13 plane's initial Y for the combat experiment.
+ -- Its modified command timing makes that run unsuitable as the native arcade cadence reference.
+ assert(emu.romname() == "ibara", "use the original Ibara arcade set (ibara)")
+@@ -64,6 +67,20 @@ for line in io.lines(replay) do
+ end
+ assert(cfg.mode == "arcade", "export an Arcade replay with tools/replay_inputs.py")
+ local total = cfg.updates[1]
++local stage_number = tonumber(os.getenv("START_STAGE") or "1")
++assert(stage_number and (stage_number == 1 or stage_number == 2 or stage_number == 4 or stage_number == 6), "invalid START_STAGE")
++local stage_state = os.getenv("STAGE_STATE")
++assert((stage_number ~= 1) == (stage_state ~= nil), "START_STAGE and STAGE_STATE must be set together")
++local stage_entry
++if stage_state then
++  assert(INJECT and not os.getenv("LOADER_GATES") and not CLEAR_FREE and not CLEAR_P2,
++    "later-stage entry needs injection and does not use the Stage 1 loader or attract-state corrections")
++  stage_entry = dofile("research/phase53/arcade_stage_entry.lua").open(sp, stage_number, stage_state,
++    {scene=SCENE, logic=LOGIC, script=SCRIPT, p1=P1, stride=STRIDE, seed=SEED, rank=RANK})
++end
++local start_side = stage_entry and stage_entry.side or 1
++local sampled_player = P1 + (start_side - 1) * STRIDE
++local sampled_lives = stage_entry and 0x253 or LIVES
+ local rank_path = os.getenv("RANK_TRACE")
+ local ranks = {}
+ if rank_path then
+@@ -137,6 +154,7 @@ local function barrier(n, gate, cursor, name)
+ end
+ 
+ local function loader_barriers(n)
++  if stage_entry then stage_entry.loader(n) end
+   barrier(n, opening, 0x0C1EEFDC, "FF27")
+   barrier(n, type76, 0x0C1EEFF0, "type-76")
+ end
+@@ -165,12 +183,13 @@ local padlog = os.getenv("PADLOG") and assert(io.open(os.getenv("PADLOG"), "w"))
+ if padlog then
+   local pure = not INJECT and not os.getenv("LOADER_GATES") and not os.getenv("MATCH_RESIDENCY") and not KEEP_LIVES
+     and not os.getenv("RANK_TRACE") and not os.getenv("TYPE13_LANE_TRACE") and not os.getenv("FRAMES_ADDR")
+-    and not CLEAR_FREE and not CLEAR_P2
++    and not CLEAR_FREE and not CLEAR_P2 and not stage_entry
+   padlog:write(string.format("# ibara arcade_sync padlog pure=%d replay=%s\n# frame p1 p2 coin (frame 0 = the coin)\n",
+     pure and 1 or 0, replay))
+ end
+ 
+ local refresh, phase, base, last, opening = 0, "boot", nil, nil, false
++local warped = false
+ local ENEMIES, BULLETS = 0x0C26CD40, 0x0C27E0FC  -- 192 x 0xB4, 256 x 0x54 (the PS2's pools)
+ local function align_first_plane(n)
+   if n ~= lane_update then return end
+@@ -220,8 +239,8 @@ local function row(n)
+     end
+   end
+   out:write(string.format("%d %08x %d %d %d %d %d %d %d %d %x %d %08x %d %d\n", n, sp:read_u32(SEED), sp:read_u8(SCENE),
+-    sp:read_u32(LOGIC), sp:read_u32(P1 + 0x10) >> 16, sp:read_u32(P1 + 0x14) >> 16, sp:read_u32(P1 + SCORE),
+-    en, bu, ty, sp:read_u32(RANK), sp:read_u8(P1 + LIVES), sp:read_u32(SCRIPT), sp:read_i16(CLOCK), refresh))
++    sp:read_u32(LOGIC), sp:read_u32(sampled_player + 0x10) >> 16, sp:read_u32(sampled_player + 0x14) >> 16, sp:read_u32(sampled_player + SCORE),
++    en, bu, ty, sp:read_u32(RANK), sp:read_u8(sampled_player + sampled_lives), sp:read_u32(SCRIPT), sp:read_i16(CLOCK), refresh))
+ end
+ local function finish()
+   if combat then combat:close() end
+@@ -238,15 +257,22 @@ end)
+ frame = function()
+   refresh = refresh + 1
+   if refresh == COIN_AT then COIN:set_value(1); held[3] = 1 elseif refresh == COIN_AT + 8 then COIN:clear_value(); held[3] = 0 end
+-  if refresh == COIN_AT + 60 then START[1]:set_value(1); held[1] = held[1] | 0x200
+-  elseif refresh == COIN_AT + 68 then START[1]:clear_value(); held[1] = held[1] & ~0x200 end
+-  if phase == "boot" and refresh > COIN_AT + 70 and sp:read_u8(SCENE) == 1 and not opening then
++  if refresh == COIN_AT + 60 then START[start_side]:set_value(1); held[start_side] = held[start_side] | 0x200
++  elseif refresh == COIN_AT + 68 then START[start_side]:clear_value(); held[start_side] = held[start_side] & ~0x200 end
++  if phase == "boot" and stage_entry and not warped and refresh > COIN_AT + 60 then
++    warped = stage_entry.warp()
++    assert(warped or refresh < COIN_AT + 600, "native later-stage selector was not reached")
++    if warped then return end
++  end
++  if phase == "boot" and not stage_entry and refresh > COIN_AT + 70 and sp:read_u8(SCENE) == 1 and not opening then
+     opening = true  -- the PS2 player usually holds shot through the opening: so does the arcade one
+     local a = input_at(0); set_word(1, a & 0x10)
+   end
+-  if phase == "boot" and refresh > COIN_AT + 60 and sp:read_u8(SCENE) == 2 then
++  if phase == "boot" and refresh > COIN_AT + 60 and sp:read_u8(SCENE) == stage_number + 1 then
+     phase = "feed"
+-    if INJECT then
++    if stage_entry then
++      stage_entry.inject()
++    elseif INJECT then
+       sp:write_u32(SEED, cfg.seed0[1])
+       sp:write_u32(RANK, cfg.rank0[1])
+       if FRAMES ~= 0 then sp:write_u32(FRAMES, cfg.frames0[1]) end
+@@ -275,7 +301,7 @@ frame = function()
+   if KEEP_LIVES then
+     away = sp:read_u8(SCENE) < 2 and away + 1 or 0
+     if away > 600 then finish(); return end
+-  elseif sp:read_u8(SCENE) < 2 or refresh > COIN_AT + 60 + 4 * total + 20000 then finish(); return end
++  elseif (stage_entry and sp:read_u8(SCENE) ~= stage_number + 1) or sp:read_u8(SCENE) < 2 or refresh > COIN_AT + 60 + 4 * total + 20000 then finish(); return end
+   local lg = sp:read_u32(LOGIC)
+   if lg == last then return end
+   last = lg

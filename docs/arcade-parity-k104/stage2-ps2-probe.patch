@@ -1,0 +1,102 @@
+diff --git a/ps2/hooks/rng_arcade.c b/ps2/hooks/rng_arcade.c
+index 9ebc372..7a7447f 100644
+--- a/ps2/hooks/rng_arcade.c
++++ b/ps2/hooks/rng_arcade.c
+@@ -74,6 +74,15 @@ static void trace_draw(u32 caller, u32 n);
+ /* the arcade's raw draw: one LCG step of the gameplay seed, bits 16..30 of seed + 1 (0..0x7FFF, as the library's) */
+ u32 rng_arcade_draw(void)
+ {
++#ifdef RPL_EVEN_STAGE_TRACE
++	u32 caller, slot;
++	__asm__ __volatile__("move %0, $31\n\tmove %1, $16" : "=r"(caller), "=r"(slot));
++	if (caller == 0x0012146Cu && slot == 0x0046837Cu &&
++	    EE_RAM(u32, 0x01A92000u) && EE_RAM(u32, 0x00338EA0u) == EE_RAM(u32, 0x01A92000u)) {
++		EE_RAM(u32, 0x01A92004u)++;
++		return ((EE_RAM(u32, SEED) + 1u) >> 16) & 0x7FFFu;
++	}
++#endif
+ 	const u32 seed = EE_RAM(u32, SEED) * 0x41C64E6Du + 0x3039u;
+ 	EE_RAM(u32, SEED) = seed;
+ #ifdef RNG_ARCADE_TRACE
+diff --git a/ps2/hooks/rpl.c b/ps2/hooks/rpl.c
+index b05b8e5..0451f1e 100644
+--- a/ps2/hooks/rpl.c
++++ b/ps2/hooks/rpl.c
+@@ -1086,6 +1086,21 @@ void rpl_update(void)
+ 		if (first && cur == RPL_PLAY && EE_RAM(u8, SCENE) == RPL_EVEN_SYNC_SCENE &&
+ 		    HEAD->version < RPL_FORMAT)
+ 			HEAD->version = RPL_FORMAT;
++		if (stage_row && cur == RPL_PLAY && EE_RAM(u8, SCENE) == 3u) {
++			const u32 rel = u - EE_RAM(u32, 0x01A80004u);
++			if (rel >= 436u && rel < 536u) {
++				volatile u32 *d = (volatile u32 *)(0x01AA0000u + (rel - 436u) * 1200u);
++				d[0] = rel;
++				d[1] = EE_RAM(u32, TICK);
++				d[2] = EE_RAM(u32, 0x00338E04u);
++				d[3] = EE_RAM(u32, 0x00338E0Cu);
++				d[4] = EE_RAM(u32, 0x00338DD0u);
++				for (u32 j = 0; j < 120u; j++)
++					d[5u+j] = EE_RAM(u32, 0x00468340u + 4u*j);
++				for (u32 j = 0; j < 168u; j++)
++					d[125u+j] = EE_RAM(u32, 0x00470A40u + 4u*j);
++			}
++		}
+ 		const u32 trace_player = PS2_PLAYER_BASE + (HEAD->start_side & 1u) * PS2_PLAYER_STRIDE;
+ 		if (stage_row || (tracing && u < limit)) {
+ 			volatile u32 *c = stage_row ? stage_row : (volatile u32 *)(TRACE_LO + u * words * 4u);
+@@ -1317,6 +1332,26 @@ u32 rpl_gate_res(u32 type, u32 caller)
+ 	}
+ 	return ready;
+ }
++void stage2_script_trace(u32 unused, u32 caller)
++{
++	(void)unused;
++	const u32 rel = rpl_stat[0] - EE_RAM(u32, 0x01A80004u);
++	if (cur == RPL_PLAY && EE_RAM(u8, SCENE) == 3u && rel >= 465u && rel <= 500u) {
++		volatile u32 *log = (volatile u32 *)0x01AC0000u;
++		const u32 n = log[0];
++		if (n < 2048u) {
++			volatile u32 *d = log + 1u + n * 6u;
++			d[0] = rel;
++			d[1] = EE_RAM(u32, TICK);
++			d[2] = caller;
++			d[3] = EE_RAM(u32, 0x00470A74u);
++			d[4] = EE_RAM(u32, 0x00470A48u);
++			d[5] = EE_RAM(u32, 0x00338E00u);
++			log[0] = n + 1u;
++		}
++	}
++	((void (*)(void))0x00115620u)();
++}
+ #define STAGE_TRACE_CALLER "	move $a1,$ra\n"
+ #else
+ u32 rpl_gate_res(u32 type) { return gate(G_RES, type & 0xFFFFu); }
+@@ -1404,6 +1439,10 @@ __asm__(
+ 	GATE_ENTRY("rpl_bomb_entry", "rpl_bomb_trigger")
+ 	/* 0x00135D70's first word is `j rpl_res_entry` (its second, `dsll32 v0,a0,16`, runs in the delay slot) */
+ 	GATE_ENTRY("rpl_res_entry", "rpl_gate_res")
++#ifdef RPL_EVEN_STAGE_TRACE
++	GATE_ENTRY("stage2_script_entry", "stage2_script_trace")
++#endif
++
+ 	GATE_ENTRY("rpl_gate_bg_entry", "rpl_gate_bg")
+ 	GATE_ENTRY("rpl_gate_queue_entry", "rpl_gate_queue")
+ 	GATE_ENTRY("rpl_gate_queues_entry", "rpl_gate_queues")
+diff --git a/research/phase53/build_trace_disc.py b/research/phase53/build_trace_disc.py
+index cc31d9f..d61d5a9 100644
+--- a/research/phase53/build_trace_disc.py
++++ b/research/phase53/build_trace_disc.py
+@@ -29,6 +29,13 @@ def main():
+     ]
+     if args.rng_tick is not None:
+         profile["defines"].append(f"RNG_ARCADE_TRACE={args.rng_tick}u")
++    profile["sym_patches"] = [*profile["sym_patches"],
++        (0x0012E64C, 0x0C045588, "jal", "stage2_script_entry"),
++        (0x0013C0A4, 0x0C045588, "jal", "stage2_script_entry"),
++        (0x0013C290, 0x0C045588, "jal", "stage2_script_entry"),
++        (0x0013D6E4, 0x0C045588, "jal", "stage2_script_entry"),
++        (0x0013DBF8, 0x0C045588, "jal", "stage2_script_entry"),
++    ]
+     result = disc.main([
+         args.iso, "--output", args.output,
+         "--bl-rom", args.bl_rom, "--ibara-rom", args.ibara_rom,
