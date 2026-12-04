@@ -59,6 +59,8 @@ def main():
     ap.add_argument("--part", default="enemies")
     ap.add_argument("--all", action="store_true", help="every differing slot, not only live ones")
     ap.add_argument("--small", action="store_true", help="a RNG_ARCADE_DUMP_SMALL dump (window 0 only)")
+    ap.add_argument("--base", type=lambda v: int(v, 0), default=BASE,
+                    help="the disc's RNG_ARCADE_DUMP_BASE (default 0x01650000; 0x01B00000 for Stages 4-5)")
     a = ap.parse_args()
     ram = load_ee(Path(a.state))
     arc = {}
@@ -70,7 +72,7 @@ def main():
     off, size, rec = (0, 0x7800, 0x3C) if effects else (SMALL_PARTS if a.small else PARTS)[a.part]
     arec = ARC_STRIDE.get(a.part, rec)
     for k in range(6):
-        d = SMALL_BASE + k * SMALL_STRIDE if a.small else BASE + (a.window * 6 + k) * STRIDE
+        d = SMALL_BASE + k * SMALL_STRIDE if a.small else a.base + (a.window * 6 + k) * STRIDE
         t, = struct.unpack_from("<I", ram, d + (SMALL_TICK if a.small else 0x17FFC))
         at = a.arc_tick0 + (t - a.ps2_tick0)
         if t != a.ps2_tick0 + k:

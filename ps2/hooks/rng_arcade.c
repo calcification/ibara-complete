@@ -743,7 +743,10 @@ void rng_arcade_frame(void)
 								{0x0044C380u, 0x520u, 0x9C00u}};
 					const u32 nparts = 3u, tick_at = 0xA1FCu;
 #else
-					u8 *d = (u8 *)(0x01650000u + (w * 6u + t - starts[w]) * 0x18000u);
+#ifndef RNG_ARCADE_DUMP_BASE /* 0x01B00000 is free through Stages 4 and 5 (one window, without RNG_ARCADE_TRACE) */
+#define RNG_ARCADE_DUMP_BASE 0x01650000u
+#endif
+					u8 *d = (u8 *)(RNG_ARCADE_DUMP_BASE + (w * 6u + t - starts[w]) * 0x18000u);
 					const u32 parts[][3] = {{0x0045A840u, 0x8700u, 0}, {0x0044C9C0u, 0xD00u, 0x8800u},
 								{0x0044D6C0u, 0x1380u, 0x9600u}, {0x00462F40u, 0x5400u, 0xAA00u},
 								{0x00453A40u, 0x5800u, 0x10000u}, {0x0044C380u, 0x520u, 0x15800u}};
@@ -767,6 +770,25 @@ void rng_arcade_frame(void)
 #endif
 				}
 		seen_dump = t;
+	}
+#endif
+#ifdef RNG_ARCADE_SHOTB_TRACE
+	{ /* TEST (research/phase55): the second shot list (0x0044D6C0, 96 x 0x34) at the start of 1024 ticks from
+	   * RNG_ARCADE_SHOTB_TRACE: per shot +0, +0x10, +0x14, 0x490 bytes a tick at 0x01AB0000 (free through Stages 4
+	   * and 5), the tick at +0x48C */
+		const u32 t = EE_RAM(u32, 0x00338EA0u) & 0xFFFFFFu;
+		if (!EE_RAM(u8, 0x00338E7Cu) && t >= RNG_ARCADE_SHOTB_TRACE && t < RNG_ARCADE_SHOTB_TRACE + 1024u) {
+			volatile u32 *const row = (volatile u32 *)(0x01AB0000u + (t - RNG_ARCADE_SHOTB_TRACE) * 0x490u);
+			if (row[0x123] != t) {
+				u32 i;
+				for (i = 0; i < 96u; i++) {
+					row[3u * i] = EE_RAM(u32, 0x0044D6C0u + i * 0x34u);
+					row[3u * i + 1u] = EE_RAM(u32, 0x0044D6D0u + i * 0x34u);
+					row[3u * i + 2u] = EE_RAM(u32, 0x0044D6D4u + i * 0x34u);
+				}
+				row[0x123] = t;
+			}
+		}
 	}
 #endif
 #ifdef RNG_ARCADE_LAYER_TRACE
