@@ -64,6 +64,8 @@ def export_stage(state, stage, count, out, recorded_version, ram=None, row_at=No
         "weapon": tuple(ram[player + 0x26D:player + 0x270]),
         "pod_code": tuple(ram[player + 0x26A:player + 0x26D]),  # each pod's formation code (the pod handler 0x00134250)
         "invincible": (ram[player + 0x27A],),
+        # the spawn count (arcade +0x26B): a death drops count / 3 + 1 item sets, each with its draws (N1 Stage 6 3239)
+        "spawns": (ram[player + 0x27C],),
         "script": (script,), "scroll": (scroll,),
     }
 

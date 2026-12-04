@@ -112,6 +112,9 @@ function entry.open(space, number, path, addr)
         end
         space:write_u8(player+0x269,state.invincible[1])
         space:write_u8(player+0x26A,state.pod_count[1])
+        -- the spawn count (PS2 +0x27C): a death drops count / 3 + 1 item sets (0x0C064A98), each with its draws. MAME's
+        -- own count is its loader's; N1 Stage 6 update 3239 dropped one set on the arcade and two on the PS2.
+        if state.spawns then space:write_u8(player+0x26B,state.spawns[1]) end
         for i, value in ipairs(state.weapon) do
             space:write_u8(player+0x264+i,value)
         end
