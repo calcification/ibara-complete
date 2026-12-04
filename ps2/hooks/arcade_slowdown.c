@@ -183,15 +183,47 @@ extern u32 sel_active; /* bl_select.c: the Noir ship select screen is up */
 u32 rpl_game_opts(void);
 
 #ifdef SLOWDOWN_TRACE
-/* TEST: a count and the signature SDT1 at the base, then from base + 16 one row per prediction: scene << 24 | gameplay tick (the state after
- * the update the prediction is for), hold << 31 | predicted cost in microseconds. Above rpl.c's bullet hashes (to
- * 0x01C66920 for 21,000 updates) and rng_arcade.c's item trace (to 0x01C80000), below the pad-gap buffer 0x01CF0000. */
+/* TEST: a count, the signature SDT1, the upload origin and its scene key at the base, then from base + 16 one row
+ * per prediction: scene << 24 | gameplay tick (the state after the update the prediction is for), hold << 31 |
+ * predicted cost in microseconds. Above rpl.c's bullet hashes (to 0x01C66920 for 21,000 updates) and rng_arcade.c's
+ * item trace (to 0x01C80000), below the pad-gap buffer 0x01CF0000. */
 #define SLOWDOWN_TRACE_BASE 0x01C80000u
-#define SLOWDOWN_TRACE_ROWS ((0x01CF0000u - SLOWDOWN_TRACE_BASE - 16u) / 8u)
+#define SLOWDOWN_TRACE_CHANGES 0x01CEFE00u
+#define SLOWDOWN_TRACE_ROWS ((SLOWDOWN_TRACE_CHANGES - SLOWDOWN_TRACE_BASE - 16u) / 8u)
 #endif
 static u32 cost_now[COST_WORDS], cost_prev[COST_WORDS];
 static u32 scene_tick; /* the gameplay tick at the first update of the current scene */
 static u8 cost_scene;
+/* Format 28 (rpl_upload_origin): the schedule's origin is the gameplay tick at the scene's first update, as the
+ * per-update hook sees it (the trace rows' tick). Before, it was the first prediction of the scene, and every pass
+ * without one (the stage's opening, a loader hold) moved it: 353 updates late in Stage 1, 498 in Stage 2
+ * (research/phase54). */
+u32 rpl_upload_origin(void);
+static u32 origin_key = 0xFFFFFFFFu; /* scene | attract << 8 of the scene the origin belongs to */
+static u32 origin_tick;
+
+/* every gameplay update (game_start.c, after rpl_update: a playback's start state sets the scene and the tick there),
+ * whether or not the option is on: the frame hook misses the stage's opening, where the loaders run */
+void arcade_slowdown_update(void)
+{
+	const u32 key = EE_RAM(u8, SCENE) | (u32)EE_RAM(u8, ATTRACT) << 8;
+	if (key != origin_key) {
+		origin_key = key;
+		origin_tick = EE_RAM(u32, TICK);
+#ifdef SLOWDOWN_TRACE
+		{ /* TEST: the last 32 scene changes (tick, key) at SLOWDOWN_TRACE_CHANGES, the count first */
+			volatile u32 *const c = (volatile u32 *)SLOWDOWN_TRACE_CHANGES;
+			if (c[1] != 0x31474843u) { /* CHG1 */
+				c[0] = 0;
+				c[1] = 0x31474843u;
+			}
+			c[2u + 2u * (c[0] % 32u)] = origin_tick;
+			c[3u + 2u * (c[0] % 32u)] = key;
+			c[0]++;
+		}
+#endif
+	}
+}
 
 static u32 slowdown_arcade_active(void)
 {
@@ -265,7 +297,8 @@ static u32 cost_over_deadline(u8 scene)
 	}
 	arcade_cost_count(cost_now);
 	/* the list this update publishes is the one the arcade submits at the next tick */
-	cost_now[COST_UPLOADS] = scheduled_upload(scene, tick + 1u - scene_tick);
+	const u32 origin = rpl_upload_origin() && origin_key == scene ? origin_tick : scene_tick;
+	cost_now[COST_UPLOADS] = scheduled_upload(scene, tick + 1u - origin);
 	/* 32-bit products (the R5900 has no 64-bit multiply); fit_ps2.py bounds every term */
 	s32 ns = COST_BASE_NS;
 	for (u32 i = 0; i < sizeof(cost_terms) / sizeof(cost_terms[0]); i++) {
@@ -450,6 +483,8 @@ u32 arcade_slowdown_step(u32 native_update)
 			n[0] = 0;
 			n[1] = 0x31544453u;
 		}
+		n[2] = origin_tick; /* the upload schedule's origin (format 28) */
+		n[3] = origin_key;
 		if (*n < SLOWDOWN_TRACE_ROWS) {
 			volatile u32 *const row = n + 4u + 2u * *n;
 			row[0] = (u32)scene << 24 | (EE_RAM(u32, TICK) & 0x00FFFFFFu);

@@ -166,6 +166,12 @@ void game_update(void)
 #else
 	rpl_update(); /* records every game; plays one back when asked */
 #endif
+#ifdef SLOWDOWN_ARCADE
+	{
+		void arcade_slowdown_update(void); /* upload origin (arcade_slowdown.c), after the start state */
+		arcade_slowdown_update();
+	}
+#endif
 }
 
 /* Replaces `jal 0x00138CD0` at 0x0012E5CC: ra (0x0012E5D4) is set by our jal and kept for the tail call. Saves the

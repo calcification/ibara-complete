@@ -94,12 +94,28 @@ With the origin at the stage's first update (computed offline from the traces: t
 | Stage 1 | 99.62% -> 99.71% | 65 / 72 / 59 | 0.66 -> 0.53 ms | −0.24 ms |
 | Stage 2 | 96.47% -> 99.31% | 58 / 46 / 46 | 0.72 -> 0.57 ms | −0.21 ms |
 
-Not fixed here. The holds change the rank (time creep on held refreshes), so a fix changes replays and needs a new
-replay format with a version gate. The same reset probably also moves the origin after a mid-stage pass that does not
-predict (pause, death, loader hold); a fix should take the origin from the scene change itself.
+**Fixed in replay format 28** (`rpl_upload_origin`). `arcade_slowdown_update()` runs on every gameplay update,
+from `game_start.c` right after `rpl_update()`, whether or not the option is on, and takes the tick when the scene
+(and attract flag) changes. It has to run there: the frame hook does not run during a stage's loading opening, the
+slowdown gate only while the option is installed, and before a replay plays the game runs its own opening in scene 1
+to tick 566, and `rpl_update()` then loads the recording's start state (scene 2, tick 470) on that same update. Before
+format 28, playbacks keep the old origin. `SLOWDOWN_TRACE` stores the origin at +8 (tick) and +12 (scene key), and
+the last 32 scene changes (tick, key) at 0x01CEFE00. `RPL_TEST_UPLOAD_ORIGIN` applies format 28's origin to an older
+recording.
+
+Measured on the PS2 (M1 Stage 1 with `RPL_TEST_UPLOAD_ORIGIN`, Stage 2 with the format switch at its entry), against
+the same MAME runs; the PS2 game is unchanged (same inputs, same lockstep fields):
+
+| Run | Origin | Agreement | Held refreshes PS2 / arcade / both | Events matched, extra | Per 60 | Cost error | Bias |
+| --- | --- | ---: | --- | --- | ---: | ---: | ---: |
+| Stage 1 | tick 470 | 99.71% | 65 / 72 / 59 | 4 of 5, 0 | 0.17 | 0.53 ms | −0.24 ms |
+| Stage 2 | tick 8457 | 99.31% | 58 / 46 / 46 | 3 of 3, 0 | 0.40 | 0.57 ms | −0.21 ms |
+
+The holds the PS2 still misses (Stage 1 from update 3143: the arcade at 16.8-17.9 ms, the PS2 at 14.7-16.3 ms)
+and the slight negative bias are the model's own error, left for more stages and the PCB.
 
 ## Next
 
-- Fix the origin (new replay format), then compare again on Stages 1-2 of M1 and on new runs.
+- Compare new runs (format 28) stage by stage.
 - Every new lockstep stretch: add `SLOWDOWN_TRACE` to the trace disc and run the `-drc` measurement next to it.
 - The PCB, once the input player is built, for the same updates.
