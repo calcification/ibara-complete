@@ -73,3 +73,14 @@ Test defines for `build_trace_disc.py --define`: `RPL_TEST_PART_WINDOW` plays an
 
 From 6863, after the Stage 1 boss, the two machines draw the same seed values but hand one of them to a different consumer across an update boundary (the arcade's effect `0x0C0AB958` at the end of 6862, the PS2's player `0x00139148` at the start of 6863). From 6865 the end-of-update seeds stay apart. This does not change Stage 1 play. The Stage 2 fixture imports the PS2 seed at entry.
 
+
+### Stage 2 of M1: replay format 27 and three more entry fields
+
+Stage 2 runs from the Stage 2 entry fixture (`--sync-stage 2 --define RPL_TEST_FORMAT_STAGE=3 --define RPL_TEST_FREE_RANK`), so the card's format 24 rules hold through Stage 1 and the checkout's rules from Stage 2 entry. Four differences explained every split. Three are state the fixture did not carry, and one is a port difference:
+
+1. **Camera scroll (update 690).** A list-B missile that leaves the screen is killed against the camera scroll (PS2 `0x00338DD4`, arcade `0x0C3929E0`). The entry state now carries it (`camera`).
+2. **Item drop counters (update 821).** Every fifth kill drops an item (PS2 `0x00130B78`, arcade `0x0C06CB42`). The kill counter (PS2 `0x00338E58`, arcade `0x0C27DFF4`) and the index into the kind sequence `0x0020BF40` (PS2 `0x00338E54`, arcade `0x0C275DC8`) carry over from Stage 1. Each is a byte pair (in play, attract demo; selected by `0x00338E7C`). The entry state now carries both pairs (`drop_count`, `drop_kind`). Without the kind index the arcade dropped kind 0 where the PS2 dropped kind 3, with another hitbox.
+3. **Burst allocator (update 1462, replay format 27).** The port's burst effect allocator `0x00120610` sets both of its cursors to 0x240 when it finds no free slot. The arcade's `0x0C0AA870` leaves them, so its next search starts where the last one did. RNG ARCADE now runs the arcade's search (`burst_alloc_arcade`, gated by `rpl_burst_alloc`; recordings before 27 keep the port's).
+4. **The absent player's record (update 1541, seen at 1621).** As at Stage 1 (phase49, "Update 1900"), the arcade's absent P1 still holds the attract demo's ship and the PS2's is zero. Turrets that alternate their aim between the players (`0x0C057430`, PS2 `0x00136AD0`) turned down toward it on the arcade and up toward (0, 0) on the PS2. At 1621 slot 19's bullet spawned on screen on the arcade and above it on the PS2 (`0x0C0A81B0`, PS2 `0x00124310`), so the PS2 skipped its `rand_n(4)`. `arcade_stage_entry.lua` now zeroes the absent player's record at entry, as `CLEAR_P2` does at Stage 1.
+
+The camera and counters sit at entry + 0x7F0 (mark `CAM3`); older traces without the mark export without them.

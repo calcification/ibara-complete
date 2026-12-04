@@ -66,6 +66,13 @@ def export_stage(state, stage, count, out, recorded_version):
             if struct.unpack_from("<H", ram, address)[0] == 0xFF0F:
                 data["layers"] = struct.unpack_from("<2H", ram, address + 2)
                 break
+    camera, camera_mark = struct.unpack_from("<2I", ram, entry + 0x7F0)
+    if camera_mark in (0x43414D31, 0x43414D32, 0x43414D33):  # stage_entry_trace.h EVEN_STAGE_CAMERA
+        data["camera"] = (camera,)
+    if camera_mark in (0x43414D32, 0x43414D33):  # in play and in the attract demo (0x00338E7C)
+        data["drop_count"] = tuple(ram[entry + 0x7F8:entry + 0x7FA])
+    if camera_mark == 0x43414D33:
+        data["drop_kind"] = tuple(ram[entry + 0x7FC:entry + 0x7FE])
     residue = 0x01A70000 + slot * 0x200
     data["counter"] = tuple(ram[residue:residue + 192])
     data["counter2"] = tuple(ram[residue + 192:residue + 384])

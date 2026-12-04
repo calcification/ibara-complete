@@ -82,6 +82,7 @@ u32 rpl_rng_wide(void);
 u32 rpl_burst_kind18(void);
 u32 rpl_left_full(void);
 u32 rpl_part_window(void);
+u32 rpl_burst_alloc(void);
 
 static u32 scale_all; /* rpl_rng_scale_all, sampled each frame */
 static u32 rng_wide;  /* rpl_rng_wide: a bounded draw keeps 16 bits, as the arcade's rand_n (n > 0xFFFF) */
@@ -156,13 +157,16 @@ __asm__(
 );
 
 #ifdef RNG_ARCADE_TRACE
+#ifndef RNG_ARCADE_TRACE_SCENE
+#define RNG_ARCADE_TRACE_SCENE 2u /* the hit and rank logs' stage scene (2: Stage 1) */
+#endif
 /* TEST: each rank event (0x00129DF0 harder, 0x00129DC0 easier) in ticks RNG_ARCADE_TRACE - 16 .. + 200 as (tick, caller,
  * amount | easier << 31, rank before) at 0x01BC0010, the count at 0x01BC0000 */
 void rank_trace(u32 ra, u32 amount)
 {
 	const u32 t = EE_RAM(u32, 0x00338EA0u) & 0xFFFFFFu;
 	u32 k = EE_RAM(u32, 0x01BC0000u);
-	if (EE_RAM(u8, SCENE) != 2u || t + 16u < RNG_ARCADE_TRACE || t > RNG_ARCADE_TRACE + 200u)
+	if (EE_RAM(u8, SCENE) != RNG_ARCADE_TRACE_SCENE || t + 16u < RNG_ARCADE_TRACE || t > RNG_ARCADE_TRACE + 200u)
 		return;
 	if (k && ((u32 *)0x01BC0010u)[(k - 1u) * 4u] > t)
 		k = 0;
@@ -181,7 +185,7 @@ void hit_trace(u32 shot, u32 enemy)
 {
 	const u32 t = EE_RAM(u32, 0x00338EA0u) & 0xFFFFFFu;
 	u32 k = EE_RAM(u32, 0x01BF0000u);
-	if (EE_RAM(u8, SCENE) != 2u || t + 16u < RNG_ARCADE_TRACE || t > RNG_ARCADE_TRACE + 200u || k >= 1000u)
+	if (EE_RAM(u8, SCENE) != RNG_ARCADE_TRACE_SCENE || t + 16u < RNG_ARCADE_TRACE || t > RNG_ARCADE_TRACE + 200u || k >= 1000u)
 		return;
 	u32 *e = (u32 *)0x01BF0010u + k * 8u;
 	e[0] = t;
@@ -525,30 +529,35 @@ static void trace_alloc(u32 ra, s32 n, u32 which, u32 ok)
 }
 #endif
 
-static s32 effect_take(s32 n, u32 live, u32 mask)
+static s32 effect_scan(s32 n, u32 free, u32 live, u32 mask, u32 end)
 {
 	u16 *list = (u16 *)EFFECT_LIST;
 	u32 i;
-	if (n > 0x200 || n == 0)
-		return 0;
-	for (i = EE_RAM(u16, EFFECT_FREE); i < 0x200u; i++)
+	for (i = EE_RAM(u16, free); i < end; i++)
 		if (!EE_RAM(u32, EFFECT_POOL + i * 0x3Cu)) {
 			*list++ = (u16)i;
 			if (!--n) {
-				EE_RAM(u16, EFFECT_FREE) = (u16)(i + 1u);
+				EE_RAM(u16, free) = (u16)(i + 1u);
 				return 1;
 			}
 		}
-	for (i = EE_RAM(u16, live); i < 0x200u; i++)
+	for (i = EE_RAM(u16, live); i < end; i++)
 		if (EE_RAM(u32, EFFECT_POOL + i * 0x3Cu) & mask) {
 			*list++ = (u16)i;
 			if (!--n) {
-				EE_RAM(u16, EFFECT_FREE) = 0x200u;
+				EE_RAM(u16, free) = (u16)end;
 				EE_RAM(u16, live) = (u16)(i + 1u);
 				return 1;
 			}
 		}
 	return 0;
+}
+
+static s32 effect_take(s32 n, u32 live, u32 mask)
+{
+	if (n > 0x200 || n == 0)
+		return 0;
+	return effect_scan(n, EFFECT_FREE, live, mask, 0x200u);
 }
 
 /* jumped to from EFFECT_ALLOC2's entry: the count found or 0, as the port's */
@@ -576,6 +585,25 @@ s32 effect_alloc3_arcade(s32 n)
 	trace_alloc((u32)__builtin_return_address(0), c, 3u, (u32)ok);
 #endif
 	return ok ? c : 0;
+}
+
+/* The bursts' allocator 0x00120610 (arcade 0x0C0AA870; callers 0x001203FC and 0x00120434, the arcade's 0x0C0AAA74, with
+ * the halving retry): up to 64 slots from a cursor ($gp-28156) below 0x240 among free slots, then from a second cursor
+ * ($gp-28152) among live slots with flag 1, all or nothing. On a failure the port marks both cursors 0x240 (full) and
+ * the arcade leaves them, so at route M1 Stage 2 update 1462 the arcade's type-30 burst found a slot and the PS2's
+ * found none (5 draws less, and the shot hit's particle count after it). With RNG ARCADE a jump at the entry runs this.
+ * Replay format 27 (rpl_burst_alloc). */
+#define BURST_ALLOC 0x00120610u
+#define BURST_ENTRY0 0x00041C3Cu /* dsll32 v1,a0,16 */
+#define BURST_ENTRY1 0x3C020049u /* lui v0,0x49 */
+#define BURST_FREE 0x00338EF4u   /* $gp-28156 (arcade 0x0C26C8C6) */
+#define BURST_LIVE 0x00338EF8u   /* $gp-28152 (arcade 0x0C21CC3C) */
+s32 burst_alloc_arcade(s32 n)
+{
+	const s32 c = (s16)n;
+	if (c > 64 || c <= 0)
+		return 0;
+	return effect_scan(c, BURST_FREE, BURST_LIVE, 1u, 0x240u);
 }
 
 /* movement-script op 3 (wait until x reaches the argument) as the arcade's 0x0C0A6F50: done when the distance in
@@ -629,6 +657,13 @@ void rng_arcade_frame(void)
 		static u32 seen;
 		const u32 t = EE_RAM(u32, 0x00338EA0u);
 		static u32 taken; /* the first pass only (the stage tick restarts each stage) */
+		if (t != seen && t + 16u >= RNG_ARCADE_TRACE && t <= RNG_ARCADE_TRACE + 16u &&
+		    EE_RAM(u8, SCENE) == RNG_ARCADE_TRACE_SCENE) { /* camera scroll and the second ship's y per tick */
+			u32 *c = (u32 *)(0x01BF8000u + (t + 16u - RNG_ARCADE_TRACE) * 32u);
+			c[0] = t; c[1] = EE_RAM(u32, 0x00338DD4u); c[2] = EE_RAM(u32, 0x0044C380u + 0x290u + 0x14u); c[3] = 1;
+			c[4] = EE_RAM(u32, 0x00453A40u); c[5] = EE_RAM(u32, 0x00453A40u + 0xCu);
+			c[6] = EE_RAM(u32, 0x00453A40u + 0x28u); c[7] = EE_RAM(u32, 0x00453A40u + 0x30u);
+		}
 		if (t != seen && (t == RNG_ARCADE_TRACE + 6u || t == RNG_ARCADE_TRACE + 7u) &&
 		    !(taken & (1u << (t - RNG_ARCADE_TRACE - 6u)))) {
 			u32 i, *dst = (u32 *)(0x01EE0000u + (t - RNG_ARCADE_TRACE - 6u) * 0xC000u);
@@ -643,6 +678,8 @@ void rng_arcade_frame(void)
 				dst[0x2C00u + i] = EE_RAM(u32, 0x0044C380u + i * 4u);
 			for (i = 0; i < 0x9C0u / 4u; i++) /* the second player's other shots 0x0044E080 (48 x 0x34) */
 				dst[0x2D50u + i] = EE_RAM(u32, 0x0044E080u + i * 4u);
+			for (i = 0; i < 256u * 0x58u / 4u; i++) /* items 0x00453A40 at 0x01980000 (past a 10,000-update XTRACE) */
+				((u32 *)(0x01980000u + (t - RNG_ARCADE_TRACE - 6u) * 0x6000u))[i] = EE_RAM(u32, 0x00453A40u + i * 4u);
 			{ /* shots 0x0044C9C0 (0xD00), 0x0044D6C0 (0x1380), hitboxes 0x0044EA40 (0x5000) at 0x01A00000 */
 				u32 *x = (u32 *)(0x01A00000u + (t - RNG_ARCADE_TRACE - 6u) * 0x8000u);
 				for (i = 0; i < 0xD00u / 4u; i++)
@@ -758,19 +795,21 @@ void rng_arcade_frame(void)
 			}
 	}
 	{ /* the other two allocators as the arcade's: a jump at the entry */
-		const u32 pools = on && rpl_effect_pools();
-		const u32 at[2] = {EFFECT_ALLOC2, EFFECT_ALLOC3};
-		const u32 to[2] = {(u32)effect_alloc2_arcade, (u32)effect_alloc3_arcade};
+		const u32 pools = on && rpl_effect_pools(), burst = on && rpl_burst_alloc();
+		const u32 at[3] = {EFFECT_ALLOC2, EFFECT_ALLOC3, BURST_ALLOC};
+		const u32 to[3] = {(u32)effect_alloc2_arcade, (u32)effect_alloc3_arcade, (u32)burst_alloc_arcade};
+		const u32 entry0[3] = {EFFECT_ENTRY0, EFFECT_ENTRY0, BURST_ENTRY0};
+		const u32 entry1[3] = {EFFECT_ENTRY1, EFFECT_ENTRY1, BURST_ENTRY1};
 		u32 i;
-		for (i = 0; i < 2u; i++) {
-			const u32 j = 0x08000000u | ((to[i] >> 2) & 0x03FFFFFFu);
-			if (pools && EE_RAM(u32, at[i]) == EFFECT_ENTRY0 && EE_RAM(u32, at[i] + 4u) == EFFECT_ENTRY1) {
+		for (i = 0; i < 3u; i++) {
+			const u32 j = 0x08000000u | ((to[i] >> 2) & 0x03FFFFFFu), want = i < 2u ? pools : burst;
+			if (want && EE_RAM(u32, at[i]) == entry0[i] && EE_RAM(u32, at[i] + 4u) == entry1[i]) {
 				EE_RAM(u32, at[i]) = j;
 				EE_RAM(u32, at[i] + 4u) = 0u;
 				changed = 1;
-			} else if (!pools && EE_RAM(u32, at[i]) == j && EE_RAM(u32, at[i] + 4u) == 0u) {
-				EE_RAM(u32, at[i]) = EFFECT_ENTRY0;
-				EE_RAM(u32, at[i] + 4u) = EFFECT_ENTRY1;
+			} else if (!want && EE_RAM(u32, at[i]) == j && EE_RAM(u32, at[i] + 4u) == 0u) {
+				EE_RAM(u32, at[i]) = entry0[i];
+				EE_RAM(u32, at[i] + 4u) = entry1[i];
 				changed = 1;
 			}
 		}

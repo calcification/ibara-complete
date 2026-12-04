@@ -10,7 +10,12 @@
  * starts with what the earlier stages left; 192 bytes each */
 #define EVEN_STAGE_RESIDUE 0x01A70000u
 #define EVEN_STAGE_RESIDUE_STRIDE 0x200u
-_Static_assert(32u + 2u * PS2_PLAYER_STRIDE + 6u * 0x30u <= EVEN_STAGE_TRACE_STRIDE, "entry fits");
+/* at entry: the camera scroll 0x00338DD4 (arcade 0x0C3929E0), a mark, the kill counters toward the next item drop
+ * (0x00338E58 + 0x00338E7C, arcade 0x0C27DFF4 + 0x0C21CA15; 0x00130B78, arcade 0x0C06CB42: every fifth kill drops one)
+ * and the dropped item's place in the kind sequence 0x0020BF40 (0x00338E54, arcade 0x0C275DC8; 0x00130A64, arcade
+ * 0x0C06B742). Each byte pair is in play, then in the attract demo (0x00338E7C). */
+#define EVEN_STAGE_CAMERA (0x7F0u / 4u)
+_Static_assert(32u + 2u * PS2_PLAYER_STRIDE + 6u * 0x30u <= EVEN_STAGE_CAMERA * 4u, "entry fits");
 _Static_assert(EVEN_STAGE_ROWS * 12u * 4u <= EVEN_STAGE_DATA_STRIDE, "rows fit");
 _Static_assert(EVEN_STAGE_DATA + 3u * EVEN_STAGE_DATA_STRIDE <= EVEN_STAGE_RESIDUE &&
                EVEN_STAGE_RESIDUE + 3u * EVEN_STAGE_RESIDUE_STRIDE <= 0x01A78000u, "residue between the rows and the gates");
@@ -30,6 +35,10 @@ static volatile u32 *trace_even_stage_entry(u32 update, u32 *first)
 		row[5] = EE_RAM(u32, RANK);
 		row[6] = EE_RAM(u32, 0x00338E00u); /* stage script cursor */
 		row[7] = EE_RAM(u32, 0x00338DD0u); /* stage scroll */
+		row[EVEN_STAGE_CAMERA] = EE_RAM(u32, 0x00338DD4u);
+		row[EVEN_STAGE_CAMERA + 2u] = EE_RAM(u32, 0x00338E58u);
+		row[EVEN_STAGE_CAMERA + 3u] = EE_RAM(u32, 0x00338E54u);
+		row[EVEN_STAGE_CAMERA + 1u] = 0x43414D33u; /* marks the camera and counter words for older exports */
 		for (u32 i = 0; i < EVEN_STAGE_TRACE_PLAYERS; i++)
 			row[8u + i] = EE_RAM(u32, PS2_PLAYER_BASE + i * 4u);
 		for (u32 i = 0; i < 6u * 0x30u / 4u; i++)

@@ -5,6 +5,9 @@ local INTRO = 0x0C1EEEC6
 local BOOT_SCRIPT = 0x0C28599C
 local PODS = 0x0C27DC84
 local ENEMIES = 0x0C26CD40
+local CAMERA = 0x0C3929E0  -- the camera scroll (PS2 0x00338DD4)
+local DROP_COUNT = 0x0C27DFF4  -- the kills toward the next item drop (PS2 0x00338E58)
+local DROP_KIND = 0x0C275DC8  -- the dropped item's place in its kind sequence (PS2 0x00338E54)
 
 local function fields(path)
     local cfg = {}
@@ -82,6 +85,24 @@ function entry.open(space, number, path, addr)
         end
         space:write_u32(addr.seed,state.seed[1])
         space:write_u32(addr.rank,state.rank[1])
+        if state.camera then
+            emu.print_info(string.format("Stage %d camera: PS2 %08x, arcade %08x", number, state.camera[1],
+                space:read_u32(CAMERA)))
+            space:write_u32(CAMERA,state.camera[1])
+        end
+        for name, base in pairs({drop_count=DROP_COUNT, drop_kind=DROP_KIND}) do
+            for i, value in ipairs(state[name] or {}) do
+                emu.print_info(string.format("Stage %d %s %d: PS2 %d, arcade %d", number, name, i-1, value,
+                    space:read_u8(base+i-1)))
+                space:write_u8(base+i-1,value)
+            end
+        end
+        -- the absent player's record as the PS2 has it: all zero (arcade_sync.lua CLEAR_P2 at Stage 1). The
+        -- arcade keeps the attract demo's ship there, and the turrets that alternate their aim between the
+        -- players (0x0C057430) turn toward it (M1 Stage 2 update 1541: slot 19 aims down, the PS2 up; at 1621
+        -- its bullet spawns on screen on the arcade and above it on the PS2).
+        local absent = addr.p1 + (2-side) * addr.stride
+        for o = 0, addr.stride-4, 4 do space:write_u32(absent+o,0) end
         space:write_u32(player+0x10,state.xy[1])
         space:write_u32(player+0x14,state.xy[2])
         space:write_u32(player+0x270,state.score[1])
