@@ -216,6 +216,22 @@ These are the first splits left. Each stage has much more after it (stage length
   at 3954, 3956, 3958, 3960 and 3962 (0x10 apart, equal again on the odd updates). After the death the PS2 adds rank
   0x10 each update and the arcade 0x20 every other update. Not yet explained.
 
+- **Stage 4 slowdown, before and after formats 32 and 33.** Two trace discs with `RPL_TEST_FORMAT_STAGE=5
+  RPL_TEST_FREE_RANK SLOWDOWN_TRACE SLOWDOWN_TRACE_QUEUE`, one from `4792f17^` (format 31) and one from the current
+  code (`RPL_TEST_SPAWN_COUNT` too), each against the same probed MAME Stage 4 run (`-drc`, `IBARA_DRC_FLUSH=1`,
+  `TAPS`; the arcade side depends only on the recording, so one run serves both). Held refreshes PS2 / arcade:
+
+  | Updates | Format 31 | Formats 32-33 |
+  |---|---|---|
+  | 79-913 (the same game in both) | 99.76%, 18 / 18, cost error 0.42 ms | the same |
+  | 914-3952 | 99.14%, 4 / 22, 1.44 ms | 99.80%, 16 / 22, 0.46 ms |
+  | 3953-4012 (the death) | 60.00%, 0 / 24, 6.75 ms | 93.33%, 28 / 24, 1.50 ms |
+  | All (79-4012) | 98.68%, 22 / 64, 1.30 ms | 99.69%, 62 / 64, 0.47 ms |
+
+  The slowdown model was not changed: following the arcade's game puts the PS2's holds on the arcade's. Under format 31
+  the playback went another way from 914 (the player does not die at 3953 and reaches Stage 5), so its later rows
+  compare two different games. After the death the PS2 holds 4 more refreshes than the arcade.
+
 - **Stage 3, update 1517 (the comparison's input feed, fixed):** the PS2's player fires a volley two updates early.
   Fire is held from update 1396 on, and both sides fire every 8 updates (1495, 1503, 1511: rank +0x14 each, 2 shots x
   10). At 1517 the PS2 takes 0x34 (creep 0x10, volley 0x14, new-press bonus 0x10 at 0x0013B410) and the arcade fires
