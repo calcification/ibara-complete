@@ -159,8 +159,19 @@ These are the first splits left. Each stage has much more after it (stage length
   writing the recorded rank deltas, so it needs `RPL_TEST_FREE_RANK`. The effect pool is not involved: the arcade's
   pool (0x0C275E1C) is empty at the stage's entry and holds at most 3 effects up to tick 7660. `BATCH_EFFECTS` was
   emulating the old double layer pass.
-- **Stage 3, update 1517** (791 before the aim was carried over): not analysed.
-- **Stage 6, update 1928** (788 before the pod codes were carried over): not analysed.
+- **The seed column can split before the game does.** In Stage 4 the seed differs from update 914 while every other
+  field matches. The draw traces over ticks 31183-31213 have the same draws in the same order and with the same
+  seeds on both sides. Only the update boundary falls between different draws: the PS2 makes 4 draws at the end of
+  update 913 that the arcade makes at the start of 926. So the first split of the other fields is the one that counts:
+
+  | Stage | Seed split | First split of the other fields |
+  |---|---|---|
+  | 3 (format 30) | 1517 | 1517 (score, enemies, bullets, types, rank) |
+  | 4 | 914 (a phase difference) | 953 (score, enemies, types) |
+  | 5 | 2769 | 3047 (bullets) |
+  | 6 | 1928 | 1959 |
+
+  None of these is analysed yet.
 
 ## Replays and stages
 
