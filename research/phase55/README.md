@@ -72,6 +72,7 @@ These fixes change only research/phase53's stage-entry fixture. None of them is 
 | `MATCH_TICK=1` (`arcade_sync.lua` and the entry fixture): the arcade's gameplay tick set to the PS2's | The list-B shot collision (PS2 0x0012B2D0, arcade 0x0C05EAA0) checks one player per update by tick parity. With the ticks out of step, a shot hit an enemy an update early. | N1 Stage 4: 344 → 914 |
 | The type-75 event counter +0x98 carried over in each enemy slot (`counter3`) | Like +0x9B and +0x9E, the slot's factory does not reset it. Slot 1 had 28 on the PS2 and 19 on the arcade. | N1 Stage 5: 1680 → 2769 (with `MATCH_TICK`) |
 | Each pod's formation code carried over (`pod_code`: PS2 player +0x26A + pod, arcade +0x262 + pod) | Code 2 holds a pod at a fixed angle (the pod handlers 0x00134250 and 0x0C066A20, table $gp-32024 on the PS2). N1 enters Stages 3 and 6 with the middle pod on code 2. Without it, the arcade's middle pod followed the stick from 0x30 to 0, and its list-B shots left at angle 8 instead of 6. | N1 Stage 6: 788 → 1928 |
+| The turret aim +0x86 carried over in each enemy slot (`aim`) | Type 50 keeps the slot's old aim until its first turn, and its first shot leaves along that aim. N1 Stage 3 slot 2 entered with 0x4000 on the PS2 and 0x2F40 on the arcade. The arcade's shot started left of the enemy, inside the spawner's x bound (0x00124310 / 0x0C0A81B0: x within 0x98 of 0xA8). The PS2's started to the right and was refused. | N1 Stage 3: 791 → 1517 (format 30) |
 
 `MATCH_TICK` is off by default and changes nothing when off.
 
@@ -139,8 +140,7 @@ These are the first splits left. Each stage has much more after it (stage length
   writing the recorded rank deltas, so it needs `RPL_TEST_FREE_RANK`. The effect pool is not involved: the arcade's
   pool (0x0C275E1C) is empty at the stage's entry and holds at most 3 effects up to tick 7660. `BATCH_EFFECTS` was
   emulating the old double layer pass.
-- **Stage 3, update 791 (after format 30):** at tick 19101 the arcade's type-50 enemy in slot 2 (spawned at 19091)
-  fires a bullet when its counter byte +0x9F reaches 10. The PS2 fires nothing. Being checked with a PS2 dump.
+- **Stage 3, update 1517** (791 before the aim was carried over): not analysed.
 - **Stage 6, update 1928** (788 before the pod codes were carried over): not analysed.
 
 ## Replays and stages

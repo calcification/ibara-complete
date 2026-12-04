@@ -793,6 +793,27 @@ void rng_arcade_frame(void)
 		}
 	}
 #endif
+#ifdef RNG_ARCADE_VAR_TRACE
+	{ /* TEST (research/phase55): 0x00338DD0-0x00338DDF (scroll, camera) and 0x00338F40-0x00338F4F (the bullet spawner's
+	   * 0x00124310 refusal pair $gp-28076/-28072) at the start of 64 ticks from RNG_ARCADE_VAR_TRACE in scene
+	   * RNG_ARCADE_VAR_TRACE_SCENE, 0x30 bytes a tick at 0x01AC0000, the tick at +0x2C */
+#if defined(RNG_ARCADE_TRACE) || defined(RNG_ARCADE_LAYER_TRACE) || defined(RNG_ARCADE_POD_TRACE)
+#error RNG_ARCADE_VAR_TRACE shares its RAM
+#endif
+		const u32 t = EE_RAM(u32, 0x00338EA0u) & 0xFFFFFFu;
+		if (scene == RNG_ARCADE_VAR_TRACE_SCENE && t >= RNG_ARCADE_VAR_TRACE && t < RNG_ARCADE_VAR_TRACE + 64u) {
+			volatile u32 *const row = (volatile u32 *)(0x01AC0000u + (t - RNG_ARCADE_VAR_TRACE) * 0x30u);
+			if (row[11] != t) {
+				u32 i;
+				for (i = 0; i < 4u; i++) {
+					row[i] = EE_RAM(u32, 0x00338DD0u + i * 4u);
+					row[4u + i] = EE_RAM(u32, 0x00338F40u + i * 4u);
+				}
+				row[11] = t;
+			}
+		}
+	}
+#endif
 #ifdef RNG_ARCADE_POD_TRACE
 	{ /* TEST (research/phase55): the first player's three pods (0x0044C8A0, 3 x 0x30) at the start of 768 ticks from
 	   * RNG_ARCADE_POD_TRACE in scene RNG_ARCADE_POD_TRACE_SCENE, 0xA0 bytes a tick at 0x01AC0000, the tick at +0x9C */
