@@ -139,6 +139,7 @@ function entry.open(space, number, path, addr)
         for k, value in ipairs(state.counter2 or {}) do space:write_u8(ENEMIES + (k-1)*0xB4 + 0x9E, value) end
         for k, value in ipairs(state.counter3 or {}) do space:write_u8(ENEMIES + (k-1)*0xB4 + 0x98, value) end
         for k, value in ipairs(state.aim or {}) do space:write_u16(ENEMIES + (k-1)*0xB4 + 0x86, value) end
+        for k, value in ipairs(state.word50 or {}) do space:write_u32(ENEMIES + (k-1)*0xB4 + 0x50, value) end
         for i, value in ipairs(state.stock) do
             space:write_u8(player+0x252+i,value)
         end

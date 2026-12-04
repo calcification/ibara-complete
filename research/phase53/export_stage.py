@@ -91,6 +91,10 @@ def export_stage(state, stage, count, out, recorded_version, ram=None, row_at=No
         # the turret aim +0x86: type 50 keeps the slot's old one until its first turn (N1 Stage 3 slot 2: PS2 0x4000,
         # arcade 0x2F40, so the first shot at update 790 left on the arcade and was refused off screen on the PS2)
         data["aim"] = tuple(struct.unpack_from("<H", ram, table + i * 0xB4 + 0x86)[0] for i in range(192))
+        # the word +0x50: kind 33's subtype 0 adds its speed to the slot's old one (no write at its spawn 0x0C0713A0), and its
+        # children's phase +0xC is (+0x50 >> 16) & 3 (N1 Stage 5 slot 54: PS2 0, arcade 0x20000, so the children's type-30
+        # bursts at 0x0C0730A0 fell two ticks apart and the seed split at update 2836)
+        data["word50"] = tuple(struct.unpack_from("<I", ram, table + i * 0xB4 + 0x50)[0] for i in range(192))
     pod_base = entry + 32 + 2 * PLAYER_STRIDE + side * 0x90
     for pod in range(3):
         address = pod_base + pod * 0x30
