@@ -28,8 +28,11 @@ the bar; Stages 5-6 slowdown and one Noir run".)
    game as MAME and the PS2 (position, score, stage end times), and its measured slowdown is the reference for 3.
 5. **Noir matches Black Label.** Noir with ARCADE settings matches MAME's Black Label on every stage, on at least one
    complete run, and on the PCB if a Black Label board is available.
-6. **Release freeze.** One final replay format. Every replay recorded on 1.0 plays back identically forever; older
-   replays keep their rules. The patcher, tests and both patches verified as usual.
+6. **Release freeze.** One final replay format. Every replay recorded on 1.0 or later plays back identically forever:
+   from 1.0 on, each replay-visible change gets a new format and older 1.0+ replays keep their rules. Replays from
+   test builds (formats 8 to the last before 1.0) are not kept: at the freeze every pre-1.0 format check in
+   `ps2/hooks/rpl.c` is removed, leaving only the current behaviour (see "Replay formats"). The patcher, tests and
+   both patches verified as usual.
 
 **Why MAME parity alone is not enough.** MAME runs the arcade program itself, so game logic that matches MAME should
 match the PCB when each input reaches the same game update. Two things can still differ: MAME's CV1000 timing is an
@@ -180,6 +183,21 @@ replay format and a version gate (`ps2/hooks/rpl.c`); `tools/arcade_sync.lua` op
 ## Replay formats
 
 Each recording keeps the rules of the format it was made with, so older replays play back as recorded.
+
+**Pre-1.0 replays are dropped at the freeze** (user, 12-04). Until then every format stays: the tools depend on them
+(M1, format 24, is the Stage 1-2 test case; the `RPL_TEST_*` switches play old recordings under newer rules). At the
+freeze:
+
+- Remove every `rpl_*()` check for a format before 1.0 and the behaviour it keeps; only the current rules remain.
+- 1.0's format takes the next number (29 or later), never a reset to 1, so a 1.0 build can never read a test build's
+  file as one of its own.
+- A pre-1.0 file in the REPLAY menu shows a clear "recorded on a test build" message and is not played; check that
+  it cannot crash or play wrong.
+- Rebuild the test cases on 1.0 recordings (lockstep, slowdown, TEST_MATRIX), and drop the `RPL_TEST_*` switches that
+  only exist for old formats.
+- From 1.0 on, the rule above holds for every format.
+
+Replays on test-build cards will not play on 1.0: capture any footage worth keeping as video before switching.
 
 | Format | Change |
 | --- | --- |
