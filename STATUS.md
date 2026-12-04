@@ -65,14 +65,18 @@ Route M1 is the user's Dyne P2 Arcade replay (format 24, 20,508 updates).
 
 ## In progress
 
-- Workbench rebuilt (2026-12-04): MAME, PCSX2, the ROMs, ISO and BIOS ready; waiting for a new card of runs recorded
-  on format 27 (the committed `patcher/ibara_kuro.patch`).
+- Workbench rebuilt (2026-12-04) and checked on M1 from a fresh container: Stage 2 (the commands below, `--count
+  2227`) matches on every field for all 2,227 updates; Stage 1 (phase53 trace disc with `--define RPL_TEST_PART_WINDOW
+  --define RPL_TEST_FREE_RANK`, `tools/arcade_trace_ps2.py --partial`, MAME `arcade_gate_match.lua` with `GATE_MATCH`
+  and `LOADER_GATES` = the export's gates.tsv, `MATCH_RESIDENCY=1 CLEAR_FREE=1 CLEAR_P2=1 PORT_LEFT=1 MAXUPD=6926`,
+  `tools/arcade_sync.py`) gives seed through 6862 and x, y, score, bullets, rank through 6926. Waiting for a new
+  card of runs recorded on format 27 (the committed `patcher/ibara_kuro.patch`).
 
 ## Left for 1.0
 
 | Item | Criterion | State |
 | --- | --- | --- |
-| Stage 1 vs MAME | 1 | Matches on M1 (one run); seed differs after the boss (6863), play unaffected. Two more runs needed |
+| Stage 1 vs MAME | 1 | Matches on M1 (one run); seed differs after the boss (6863), play unaffected. Enemy count and type sum differ for updates 331-332 only (the PS2 spawns two opening enemies in one update, the arcade one update apart), not yet explained. Two more runs needed |
 | Stage 2 vs MAME | 1 | M1 matches on every field for all 2,227 updates the PS2 can play: under the new rules the recorded inputs stop fitting and the ship stops moving at update 10214 (Stage 2 + 2,227). The rest of Stage 2 needs a run recorded on the current build |
 | Stages 3 and 5: fixture entry (Stages 2, 4, 6 exist) | 1 | Not started |
 | Stages 3-6 vs MAME | 1 | Not started on current rules (K104 Stage 4 notes on `codex/arcade-even-stage-parity`) |
