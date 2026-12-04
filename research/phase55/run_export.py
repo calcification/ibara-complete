@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Export a whole Arcade run, stage by stage, from savestates of one playback on a ring-trace disc.
 
-    python3 research/phase55/run_export.py OUT STATE.p2s [STATE.p2s ...]
+    python3 research/phase55/run_export.py OUT STATE.p2s [STATE.p2s ...] [--recorded-version N]
 
 The trace disc is research/phase53/build_trace_disc.py with --define RPL_XTRACE_RING (and --define SLOWDOWN_TRACE
 for the slowdown comparison), no --sync-stage. RPL_XTRACE_RING keeps the per-update rows (RPL_XTRACE_LOADER, 48
@@ -43,9 +43,15 @@ def row_text(n, r):
 def main() -> int:
     if len(sys.argv) < 3:
         sys.exit(__doc__)
-    out = Path(sys.argv[1])
+    args = sys.argv[1:]
+    recorded = None
+    if "--recorded-version" in args:  # a disc built with RPL_TEST_FORMAT_STAGE rewrites the version in RAM
+        i = args.index("--recorded-version")
+        recorded = int(args[i + 1])
+        del args[i:i + 2]
+    out = Path(args[0])
     rows, slow, last = {}, {}, None
-    for path in sys.argv[2:]:
+    for path in args[1:]:
         ram = load_ee(Path(path))
         last = ram
         for i in range(RING):
@@ -59,7 +65,10 @@ def main() -> int:
                 slow[k] = struct.unpack_from("<2I", ram, SLOW + 16 + 8 * (k % SLOW_ROWS))
     ram = last
     header, length, updates, mode = struct.unpack_from("<4I", ram, REPLAY + 12)
-    data = ram[REPLAY:REPLAY + header + length]
+    data = bytearray(ram[REPLAY:REPLAY + header + length])
+    if recorded is not None:
+        struct.pack_into("<I", data, 8, recorded)
+    data = bytes(data)
     missing = [u for u in range(updates) if u not in rows]
     print(f"{updates} updates recorded, {len(rows)} rows ({len(missing)} missing"
           + (f", first {missing[0]}" if missing else "") + f"), {len(slow)} slowdown predictions"
@@ -104,7 +113,7 @@ def main() -> int:
         while count > 0 and upd + count - 1 not in rows:
             count -= 1
         try:
-            export_stage.export_stage(None, stage, count, out / f"stage{stage}", None, ram=ram,
+            export_stage.export_stage(None, stage, count, out / f"stage{stage}", recorded, ram=ram,
                                       row_at=lambda u: rows.get(u), slot=stage - 2)
         except ValueError as exc:
             print(f"Stage {stage}: {exc}")

@@ -26,6 +26,11 @@ ARC_STRIDE = {"items": 0x54, "players": 0x280}
 # rng_arcade.c RNG_ARCADE_DUMP_SMALL: one window at 0x01AA0000, 0xA200 a tick
 SMALL_BASE, SMALL_STRIDE, SMALL_TICK = 0x01AA0000, 0xA200, 0xA1FC
 SMALL_PARTS = {"enemies": (0, 0x8700, 0xB4), "shotsb": (0x8800, 0x1380, 0x34), "players": (0x9C00, 0x500, 0x290)}
+# rng_arcade.c RNG_ARCADE_DUMP_EFFECTS (Stage 1): the effect pool (512 x 0x3C; the arcade's 0x38) at 0x016E0000, 0x8000 a
+# tick, then the PS2 allocator's cursors (0x00338EE0-0x00338EFF at +0x7800, 0x00494920 at +0x7820). MAME: DUMP_EXTRA
+# "effects:0c275e1c:7000,effcur:0c2755bc:810"
+EFFECTS_BASE, EFFECTS_STRIDE = 0x016E0000, 0x8000
+ARC_STRIDE["effects"] = 0x38
 
 
 def bswap(v):
@@ -61,7 +66,8 @@ def main():
         t, name, *words = line.split()
         if name == a.part:
             arc[int(t)] = [int(w, 16) for w in words]  # the last pass wins
-    off, size, rec = (SMALL_PARTS if a.small else PARTS)[a.part]
+    effects = a.part == "effects"
+    off, size, rec = (0, 0x7800, 0x3C) if effects else (SMALL_PARTS if a.small else PARTS)[a.part]
     arec = ARC_STRIDE.get(a.part, rec)
     for k in range(6):
         d = SMALL_BASE + k * SMALL_STRIDE if a.small else BASE + (a.window * 6 + k) * STRIDE
@@ -73,6 +79,14 @@ def main():
             print(f"PS2 tick {t}: no arcade dump for tick {at}")
             continue
         words = arc[at]
+        if effects:
+            d = EFFECTS_BASE + (a.window * 6 + k) * EFFECTS_STRIDE
+            live_ps2 = sum(struct.unpack_from("<I", ram, d + s * 0x3C)[0] >> 31 for s in range(512))
+            live_arc = sum(words[s * 0x38 // 4] >> 31 for s in range(512))
+            cur = struct.unpack_from("<8I", ram, d + 0x7800)
+            print(f"tick {t}: live effects PS2 {live_ps2}, arcade {live_arc}; PS2 cursors 0x00338EE4 "
+                  f"{cur[1] & 0xFFFF:#x}, 0x00338EF0 {cur[4] & 0xFFFF:#x}, 0x00494920 "
+                  f"{struct.unpack_from('<I', ram, d + 0x7820)[0] & 0xFFFF:#x}")
         n = min(size // rec, len(words) * 4 // arec)
         lines = []
         for s in range(n):
