@@ -156,9 +156,12 @@ IBARA_SET = (("ibara_u4", IBARA_U4_SIZE, IBARA_U4_CRC),  # program
 # grids 0x0C221068 (cover) and 0x0C393084 (depth), each 8 layers x 16 columns x 16 rows of words, keep in rows 10-15
 # the program bytes the boot loader copied there through the flash mirror (flash offsets 0x021068 and 0x193084 on). The
 # hook holds which of those words are nonzero, a bit per row for each grid, layer and column (256 bytes), after
-# GRID_TAG; the patch carries zeros there.
-GRID_TAG = b"IBARA-GRID-02\0\0\0"
+# GRID_TAG; the patch carries zeros there. The same copy fills the arcade's bullets (0x0C27E0FC, 256 x 0x54, flash
+# 0x07E0FC on): the next 256 bytes hold each bullet's +0x51, the emitters' fire counter, which no spawn clears
+# (research/phase55 "Stage 4, update 914").
+GRID_TAG = b"IBARA-GRID-03\0\0\0"
 GRID_FLASH = (0x021068, 0x193084)
+BULLET_FLASH, BULLET_STRIDE = 0x07E0FC, 0x54
 
 
 def _rom_files(path, sizes):
@@ -209,14 +212,17 @@ def read_ibara_program(path):
 
 
 def grid_residue(program):
-    """The 256-byte nonzero mask of the two grids' rows 10-15 (GRID_TAG) from ibara_u4."""
-    out = bytearray(256)
+    """GRID_TAG's 512 bytes from ibara_u4: the 256-byte nonzero mask of the two grids' rows 10-15, then the 256
+    bullets' +0x51 (ibara_u4 swaps the bytes of each halfword)."""
+    out = bytearray(512)
     for g, base in enumerate(GRID_FLASH):
         for lc in range(128):
             for r in range(6):
                 a = base + 4 * (lc * 16 + 10 + r)
                 if any(program[a:a + 4]):
                     out[g * 128 + lc] |= 1 << r
+    for i in range(256):
+        out[256 + i] = program[(BULLET_FLASH + i * BULLET_STRIDE + 0x51) ^ 1]
     return bytes(out)
 
 

@@ -355,8 +355,21 @@ __asm__(
 struct grid_slot {
 	char tag[16];
 	u8 bits[256];
+	u8 bullet51[256]; /* the same boot copy's bullet bytes: each bullet's +0x51 (rng_arcade_bullet_residue) */
 };
-const struct grid_slot grid_residue __attribute__((aligned(16))) = {"IBARA-GRID-02", {0}};
+const struct grid_slot grid_residue __attribute__((aligned(16))) = {"IBARA-GRID-03", {0}, {0}};
+
+/* The arcade's bullets (0x0C27E0FC) lie in the boot loader's program copy too, and no spawn clears +0x51, the
+ * emitter states' fire counter (0x00124FC4 here): a new emitter counts on from the byte the boot (or the slot's last
+ * emitter) left, so most fire on their first update. The port's bullets (0x00462F40) start at zero and fire a
+ * period later (research/phase55 "Stage 4, update 914"). At the start of each game (rpl.c game_start) RNG ARCADE
+ * writes the boot's bytes; zeros without the patcher's data, as the port. */
+void rng_arcade_bullet_residue(void)
+{
+	u32 i;
+	for (i = 0; i < 256u; i++)
+		EE_RAM(u8, 0x00462F40u + i * 0x54u + 0x51u) = grid_residue.bullet51[i];
+}
 static unsigned long long cover_save[5] __attribute__((used, aligned(16)));
 
 /* in place of a cell's add and load: a j to the site's own entry, the add in its delay slot, so the entry gets the

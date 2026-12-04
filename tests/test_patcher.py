@@ -134,7 +134,7 @@ class PatchTest(unittest.TestCase):
             hits = [b for b in lits if tag in b]
             self.assertEqual(len(hits), 1, name)
             k = hits[0].index(tag) + len(tag)
-            self.assertFalse(any(hits[0][k:k + 259]), name)
+            self.assertFalse(any(hits[0][k:k + 515]), name)
 
     def test_grid_residue_reads_nonzero_words(self):
         prog = bytearray(0x200000)
@@ -143,6 +143,15 @@ class PatchTest(unittest.TestCase):
         mask = apply_kuro_patch.grid_residue(bytes(prog))
         self.assertEqual(mask[128 + 3], 1 << 2)
         self.assertEqual(sum(mask), 4)
+
+    def test_grid_residue_reads_bullet_counters(self):
+        # bullet 9's +0x51 (arcade 0x0C27E0FC + 9 * 0x54 + 0x51) from the halfword-swapped ibara_u4
+        prog = bytearray(0x200000)
+        prog[(apply_kuro_patch.BULLET_FLASH + 9 * 0x54 + 0x51) ^ 1] = 0x11
+        mask = apply_kuro_patch.grid_residue(bytes(prog))
+        self.assertEqual(len(mask), 512)
+        self.assertEqual(mask[256 + 9], 0x11)
+        self.assertEqual(sum(mask), 0x11)
 
     def test_base_patch_has_no_noir_row(self):
         """ibara_base.patch (no ROM set) carries no NOIR MODE label or header art and leaves the Mode Select
