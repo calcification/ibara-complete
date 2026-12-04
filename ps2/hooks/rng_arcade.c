@@ -794,9 +794,14 @@ void rng_arcade_frame(void)
 							*(u32 *)(d + parts[p][2] + i) = EE_RAM(u32, parts[p][0] + i);
 					*(u32 *)(d + tick_at) = t;
 #if defined(RNG_ARCADE_DUMP_EFFECTS) && !defined(RNG_ARCADE_DUMP_SMALL)
-					{ /* Stage 1 only: the effect pool (512 x 0x3C at 0x00468340), then the allocator's cursors
-					   * (0x00338EE0-0x00338EFF, 0x00494920) at 0x016E0000 + (window * 6 + k) * 0x8000 */
-						u8 *e = (u8 *)(0x016E0000u + (w * 6u + t - starts[w]) * 0x8000u);
+					{ /* the effect pool (512 x 0x3C at 0x00468340), then the allocator's cursors (0x00338EE0-
+					   * 0x00338EFF, 0x00494920) at RNG_ARCADE_DUMP_EFFECTS_BASE + (window * 6 + k) * 0x8000: by default
+					   * 0x016E0000, Stage 1 only; 0x01BA0000 (with RNG_ARCADE_DUMP_BASE 0x01B00000, one window) is free
+					   * through Stages 4 and 5 */
+#ifndef RNG_ARCADE_DUMP_EFFECTS_BASE
+#define RNG_ARCADE_DUMP_EFFECTS_BASE 0x016E0000u
+#endif
+						u8 *e = (u8 *)(RNG_ARCADE_DUMP_EFFECTS_BASE + (w * 6u + t - starts[w]) * 0x8000u);
 						for (i = 0; i < 0x7800u; i += 4u)
 							*(u32 *)(e + i) = EE_RAM(u32, 0x00468340u + i);
 						for (i = 0; i < 0x20u; i += 4u)
