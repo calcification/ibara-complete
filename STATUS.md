@@ -63,7 +63,8 @@ attract demo's leftovers, research/phase49 "Update 1900"). Both are only settled
 | 12-03 | Claude | `9ef907e` | Format 26: three enemy/shot rules; **Stage 1 parity on route M1** (seed to 6862, play fields to 6926) |
 | 12-04 | Claude | `d9ba3a1` | Format 27: burst allocator; **Stage 2 parity on M1 for the first 2,200 updates** (every compared field) |
 | 12-04 | Claude | `98de97f` | GAME SETTING row renamed RNG -> GAME LOGIC (menu text only) |
-| 12-04 | Claude | next commit after `af831a5` | Format 28: SLOWDOWN ARCADE's upload schedule counts from the stage's first update (phase 54) |
+| 12-04 | Claude | `ac3d61c` | Format 28: SLOWDOWN ARCADE's upload schedule counts from the stage's first update (phase 54) |
+| 12-04 | Claude | next commit after `96212d7` | Format 29: the opening fade no longer runs the background layers twice; **N1 whole run compared stage by stage** (phase 55) |
 
 Route M1 is the user's Dyne P2 Arcade replay (format 24, 20,508 updates).
 
@@ -73,8 +74,17 @@ Route M1 is the user's Dyne P2 Arcade replay (format 24, 20,508 updates).
   2227`) matches on every field for all 2,227 updates; Stage 1 (phase53 trace disc with `--define RPL_TEST_PART_WINDOW
   --define RPL_TEST_FREE_RANK`, `tools/arcade_trace_ps2.py --partial`, MAME `arcade_gate_match.lua` with `GATE_MATCH`
   and `LOADER_GATES` = the export's gates.tsv, `MATCH_RESIDENCY=1 CLEAR_FREE=1 CLEAR_P2=1 PORT_LEFT=1 MAXUPD=6926`,
-  `tools/arcade_sync.py`) gives seed through 6862 and x, y, score, bullets, rank through 6926. Waiting for a new
-  card of runs recorded on format 27 (the committed `patcher/ibara_kuro.patch`).
+  `tools/arcade_sync.py`) gives seed through 6862 and x, y, score, bullets, rank through 6926.
+- Whole run N1 (format 28, 86,180 updates, all six stages; research/phase55). It plays to its end. First splits
+  against MAME:
+  - Stage 1: 5784 (470 before format 29; all 5781 updates match under `-drc`).
+  - Stage 2: 671 (1581 with `BATCH_EFFECTS`; likely the fixture's effect pool).
+  - Stage 3: 752.
+  - Stage 4: 914.
+  - Stage 5: 2769.
+  - Stage 6: 788.
+
+  Each split is described in the phase 55 README.
 
 ## Left for 1.0
 
@@ -82,10 +92,10 @@ Route M1 is the user's Dyne P2 Arcade replay (format 24, 20,508 updates).
 | --- | --- | --- |
 | Stage 1 vs MAME | 1 | Matches on M1 (one run); seed differs after the boss (6863), play unaffected. Enemy count and type sum differ for updates 331-332 only (the PS2 spawns two opening enemies in one update, the arcade one update apart), not yet explained. Two more runs needed |
 | Stage 2 vs MAME | 1 | M1 matches on every field for all 2,227 updates the PS2 can play: under the new rules the recorded inputs stop fitting and the ship stops moving at update 10214 (Stage 2 + 2,227). The rest of Stage 2 needs a run recorded on the current build |
-| Stages 3 and 5: fixture entry (Stages 2, 4, 6 exist) | 1 | Not started |
-| Stages 3-6 vs MAME | 1 | Not started on current rules (K104 Stage 4 notes on `codex/arcade-even-stage-parity`) |
+| Stages 3 and 5: fixture entry (Stages 2, 4, 6 exist) | 1 | Done: research/phase55 `run_export.py` makes an entry fixture for each of Stages 2-6 from one playback |
+| Stages 3-6 vs MAME | 1 | First splits on N1 (phase 55): Stage 3 at 752, Stage 4 at 914, Stage 5 at 2769, Stage 6 at 788 (list-B fire's rand(4) at tick 64679) |
 | Whole runs end to end in MAME | 2 | Not started; needs runs recorded on the final rules |
-| Slowdown vs MAME, update by update | 3 | Measured on lockstep runs (research/phase54). Format 28 fixed SLOWDOWN ARCADE's upload schedule origin (it started at a stage's first prediction, 353 / 498 updates late): M1 Stage 1 99.71% of updates agree (held refreshes 65 PS2 / 72 arcade), Stage 2 99.31% (58 / 46), no extra PS2 slowdown events. Remaining: the model's own error (bias about -0.2 ms); Stages 3-6 not measured |
+| Slowdown vs MAME, update by update | 3 | Measured on lockstep runs (research/phase54). Format 28 fixed SLOWDOWN ARCADE's upload schedule origin (it started at a stage's first prediction, 353 / 498 updates late): M1 Stage 1 99.71% of updates agree (held refreshes 65 PS2 / 72 arcade), Stage 2 99.31% (58 / 46), no extra PS2 slowdown events. N1 (phase 55): Stage 1 100% over 5288 updates (no holds either side), Stage 4 99.76% (18 / 18), Stage 5 99.86% (28 / 25), no extra PS2 events. Remaining: the model's own error (bias about -0.2 ms on M1, +0.2 to +0.6 ms on N1 Stages 4-5); Stages 2, 3 and 6 not measured past their splits |
 | PCB input player built, tested, PCB runs captured | 3, 4 | PC side checked in MAME; hardware not built or tested |
 | Noir lockstep vs MAME's Black Label | 5 | Not started; no Black Label parity work yet (largest unknown) |
 | Final replay format, patches, tests | 6 | Last |
@@ -189,7 +199,7 @@ Each recording keeps the rules of the format it was made with, so older replays 
 freeze:
 
 - Remove every `rpl_*()` check for a format before 1.0 and the behaviour it keeps; only the current rules remain.
-- 1.0's format takes the next number (29 or later), never a reset to 1, so a 1.0 build can never read a test build's
+- 1.0's format takes the next number (30 or later), never a reset to 1, so a 1.0 build can never read a test build's
   file as one of its own.
 - A pre-1.0 file in the REPLAY menu shows a clear "recorded on a test build" message and is not played; check that
   it cannot crash or play wrong.
@@ -222,6 +232,7 @@ Replays on test-build cards will not play on 1.0: capture any footage worth keep
 | 26 | Types 9 and 12 run off screen, type 75 turns after its event, a piercing kill ends the shot |
 | 27 | Burst allocator keeps its cursors on a failure |
 | 28 | SLOWDOWN ARCADE's upload schedule counts from the stage's first update (research/phase54) |
+| 29 | A stage's opening fade runs only the background main script; layer records run once an update (research/phase55) |
 
 (Format 4, `164c4b1`, added loader gates and the fuller start state; formats 5-7 are in `git log -S RPL_FORMAT -- ps2/hooks/rpl.c`.)
 

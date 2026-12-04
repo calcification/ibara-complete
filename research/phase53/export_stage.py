@@ -19,8 +19,12 @@ ROW = struct.Struct("<12I")
 PLAYER_STRIDE = 0x290
 
 
-def export_stage(state, stage, count, out, recorded_version):
-    ram = load_ee(state)
+def export_stage(state, stage, count, out, recorded_version, ram=None, row_at=None, slot=None):
+    """ram, row_at, slot: research/phase55 (a whole-run ring trace): the RAM to read the entry and replay from, the
+    row of an absolute update (12 words), and the entry slot (stage - 2 there; (stage - 2) // 2 for the even-stage
+    trace)."""
+    if ram is None:
+        ram = load_ee(state)
     header = HEAD.unpack_from(ram, REPLAY)
     if header[0] != MAGIC or header[6] != 0 or header[11] != 0:
         raise ValueError("expected an Arcade Normal replay")
@@ -34,7 +38,8 @@ def export_stage(state, stage, count, out, recorded_version):
     if len(fields) != header[5]:
         raise ValueError("incomplete input stream")
 
-    slot = (stage - 2) // 2
+    if slot is None:
+        slot = (stage - 2) // 2
     entry = ENTRY + slot * 0x800
     magic, update, scene, tick, seed, rank, script, scroll = struct.unpack_from("<8I", ram, entry)
     if magic != 0x45535431 or scene != stage + 1:
@@ -67,15 +72,21 @@ def export_stage(state, stage, count, out, recorded_version):
                 data["layers"] = struct.unpack_from("<2H", ram, address + 2)
                 break
     camera, camera_mark = struct.unpack_from("<2I", ram, entry + 0x7F0)
-    if camera_mark in (0x43414D31, 0x43414D32, 0x43414D33):  # stage_entry_trace.h EVEN_STAGE_CAMERA
+    if camera_mark in (0x43414D31, 0x43414D32, 0x43414D33, 0x43414D34):  # stage_entry_trace.h EVEN_STAGE_CAMERA
         data["camera"] = (camera,)
-    if camera_mark in (0x43414D32, 0x43414D33):  # in play and in the attract demo (0x00338E7C)
+    if camera_mark in (0x43414D32, 0x43414D33, 0x43414D34):  # in play and in the attract demo (0x00338E7C)
         data["drop_count"] = tuple(ram[entry + 0x7F8:entry + 0x7FA])
-    if camera_mark == 0x43414D33:
+    if camera_mark in (0x43414D33, 0x43414D34):
         data["drop_kind"] = tuple(ram[entry + 0x7FC:entry + 0x7FE])
+    if camera_mark == 0x43414D34:  # the kind-3 item level: each pickup of the last one on screen raises it (phase 55)
+        data["item_level"] = tuple(ram[entry + 0x7E0:entry + 0x7E1])
     residue = 0x01A70000 + slot * 0x200
     data["counter"] = tuple(ram[residue:residue + 192])
     data["counter2"] = tuple(ram[residue + 192:residue + 384])
+    table = 0x01A90000 + slot * 0x8800  # the whole enemy table at entry (stage_entry_trace.h, phase 55)
+    if any(ram[table:table + 192 * 0xB4]):
+        # type 75's event counter +0x98: its factory leaves it too (N1 Stage 5 slot 1: PS2 28, arcade 19 at 1679)
+        data["counter3"] = tuple(ram[table + i * 0xB4 + 0x98] for i in range(192))
     pod_base = entry + 32 + 2 * PLAYER_STRIDE + side * 0x90
     for pod in range(3):
         address = pod_base + pod * 0x30
@@ -85,8 +96,13 @@ def export_stage(state, stage, count, out, recorded_version):
     start_scroll = None
     for offset in range(count):
         # the stage slot holds 2,400 rows; later ones come from the whole-run trace (RPL_XTRACE_LOADER, 0x01900000)
-        record = ROW.unpack_from(ram, ROWS + slot * 0x20000 + offset * ROW.size if offset < 2400
-                                 else TRACE + (update + offset) * ROW.size)
+        if row_at is not None:
+            record = row_at(update + offset)
+            if record is None:
+                raise ValueError(f"missing Stage {stage} trace at route update {update + offset}")
+        else:
+            record = ROW.unpack_from(ram, ROWS + slot * 0x20000 + offset * ROW.size if offset < 2400
+                                     else TRACE + (update + offset) * ROW.size)
         rand, st, xy, pts, en, bu, types, rk, cursor, clock, waiting, marker = record
         if st >> 24 != scene or marker != update + offset + 1:
             raise ValueError(f"missing Stage {stage} trace at route update {update + offset}")
@@ -105,7 +121,7 @@ def export_stage(state, stage, count, out, recorded_version):
         for gate_update, kind, arg, ready in gates:
             if update <= gate_update < update + count:
                 stream.write(f"{gate_update - update}\t{kind}\t{arg}\t{ready}\n")
-    if stage == 2:
+    if stage == 2 and row_at is None:
         size, = struct.unpack_from("<I", ram, 0x01A78000)
         if 0 < size <= 128:
             with (out / "residency.tsv").open("w") as stream:
@@ -114,7 +130,7 @@ def export_stage(state, stage, count, out, recorded_version):
                     gate_update, kind, ra, ready = struct.unpack_from("<4I", ram, 0x01A78004 + index * 16)
                     stream.write(f"{gate_update - update}\t{kind}\t{ra - 8:08x}\t{ready}\n")
     draws, = struct.unpack_from("<I", ram, 0x01B40000)
-    if 0 < draws <= 4000:
+    if 0 < draws <= 4000 and row_at is None:
         with (out / "rng.tsv").open("w") as stream:
             stream.write("native_tick\tcaller\tseed_after\targument\n")
             for index in range(draws):

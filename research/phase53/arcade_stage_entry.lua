@@ -8,6 +8,7 @@ local ENEMIES = 0x0C26CD40
 local CAMERA = 0x0C3929E0  -- the camera scroll (PS2 0x00338DD4)
 local DROP_COUNT = 0x0C27DFF4  -- the kills toward the next item drop (PS2 0x00338E58)
 local DROP_KIND = 0x0C275DC8  -- the dropped item's place in its kind sequence (PS2 0x00338E54)
+local ITEM_LEVEL = 0x0C392D78  -- the kind-3 item level (PS2 0x00338E5C): 0x0C06BA60 raises it, new kind-3 items take it
 
 local function fields(path)
     local cfg = {}
@@ -29,7 +30,7 @@ function entry.open(space, number, path, addr)
     assert(state.side[1] == 1 or state.side[1] == 2, "expected a single player at stage entry")
     local side = state.side[1]
     local player = addr.p1 + (side-1) * addr.stride
-    local setup = {side=side}
+    local setup = {side=side, tick=state.tick[1]}
     local wait = os.getenv("MATCH_STAGE_LOADER") == "1"
     local ready_command
     local release
@@ -90,7 +91,7 @@ function entry.open(space, number, path, addr)
                 space:read_u32(CAMERA)))
             space:write_u32(CAMERA,state.camera[1])
         end
-        for name, base in pairs({drop_count=DROP_COUNT, drop_kind=DROP_KIND}) do
+        for name, base in pairs({drop_count=DROP_COUNT, drop_kind=DROP_KIND, item_level=ITEM_LEVEL}) do
             for i, value in ipairs(state[name] or {}) do
                 emu.print_info(string.format("Stage %d %s %d: PS2 %d, arcade %d", number, name, i-1, value,
                     space:read_u8(base+i-1)))
@@ -130,6 +131,7 @@ function entry.open(space, number, path, addr)
         -- the enemy slots' leftover counters (export_stage.py counter, counter2)
         for k, value in ipairs(state.counter or {}) do space:write_u8(ENEMIES + (k-1)*0xB4 + 0x9B, value) end
         for k, value in ipairs(state.counter2 or {}) do space:write_u8(ENEMIES + (k-1)*0xB4 + 0x9E, value) end
+        for k, value in ipairs(state.counter3 or {}) do space:write_u8(ENEMIES + (k-1)*0xB4 + 0x98, value) end
         for i, value in ipairs(state.stock) do
             space:write_u8(player+0x252+i,value)
         end

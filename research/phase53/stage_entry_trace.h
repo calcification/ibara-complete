@@ -18,13 +18,19 @@
 _Static_assert(32u + 2u * PS2_PLAYER_STRIDE + 6u * 0x30u <= EVEN_STAGE_CAMERA * 4u, "entry fits");
 _Static_assert(EVEN_STAGE_ROWS * 12u * 4u <= EVEN_STAGE_DATA_STRIDE, "rows fit");
 _Static_assert(EVEN_STAGE_DATA + 3u * EVEN_STAGE_DATA_STRIDE <= EVEN_STAGE_RESIDUE &&
-               EVEN_STAGE_RESIDUE + 3u * EVEN_STAGE_RESIDUE_STRIDE <= 0x01A78000u, "residue between the rows and the gates");
+               EVEN_STAGE_RESIDUE + 5u * EVEN_STAGE_RESIDUE_STRIDE <= 0x01A78000u, "residue between the rows and the gates");
 static volatile u32 *trace_even_stage_entry(u32 update, u32 *first)
 {
 	const u32 scene = EE_RAM(u8, SCENE);
+#ifdef RPL_XTRACE_RING /* research/phase55: an entry for every stage 2-6 (slot stage - 2); the rows are in the ring */
+	if (scene < 3u || scene > 7u)
+		return 0;
+	const u32 index = scene - 3u;
+#else
 	if (scene < 3u || scene > 7u || !(scene & 1u))
 		return 0;
 	const u32 index = (scene - 3u) / 2u;
+#endif
 	volatile u32 *row = (volatile u32 *)(EVEN_STAGE_TRACE_BASE + index * EVEN_STAGE_TRACE_STRIDE);
 	if (!row[0]) {
 		*first = 1u;
@@ -38,11 +44,16 @@ static volatile u32 *trace_even_stage_entry(u32 update, u32 *first)
 		row[EVEN_STAGE_CAMERA] = EE_RAM(u32, 0x00338DD4u);
 		row[EVEN_STAGE_CAMERA + 2u] = EE_RAM(u32, 0x00338E58u);
 		row[EVEN_STAGE_CAMERA + 3u] = EE_RAM(u32, 0x00338E54u);
-		row[EVEN_STAGE_CAMERA + 1u] = 0x43414D33u; /* marks the camera and counter words for older exports */
+		row[EVEN_STAGE_CAMERA - 4u] = EE_RAM(u32, 0x00338E5Cu); /* the kind-3 item level ($gp-0x6E94, arcade 0x0C392D78) */
+		row[EVEN_STAGE_CAMERA + 1u] = 0x43414D34u; /* marks the camera, counter and item level words for older exports */
 		for (u32 i = 0; i < EVEN_STAGE_TRACE_PLAYERS; i++)
 			row[8u + i] = EE_RAM(u32, PS2_PLAYER_BASE + i * 4u);
 		for (u32 i = 0; i < 6u * 0x30u / 4u; i++)
 			row[8u + EVEN_STAGE_TRACE_PLAYERS + i] = EE_RAM(u32, PODS + i * 4u);
+#ifdef RPL_XTRACE_RING /* research/phase55: the whole enemy table at entry (192 x 0xB4), stride 0x8800 from 0x01A90000 */
+		for (u32 i = 0; i < 192u * 0xB4u / 4u; i++)
+			((volatile u32 *)(0x01A90000u + index * 0x8800u))[i] = EE_RAM(u32, 0x0045A840u + i * 4u);
+#endif
 		for (u32 i = 0; i < 192u; i++) {
 			volatile u8 *residue = (volatile u8 *)(EVEN_STAGE_RESIDUE + index * EVEN_STAGE_RESIDUE_STRIDE);
 			residue[i] = EE_RAM(u8, 0x0045A840u + i * 0xB4u + 0x9Bu);
@@ -50,6 +61,9 @@ static volatile u32 *trace_even_stage_entry(u32 update, u32 *first)
 		}
 		row[0] = 0x45535431u;
 	}
+#ifdef RPL_XTRACE_RING
+	return 0;
+#endif
 	const u32 relative = update - row[1];
 	if (relative >= EVEN_STAGE_ROWS)
 		return 0;

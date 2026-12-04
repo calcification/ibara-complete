@@ -83,6 +83,7 @@ u32 rpl_burst_kind18(void);
 u32 rpl_left_full(void);
 u32 rpl_part_window(void);
 u32 rpl_burst_alloc(void);
+u32 rpl_bg_single(void);
 
 static u32 scale_all; /* rpl_rng_scale_all, sampled each frame */
 static u32 rng_wide;  /* rpl_rng_wide: a bounded draw keeps 16 bits, as the arcade's rand_n (n > 0xFFFF) */
@@ -116,10 +117,21 @@ static void trace_draw(u32 caller, u32 n)
 	u32 k = EE_RAM(u32, 0x01B40000u);
 	EE_RAM(u32, 0x01B40004u)++; /* every traced draw */
 	EE_RAM(u32, 0x01B40008u) = EE_RAM(u32, 0x00338EA0u); /* the tick word of the last one */
+#ifdef RNG_ARCADE_TRACE_LIST /* TEST (research/phase55): several 16-tick windows in one playback, e.g. {1355u, 8160u} */
+	{
+		static const u32 starts[] = RNG_ARCADE_TRACE_LIST;
+		u32 i, in = 0;
+		for (i = 0; i < sizeof starts / sizeof starts[0]; i++)
+			in |= t >= starts[i] && t <= starts[i] + 15u;
+		if (!in || EE_RAM(u8, SCENE) < 2u || EE_RAM(u8, SCENE) > 8u || EE_RAM(u8, 0x00338E7Cu))
+			return;
+	}
+#else
 	if (t < RNG_ARCADE_TRACE || t > RNG_ARCADE_TRACE + 15u)
 		return;
 	if (k && ((u32 *)0x01B40010u)[(k - 1u) * 4u] > t) /* a later pass (the attract ran first): keep the last */
 		k = 0;
+#endif
 	if (k >= 4000u)
 		return;
 	u32 *e = (u32 *)0x01B40010u + k * 4u;
@@ -494,6 +506,24 @@ static const u32 part_arcade[3] = {0x00000000u, 0x0080802Du, 0x00000000u};
 #define PIERCE_PORT 0x00000000u   /* nop */
 #define PIERCE_ARCADE 0x1000FF6Eu /* b 0x0012B370 */
 
+/* The stage opening's 30-update fade (0x0013BFA0, the loader's) calls the background-event interpreter 0x00115620
+ * (0x0013C0A4) after the main update's call (0x0012E64C), so the port runs it twice an update there; the arcade runs
+ * its interpreter (0x0C060D90) once. The second pass is what lets the port's opening script, which has more commands
+ * than the arcade's between the loader wait FF27 and the scroll start FF06 (N1 Stage 1: six steps from 0x001EB03E,
+ * the arcade's three from 0x0C1EEFDC), start the scroll in the same update as the arcade. But it also runs the timed
+ * layer records (0x00470A40, 8 layers, one record per layer per pass) a second time, so a stage's first enemies
+ * spawn early (N1 Stage 1 update 470: 2 on the PS2, 1 on the arcade; Stage 2 update 669). With GAME LOGIC ARCADE
+ * the fade calls only the interpreter's main-script part (0x001157F0, behind the same prologue). Replay format 29
+ * (rpl_bg_single). */
+#define FADE_BG_CALL 0x0013C0A4u
+#define FADE_BG_PORT 0x0C045588u /* jal 0x00115620 */
+void fade_bg_main(void);
+__asm__(".set push\n.set noreorder\n"
+	".globl fade_bg_main\nfade_bg_main:\n"
+	"	addiu $sp,$sp,-0x30\n	sd $ra,0x20($sp)\n	sq $s1,0x10($sp)\n	j 0x001157F0\n	sq $s0,0x00($sp)\n"
+	".set pop\n");
+static u32 fade_bg_word; /* the call it replaced (a trace disc's jal to its counter), 0 while in place */
+
 /* The other two effect allocators, as the arcade's 0x0C0AA630 (EFFECT_ALLOC2) and 0x0C0AA550 (EFFECT_ALLOC3): n slots
  * from the free cursor up to 0x1FF (word 0 clear), then from a second cursor among live slots whose flags have a bit
  * of mask (1, or 3), all or nothing. A success moves the cursors as the port's does; a failure leaves both, where the
@@ -652,6 +682,45 @@ static u32 swap_cover(u32 a, u32 arcade, u32 add, u32 load, void (*entry)(void))
 void rng_arcade_frame(void)
 {
 	const u8 scene = EE_RAM(u8, SCENE);
+#ifdef RNG_ARCADE_DUMP_LIST
+	{ /* TEST (research/phase55): at the start of 6 ticks from each listed tick, the enemies (0x0045A840, 0x8700), the
+	   * shot lists (0x0044C9C0 0xD00, 0x0044D6C0 0x1380), the bullets (0x00462F40, 0x5400), the items (0x00453A40,
+	   * 0x5800) and both players (0x0044C380, 0x520) at 0x01650000 + (window * 6 + k) * 0x18000, the tick at +0x17FFC.
+	   * The game's stage data reaches 0x01650000 from Stage 2 (a window there froze N1 at update 8032): later stages
+	   * need RNG_ARCADE_DUMP_SMALL, the enemies, the second shot list and the players only at 0x01AA0000 + k * 0xA200
+	   * (shots at +0x8800, players at +0x9C00, the tick at +0xA1FC), one window, without RNG_ARCADE_TRACE (its RAM) */
+		static const u32 starts[] = RNG_ARCADE_DUMP_LIST;
+		static u32 seen_dump;
+		const u32 t = EE_RAM(u32, 0x00338EA0u) & 0xFFFFFFu;
+		u32 w;
+		if (t != seen_dump && !EE_RAM(u8, 0x00338E7Cu) && scene >= 2u && scene <= 8u)
+			for (w = 0; w < sizeof starts / sizeof starts[0]; w++)
+				if (t >= starts[w] && t < starts[w] + 6u) {
+#ifdef RNG_ARCADE_DUMP_SMALL
+#ifdef RNG_ARCADE_TRACE
+#error RNG_ARCADE_DUMP_SMALL shares its RAM with RNG_ARCADE_TRACE
+#endif
+					_Static_assert(sizeof starts / sizeof starts[0] == 1u, "one small window");
+					u8 *d = (u8 *)(0x01AA0000u + (t - starts[w]) * 0xA200u);
+					const u32 parts[][3] = {{0x0045A840u, 0x8700u, 0}, {0x0044D6C0u, 0x1380u, 0x8800u},
+								{0x0044C380u, 0x520u, 0x9C00u}};
+					const u32 nparts = 3u, tick_at = 0xA1FCu;
+#else
+					u8 *d = (u8 *)(0x01650000u + (w * 6u + t - starts[w]) * 0x18000u);
+					const u32 parts[][3] = {{0x0045A840u, 0x8700u, 0}, {0x0044C9C0u, 0xD00u, 0x8800u},
+								{0x0044D6C0u, 0x1380u, 0x9600u}, {0x00462F40u, 0x5400u, 0xAA00u},
+								{0x00453A40u, 0x5800u, 0x10000u}, {0x0044C380u, 0x520u, 0x15800u}};
+					const u32 nparts = 6u, tick_at = 0x17FFCu;
+#endif
+					u32 p, i;
+					for (p = 0; p < nparts; p++)
+						for (i = 0; i < parts[p][1]; i += 4u)
+							*(u32 *)(d + parts[p][2] + i) = EE_RAM(u32, parts[p][0] + i);
+					*(u32 *)(d + tick_at) = t;
+				}
+		seen_dump = t;
+	}
+#endif
 #ifdef RNG_ARCADE_TRACE
 	{ /* TEST: the enemy table (192 x 0xB4 at 0x0045A840) at the start of ticks RNG_ARCADE_TRACE + 5 and + 6 */
 		static u32 seen;
@@ -849,6 +918,21 @@ void rng_arcade_frame(void)
 		const u32 want = on && rpl_part_window() ? PIERCE_ARCADE : PIERCE_PORT;
 		if (EE_RAM(u32, PIERCE_KILL) == (want == PIERCE_ARCADE ? PIERCE_PORT : PIERCE_ARCADE)) {
 			EE_RAM(u32, PIERCE_KILL) = want;
+			changed = 1;
+		}
+	}
+	{ /* the stage opening fade runs only the main script */
+		const u32 w = EE_RAM(u32, FADE_BG_CALL);
+		const u32 main_only = 0x0C000000u | (((u32)fade_bg_main >> 2) & 0x03FFFFFFu);
+		if (on && rpl_bg_single()) {
+			if (w != main_only && (w == FADE_BG_PORT || (w >> 26) == 3u) && !fade_bg_word) {
+				fade_bg_word = w;
+				EE_RAM(u32, FADE_BG_CALL) = main_only;
+				changed = 1;
+			}
+		} else if (fade_bg_word && w == main_only) {
+			EE_RAM(u32, FADE_BG_CALL) = fade_bg_word;
+			fade_bg_word = 0;
 			changed = 1;
 		}
 	}

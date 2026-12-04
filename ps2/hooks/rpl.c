@@ -30,7 +30,7 @@
 #define FIELDS     19u /* pad words, player buttons, rank delta, bomb inhibition during loading */
 
 #define RPL_MAGIC  0x42464249u /* "IBFB" */
-#define RPL_FORMAT 28u          /* 28: SLOWDOWN ARCADE's upload schedule counts from the stage's first update; 27: RNG ARCADE's burst allocator keeps its cursors on a failure; 26: RNG ARCADE runs enemy types 9 and 12 off screen, type 75 turns after its event, a piercing kill ends the shot; 25: RNG ARCADE's full-speed Left step on diagonals; 24: RNG ARCADE's kind-18 explosion size; 23: RNG ARCADE's rose float phase and 16-bit bounded draws; 22: RNG ARCADE's other two effect allocators; 21: RNG ARCADE's script op 3 scroll term; 20: RNG ARCADE's effect allocation retries; 19: RNG ARCADE's depth-grid residue; 18: RNG ARCADE's cover-grid residue; 17: RNG ARCADE scales every bounded draw; 16: RNG ARCADE's bounded draws; 15: Black Label mixed rose merges; 14: SLOWDOWN ARCADE in Noir and Arrange; 13: RNG ARCADE's arcade draws (rng_arcade.c); 12: GAME SETTING options; 11: boss-clear roses; 10: checkpoints every 512 updates; 9: frames without an update; 8: bomb wait */
+#define RPL_FORMAT 29u          /* 29: GAME LOGIC ARCADE runs the background layer records once an update during a stage's opening fade; 28: SLOWDOWN ARCADE's upload schedule counts from the stage's first update; 27: RNG ARCADE's burst allocator keeps its cursors on a failure; 26: RNG ARCADE runs enemy types 9 and 12 off screen, type 75 turns after its event, a piercing kill ends the shot; 25: RNG ARCADE's full-speed Left step on diagonals; 24: RNG ARCADE's kind-18 explosion size; 23: RNG ARCADE's rose float phase and 16-bit bounded draws; 22: RNG ARCADE's other two effect allocators; 21: RNG ARCADE's script op 3 scroll term; 20: RNG ARCADE's effect allocation retries; 19: RNG ARCADE's depth-grid residue; 18: RNG ARCADE's cover-grid residue; 17: RNG ARCADE scales every bounded draw; 16: RNG ARCADE's bounded draws; 15: Black Label mixed rose merges; 14: SLOWDOWN ARCADE in Noir and Arrange; 13: RNG ARCADE's arcade draws (rng_arcade.c); 12: GAME SETTING options; 11: boss-clear roses; 10: checkpoints every 512 updates; 9: frames without an update; 8: bomb wait */
 /* header + stream, below the memory card buffers (mcfile.c, 0x01E80000). The game's stage data grows up from about
  * 0x00980000 and reached 0x01740000 at Stage 4 in PCSX2: a buffer at 0x01700000 (K63-K66) was overwritten by Stage 4's
  * load and the recorder's header writes corrupted it, freezing the game after the Stage 3 boss. */
@@ -862,6 +862,66 @@ u32 rpl_part_window(void)
 
 /* SLOWDOWN ARCADE counts the graphics upload schedule from the stage's first update, not its first prediction
  * (format 28; research/phase54) */
+/* GAME LOGIC ARCADE runs the timed background layer records once an update during a stage's opening fade, as the
+ * arcade: the port's fade routine 0x0013BFA0 calls the whole interpreter a second time (0x0013C0A4); it now runs only
+ * the main script there (format 29; rng_arcade.c FADE_BG_CALL, research/phase55) */
+u32 rpl_bg_single(void)
+{
+#ifdef RPL_TEST_BG_SINGLE /* TEST: for a recording older than format 29 */
+	return 1u;
+#endif
+	return !(play_pending || cur == RPL_PLAY) || HEAD->version >= 29u;
+}
+
+#ifdef RPL_BG_TRACE
+/* TEST (research/phase55): the PS2's background-event interpreter 0x00115620 per played update. Each call site's
+ * jal goes to an entry that counts the call and jumps on: a byte per update at 0x01BD0000 + update % 65536 (low
+ * nibble: the main update's call 0x0012E64C; high nibble: any other site; a ring, as 0x01BE0000 follows), and the first 4096 calls from the other sites at 0x01BE0010
+ * as (update, site, main calls so far in that update, scene << 24 | tick), the count at 0x01BE0000. */
+void rpl_bg_trace(u32 site)
+{
+	if (cur != RPL_PLAY)
+		return;
+	const u32 u = rpl_stat[0];
+	volatile u8 *const c = (volatile u8 *)0x01BD0000u + (u & 0xFFFFu);
+	if (!site) {
+		if ((*c & 0x0Fu) < 15u)
+			*c += 1u;
+		return;
+	}
+	if ((*c >> 4) < 15u)
+		*c += 0x10u;
+	volatile u32 *const n = (volatile u32 *)0x01BE0000u;
+	if (n[1] != 0x31544742u) { /* BGT1 */
+		n[0] = 0;
+		n[1] = 0x31544742u;
+	}
+	if (n[0] < 4096u) {
+		volatile u32 *const e = n + 4u + 4u * n[0];
+		e[0] = u;
+		e[1] = site;
+		e[2] = *c & 0x0Fu;
+		e[3] = (u32)EE_RAM(u8, SCENE) << 24 | (EE_RAM(u32, TICK) & 0xFFFFFFu);
+		n[0]++;
+	}
+}
+#define BG_ENTRY(name, site) \
+	".globl " name "\n" name ":\n" \
+	"	addiu $sp,$sp,-0xF0\n	sq $ra,0x00($sp)\n	sq $s0,0x10($sp)\n	sq $s1,0x20($sp)\n" \
+	"	sq $s2,0x30($sp)\n	sq $s3,0x40($sp)\n	sq $s4,0x50($sp)\n	sq $s5,0x60($sp)\n" \
+	"	sq $s6,0x70($sp)\n	sq $s7,0x80($sp)\n	sq $fp,0x90($sp)\n	sq $gp,0xA0($sp)\n" \
+	"	sq $a0,0xB0($sp)\n	sq $a1,0xC0($sp)\n	sq $a2,0xD0($sp)\n	sq $a3,0xE0($sp)\n" \
+	"	jal rpl_bg_trace\n	li $a0," #site "\n" \
+	"	lq $a3,0xE0($sp)\n	lq $a2,0xD0($sp)\n	lq $a1,0xC0($sp)\n	lq $a0,0xB0($sp)\n" \
+	"	lq $gp,0xA0($sp)\n	lq $fp,0x90($sp)\n	lq $s7,0x80($sp)\n	lq $s6,0x70($sp)\n" \
+	"	lq $s5,0x60($sp)\n	lq $s4,0x50($sp)\n	lq $s3,0x40($sp)\n	lq $s2,0x30($sp)\n" \
+	"	lq $s1,0x20($sp)\n	lq $s0,0x10($sp)\n	lq $ra,0x00($sp)\n" \
+	"	j 0x00115620\n	addiu $sp,$sp,0xF0\n"
+__asm__(".set push\n.set noreorder\n.set noat\n"
+	BG_ENTRY("bg_trace_0", 0) BG_ENTRY("bg_trace_1", 1) BG_ENTRY("bg_trace_2", 2) BG_ENTRY("bg_trace_3", 3)
+	BG_ENTRY("bg_trace_4", 4) ".set pop\n");
+#endif
+
 u32 rpl_upload_origin(void)
 {
 #ifdef RPL_TEST_UPLOAD_ORIGIN /* TEST: for a recording older than format 28 */
@@ -1164,8 +1224,16 @@ void rpl_update(void)
 		    HEAD->version < RPL_FORMAT)
 			HEAD->version = RPL_FORMAT;
 		const u32 trace_player = PS2_PLAYER_BASE + (HEAD->start_side & 1u) * PS2_PLAYER_STRIDE;
+#ifdef RPL_XTRACE_RING /* TEST (research/phase55): the whole-run rows as a ring of `limit` (row u at u % limit; its
+			 * marker u + 1 tells a reader which update it holds), read from savestates taken while the replay plays */
+		const u32 slot_u = u % limit;
+		stage_row = 0;
+		if (tracing) {
+#else
+		const u32 slot_u = u;
 		if (stage_row || (tracing && u < limit)) {
-			volatile u32 *c = stage_row ? stage_row : (volatile u32 *)(TRACE_LO + u * words * 4u);
+#endif
+			volatile u32 *c = stage_row ? stage_row : (volatile u32 *)(TRACE_LO + slot_u * words * 4u);
 			u32 k, en = 0, ty = 0, bu = 0;
 #else
 		const u32 trace_player = PS2_PLAYER_BASE;
@@ -1194,7 +1262,11 @@ void rpl_update(void)
 			c[10] = EE_RAM(u32, LOADER_WAIT);
 			c[11] = u + 1u;
 			{ /* TEST: the live bullets' x, y, subtype, +0x08 and +0x0C sums, for comparing bullet sets without slot order */
+#ifdef RPL_EVEN_STAGE_TRACE
+				u32 *h = (u32 *)0x01C00000u + slot_u * 5u, sx = 0, sy = 0, st = 0, s8 = 0, sc = 0;
+#else
 				u32 *h = (u32 *)0x01C00000u + u * 5u, sx = 0, sy = 0, st = 0, s8 = 0, sc = 0;
+#endif
 				for (k = 0; k < PS2_BULLET_COUNT; k++) {
 					const u32 b = PS2_BULLETS_BASE + k * PS2_BULLET_STRIDE;
 					if (EE_RAM(u32, b) & 0x80000000u) {

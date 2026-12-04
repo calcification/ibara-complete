@@ -26,7 +26,7 @@
 -- as the PS2 has it. The arcade leaves the attract demo's P2 there (its position depends on COIN_AT), and enemies that
 -- alternate their aim between the players (0x0C057430 toggles +0x9E when neither has flag 0x04000000) turn toward it
 -- (research/phase49, "Update 1900").
--- START_STAGE=2,4,6 STAGE_STATE=path: test-only native later-stage entry
+-- START_STAGE=2..6 STAGE_STATE=path: test-only native later-stage entry
 -- using a stage-relative REPLAY created by research/phase53/export_stage.py.
 -- MATCH_STAGE_LOADER=1 matches the PS2 opening loader wait for diagnostic comparisons.
 -- TYPE13_LANE_TRACE=combat.txt matches the first type-13 plane's initial Y for the combat experiment.
@@ -54,6 +54,10 @@ local CLEAR_P2 = os.getenv("CLEAR_P2") == "1"
 local KEEP_LIVES = os.getenv("INVINCIBLE") == "1"
 local counted, away = 0, 0
 local FRAMES = tonumber(os.getenv("FRAMES_ADDR") or "0")  -- test: the arcade counter that takes the PS2's frames0
+-- MATCH_TICK=1 (research/phase55): start the gameplay tick at the PS2's (the replay's tick0, or the stage state's tick).
+-- The game reads its low bits: the second shot list's collisions take one player per update by its parity (PS2
+-- 0x0012B310, arcade 0x0C05EAB4), so with the parities apart a shot hits an update early or late (N1 Stage 4 at 344).
+local MATCH_TICK = os.getenv("MATCH_TICK") == "1"
 local cfg, runs = {}, {}
 for line in io.lines(replay) do
   local w = {}
@@ -68,7 +72,7 @@ end
 assert(cfg.mode == "arcade", "export an Arcade replay with tools/replay_inputs.py")
 local total = cfg.updates[1]
 local stage_number = tonumber(os.getenv("START_STAGE") or "1")
-assert(stage_number and (stage_number == 1 or stage_number == 2 or stage_number == 4 or stage_number == 6), "invalid START_STAGE")
+assert(stage_number and stage_number >= 1 and stage_number <= 6 and math.type(stage_number) == "integer", "invalid START_STAGE")
 local stage_state = os.getenv("STAGE_STATE")
 assert((stage_number ~= 1) == (stage_state ~= nil), "START_STAGE and STAGE_STATE must be set together")
 local stage_entry
@@ -184,7 +188,7 @@ local padlog = os.getenv("PADLOG") and assert(io.open(os.getenv("PADLOG"), "w"))
 if padlog then
   local pure = not INJECT and not os.getenv("LOADER_GATES") and not os.getenv("MATCH_RESIDENCY") and not KEEP_LIVES
     and not os.getenv("RANK_TRACE") and not os.getenv("TYPE13_LANE_TRACE") and not os.getenv("FRAMES_ADDR")
-    and not CLEAR_FREE and not CLEAR_P2 and not stage_entry
+    and not CLEAR_FREE and not CLEAR_P2 and not stage_entry and not MATCH_TICK
   padlog:write(string.format("# ibara arcade_sync padlog pure=%d replay=%s\n# frame p1 p2 coin (frame 0 = the coin)\n",
     pure and 1 or 0, replay))
 end
@@ -291,6 +295,9 @@ frame = function()
     if CLEAR_P2 then  -- the absent P2 as the PS2 has it: all zero
       local absent = start_side == 1 and P1 + STRIDE or P1
       for o = 0, STRIDE - 4, 4 do sp:write_u32(absent + o, 0) end
+    end
+    if MATCH_TICK then
+      sp:write_u32(LOGIC, assert(stage_entry and stage_entry.tick or (cfg.tick0 and cfg.tick0[1]), "no PS2 tick to match"))
     end
     base = sp:read_u32(LOGIC); last = base
     row(0)

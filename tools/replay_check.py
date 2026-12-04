@@ -89,7 +89,11 @@ def snapshot(env, work: Path, dest: Path):
     return None
 
 
-def play(env, work: Path, iso: Path, card_path: Path, letter: str, index: int, out: Path, syms: dict, limit: int):
+POLL = 30
+
+
+def play(env, work: Path, iso: Path, card_path: Path, letter: str, index: int, out: Path, syms: dict, limit: int,
+         keep: bool = False):
     shutil.copy(card_path, work / "ext/pcsx2/build/bin/memcards/Mcd001.ps2")
     sh([str(SESSION / "session.sh"), str(iso)], env, 180)
     time.sleep(24)
@@ -111,10 +115,12 @@ def play(env, work: Path, iso: Path, card_path: Path, letter: str, index: int, o
     start = time.time()
     result = None
     while time.time() - start < limit:
-        time.sleep(30)
+        time.sleep(POLL)
         ram = snapshot(env, work, out / f"{letter}{index}.p2s")
         if ram is None:
             continue
+        if keep:  # every poll's state, for a trace ring (research/phase55)
+            shutil.copy(out / f"{letter}{index}.p2s", out / f"{letter}{index}_{int(time.time() - start):05d}.p2s")
         w = lambda a: struct.unpack_from("<I", ram, a)[0]
         played = w(stat)
         result = dict(sum=w(HEAD_RAM + 4), recorded=w(HEAD_RAM + 20), played=played, end=w(stat + 4),
@@ -138,8 +144,12 @@ def main() -> int:
     ap.add_argument("--out", type=Path)
     ap.add_argument("--syms", type=Path, default=ROOT / "ps2/prebuilt/kuro.json")
     ap.add_argument("--limit", type=int, default=3600, help="seconds per replay (default 3600)")
+    ap.add_argument("--keep", action="store_true", help="keep every polled savestate (OUT/<letter><index>_<seconds>.p2s)")
+    ap.add_argument("--poll", type=int, default=30, help="seconds between savestates (default 30)")
     ap.add_argument("--list", action="store_true", help="only check the files")
     args = ap.parse_args()
+    global POLL
+    POLL = args.poll
     work = Path(os.environ.get("WORK", ""))
     found = replays(Card(args.card.read_bytes()))
     print(f"{len(found)} replays on the card")
@@ -164,7 +174,7 @@ def main() -> int:
     for letter in "ARN":
         mine = [r for r in found if r["letter"] == letter]
         for index in range(len(mine)):
-            res = play(env, work, args.iso, args.card, letter, index, out, syms, args.limit)
+            res = play(env, work, args.iso, args.card, letter, index, out, syms, args.limit, args.keep)
             if res is None:
                 lines.append(f"{MODES[letter][1]:8} entry {index}: no savestate")
                 continue

@@ -485,8 +485,13 @@ u32 arcade_slowdown_step(u32 native_update)
 		}
 		n[2] = origin_tick; /* the upload schedule's origin (format 28) */
 		n[3] = origin_key;
+#ifdef RPL_XTRACE_RING /* TEST (research/phase55): a ring; the count keeps counting, so a reader orders the rows */
+		{
+			volatile u32 *const row = n + 4u + 2u * (*n % SLOWDOWN_TRACE_ROWS);
+#else
 		if (*n < SLOWDOWN_TRACE_ROWS) {
 			volatile u32 *const row = n + 4u + 2u * *n;
+#endif
 			row[0] = (u32)scene << 24 | (EE_RAM(u32, TICK) & 0x00FFFFFFu);
 			row[1] = hold << 31 | (arcade_slowdown.cost_us & 0x7FFFFFFFu);
 			*n += 1u;

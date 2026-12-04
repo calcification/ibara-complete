@@ -1,0 +1,128 @@
+# Phase 55: a whole Arcade run against MAME (Claude, 4 December 2026)
+
+The run is the N1 card (`BISLPM-66301RA2612041351`): replay format 28, 86,180 updates, score 365,499, all six stages
+of Arcade under GAME LOGIC ARCADE and SLOWDOWN ARCADE. It plays to its end on the format-29 disc. The aim was to find
+every place where the PS2's game or its slowdown differs from the arcade's on the same inputs, stage by stage.
+
+## How a whole run is compared
+
+1. `build_trace_disc.py`: research/phase53's trace disc with `RPL_XTRACE_RING`. The lockstep rows, the loader
+   gates and SLOWDOWN ARCADE's predictions are written to rings rather than fixed tables, so a single playback holds
+   the whole run. `--bg-trace` also counts the background-event interpreter's calls (see below).
+2. `tools/replay_check.py --keep --poll N`: plays the card and keeps every polled savestate.
+3. `run_export.py OUT STATE.p2s ...`: reads the rings from those savestates in order. It writes the whole run, then
+   Stage 1 from update 0 and a research/phase53 entry fixture for each of Stages 2 to 6.
+4. MAME from each stage's entry (Stage 1 with `tools/arcade_sync.lua`, the others with
+   research/phase53/arcade_gate_match.lua). `sync_spans.py` then lists where each group of fields splits and where
+   it joins again.
+5. Where a stage splits, both sides dump their object tables for a few ticks:
+   - PS2: `rng_arcade.c` `RNG_ARCADE_DUMP_SMALL` (one window at 0x01AA0000; enemies, list-B shots, players and the
+     tick), or `RNG_ARCADE_DUMP_LIST`.
+   - MAME: `mame_dump.lua`.
+
+   `compare_dump.py` compares the dumps field by field (`--small` for the small window).
+6. `mame_cv1k_probe.patch` is the whole MAME diff in one file: research/phase51's probe, research/phase54's
+   recompiler flush, and write events. A probe event `!name:addr:pc` logs `W name pc pr value` for each write to
+   `addr`. The reported pc is the instruction after the store.
+
+RAM to avoid with these defines:
+- The stage data reaches 0x01650000 from Stage 2. A dump window there stopped the game at update 8032.
+- `RNG_ARCADE_TRACE` uses 0x01AA0000 and 0x01AD0000, so `RNG_ARCADE_DUMP_SMALL` refuses to build with it.
+- The ring trace uses 0x01900000-0x019F6180.
+
+## Finding 1: the stage opening fade ran the background layers twice (format 29)
+
+The PS2's background-event interpreter 0x00115620 runs three things in turn:
+- the 16 timed entries at 0x004947E0;
+- the 8 layer records (0x00470A40, stride 0x54), one record per layer per pass;
+- the main script, one command per call.
+
+The arcade's interpreter 0x0C060D90 has the same structure. The arcade calls it once per update. The PS2 calls it
+from the main update and again from the stage opening fade 0x0013BFA0 (at 0x0013C0A4), so during the fade's 30
+updates it runs twice.
+
+The second call is in the port for a reason: the PS2's opening scripts have more commands than the arcade's. Stage 1
+has six commands from 0x001EB03E against the arcade's three from 0x0C1EEFDC, and the second pass lets the script
+catch up. But the second pass also ran the layer records again, so the enemies a layer spawns appeared early. On N1
+Stage 1, the first split under `-nodrc` was at update 470.
+
+**Format 29:** under GAME LOGIC ARCADE, the fade's call goes to `fade_bg_main` instead (`rng_arcade.c`). It runs the
+interpreter's prologue and then jumps to the main-script part at 0x001157F0. The fade keeps its catch-up steps, and
+the timed entries and layer records run once an update, as on the arcade. `rpl_bg_single()` in `rpl.c` gates the
+change: it is on in live play and when playing format 29 or later. `RPL_TEST_BG_SINGLE` applies it to an older
+recording.
+
+An earlier attempt removed the fade's call. That left the PS2's scroll and FF06 command three updates late, and 107
+loader gates were unmatched. Running the main script only leaves 4 unmatched gates. Stage 1 checkpoints match
+through 6656.
+
+Result on N1 Stage 1:
+- **Game:** the first split moved from update 470 to 5784 under `-nodrc`. Under `-drc` with `IBARA_DRC_FLUSH=1`, all
+  5781 compared updates match.
+- **Slowdown:** over 5288 updates, 100% of updates agree. Neither side held a refresh in that stretch, and the mean
+  cost error is 0.48 ms.
+
+## Finding 2: three stage-entry fixture gaps (test only)
+
+These fixes change only research/phase53's stage-entry fixture. None of them is a game change.
+
+| Fix | Why | Effect |
+|---|---|---|
+| Kind-3 item level 0x0C392D78 (PS2 0x00338E5C) carried over | 0x0C06BA60 raises it, and new kind-3 items take it | N1 Stage 2: 1202 → 1581 |
+| `MATCH_TICK=1` (`arcade_sync.lua` and the entry fixture): the arcade's gameplay tick set to the PS2's | The list-B shot collision (PS2 0x0012B2D0, arcade 0x0C05EAA0) checks one player per update by tick parity. With the ticks out of step, a shot hit an enemy an update early. | N1 Stage 4: 344 → 914 |
+| The type-75 event counter +0x98 carried over in each enemy slot (`counter3`) | Like +0x9B and +0x9E, the slot's factory does not reset it. Slot 1 had 28 on the PS2 and 19 on the arcade. | N1 Stage 5: 1680 → 2769 (with `MATCH_TICK`) |
+
+`MATCH_TICK` is off by default and changes nothing when off.
+
+## Slowdown on the matched stretches (MAME `-drc`, `IBARA_DRC_FLUSH=1`)
+
+| Stage | Compared updates | Updates that agree | Held refreshes (PS2 / arcade) | Cost error (mean, bias) |
+|---|---|---|---|---|
+| 1 | 5288 | 100% | 0 / 0 | 0.48 ms |
+| 4 | 834 | 99.76% | 18 / 18 (17 both), 1 event, matched | 0.65 ms, +0.59 |
+| 5 | 2172 | 99.86% | 28 / 25 (25 both), 1 event, matched | 0.52 ms, +0.21 |
+
+No PS2 hold event appeared without an arcade one.
+
+The updates that differ:
+- Stage 4 has 2: update 377, where the PS2 predicted 16.67 ms and held but the arcade measured 15.97 ms; and update
+  503, where the PS2 predicted 10.19 ms but the arcade measured 16.97 ms and held.
+- Stage 5 has 3: updates 1621, 1622 and 1624, where the PS2 predicted 16.8 to 17.6 ms and held, against the arcade's
+  15.5 to 16.3 ms.
+
+## Open splits
+
+These are the first splits left. Each stage has much more after it (stage lengths: 11346, 11961, 19045, 14575 and
+22799 updates for Stages 2 to 6).
+
+- **Stage 1, update 5784 (tick 6295/6296):** the list-B shot draw-pair loop (PS2 0x00138794/0x001388C0, arcade
+  0x0C065288/0x0C0651E2) differs on its eighth iteration. The arcade skips the second draw and runs the effect
+  function instead (allocator 0x0C0AA550, draw at PR 0x0C0AB958). The PS2 draws at 0x001388C0 and makes one more
+  0x0011F6E8 call.
+
+  The dumps at ticks 6292-6297 show:
+  - list-B shots differ only in the +0x30 flag bytes;
+  - the bullets differ from 6294 on (+0x1C, +0x44, +0x4C, +0x50), which may be a layout difference;
+  - item slot 0 differs at +0x48 to +0x50 (layout).
+
+  Not resolved.
+- **Stage 2, update 671 (1581 with `BATCH_EFFECTS`):** the PS2 spawns a type 0x26 at 671 and the arcade at 686. The
+  layer streams are identical (PS2 0x001EC384, arcade 0x0C1F0220). The likely cause is the fixture: the arcade
+  starts the stage with the attract demo's effect pool, so its type-0x15 effect allocation can fail and retry.
+  `BATCH_EFFECTS` hides this, but it is a tuned control (it also edits the record times at 0x0C1F021C and
+  0x0C1F022E), not a model of the game.
+- **Stage 3, update 752:** not analysed.
+- **Stage 6, update 788:** the PS2's list-B fire 0x001339F0 draws rand(4) at 0x00133AF0 at tick 64679, and the arcade
+  does not. Two things gate that draw:
+  - the player byte at 0x0044C5DF + player × 0x290 (+0x25F);
+  - the free-slot check 0x0012D050(player, group, 1, 6).
+
+  A small dump at tick 64675 decides which.
+
+## Replays and stages
+
+A replay is one input stream from the first update to the last, with no per-stage sections. It always plays under
+its own format's rules, so it reaches its end. Inputs only stop fitting when an old recording is tested under newer
+rules (`RPL_TEST_*`), which is a test-only situation. The per-stage entry fixtures (research/phase53, `run_export.py`)
+already separate a run by stage for testing. `RPL_TEST_FORMAT_STAGE` plays from a given stage on under the current
+format.

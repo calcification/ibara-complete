@@ -6,7 +6,8 @@
 PS2_ROWS   ps2.txt of the lockstep export (tools/arcade_trace_ps2.py or research/phase53/export_stage.py): one row per
            update, column 3 the scene, column 4 the gameplay tick.
 PS2_STATE  a PCSX2 savestate of the playback on a trace disc built with --define SLOWDOWN_TRACE: SLOWDOWN ARCADE's
-           prediction for every update (ps2/hooks/arcade_slowdown.c, 0x01C80000).
+           prediction for every update (ps2/hooks/arcade_slowdown.c, 0x01C80000); or research/phase55/run_export.py's
+           run/slowdown.txt (a whole run from a ring-trace disc).
 ARC_ROWS   the MAME rows of the same run under the recompiler (tools/arcade_sync.lua's OUT; column 4 the gameplay
            tick), made with the probed MAME (research/phase51/mame_cv1k_probe.patch + research/phase54) and
            IBARA_DRC_VERIFY=1, so the run is the lockstep game.
@@ -48,6 +49,12 @@ def read_rows(path, scene_col):
 
 
 def ps2_predictions(state):
+    if str(state).endswith(".txt"):  # research/phase55/run_export.py's slowdown.txt: scene tick hold cost_us
+        out = []
+        for line in open(state):
+            scene, tick, hold, cost = map(int, line.split())
+            out.append(((scene, tick), hold, cost / 1000.0))
+        return out
     ram = load_ee(Path(state))
     n, sig = struct.unpack_from("<2I", ram, TRACE)
     if sig != SIGNATURE:
