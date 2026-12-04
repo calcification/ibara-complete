@@ -58,9 +58,9 @@ const char *const opt_help[10] = {
 	game_help, SETTINGS_OK, (const char *)0x00301E00u, BLANK,
 };
 
-static const char *const gs_labels[4] = {"RNG", "RANK", "SLOWDOWN", EXIT_LABEL};
+static const char *const gs_labels[4] = {"GAME LOGIC", "RANK", "SLOWDOWN", EXIT_LABEL};
 static const char *const gs_values[2] = {"PS2", "ARCADE"};
-static const char gs_rng[] = "\x97\x90\x90\x94\x82\xCC\x93\xAE\x8D\xEC\x82\xF0";              /* 乱数の動作を */
+static const char gs_rng[] = "\x83\x51\x81\x5B\x83\x80\x83\x8D\x83\x57\x83\x62\x83\x4E\x82\xCC\x93\xAE\x8D\xEC\x82\xF0"; /* ゲームロジックの動作を */
 static const char gs_rank[] = "\x83\x89\x83\x93\x83\x4E\x82\xCC\x93\xAE\x8D\xEC\x82\xF0";      /* ランクの動作を */
 static const char gs_slow[] = "\x8F\x88\x97\x9D\x97\x8E\x82\xBF\x82\xCC\x93\xAE\x8D\xEC\x82\xF0"; /* 処理落ちの動作を */
 static const char *const gs_help[8] = {gs_rng, SET_FOR, gs_rank, SET_FOR, gs_slow, SET_FOR, BACK_TO_OPT, BLANK};

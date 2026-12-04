@@ -4,7 +4,7 @@
     python3 apply_kuro_patch.py "Ibara (Japan).iso" "Ibara KURO.iso" --ibara-rom ibara.zip [--bl-rom ibarablk.zip]
 
 --ibara-rom (required): your own complete Ibara arcade ROM set (MAME's ibara.zip, or the folder holding its ROMs).
-ARCADE MODE's arcade parity (OPTION > GAME SETTING > RNG ARCADE) reads facts from the arcade program that the patch does
+ARCADE MODE's arcade parity (OPTION > GAME SETTING > GAME LOGIC ARCADE) reads facts from the arcade program that the patch does
 not carry, and every file of the set is checked.
 --rom FILE: either set; which one is told from its contents (the .bat passes every dropped .zip this way).
 

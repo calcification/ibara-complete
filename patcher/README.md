@@ -13,7 +13,7 @@ this project has done so far. Your ISO is only read; no game data is in this fol
   (`--rom FILE` takes either set and tells which it is from its contents.)
 
 **`--ibara-rom` (required):** your own complete original Ibara arcade ROM set (MAME's `ibara.zip`, or the folder
-holding its ROMs). ARCADE MODE's arcade parity (OPTION → GAME SETTING → RNG ARCADE) reads facts from the arcade's
+holding its ROMs). ARCADE MODE's arcade parity (OPTION → GAME SETTING → GAME LOGIC ARCADE) reads facts from the arcade's
 program that the patch does not carry; today, which cells of the arcade's background cover grid hold leftover program
 bytes from boot (research/phase49, "Update 1118"). Every file of the set is checked by size and CRC:
 
@@ -51,8 +51,8 @@ deleted if it doesn't match. Keep it to yourself: it contains the game.
   Black Label rules instantly. EXIT switches them off again.
 * **Video.** Yoko stays interlaced and filtering is off in all orientations. TATE R / TATE L switch to full-frame
   240p with 240 active lines on NTSC output. Change the orientation in OPTION → SCREEN SETTING → SCREEN MODE.
-* **OPTION → GAME SETTING:** RNG, RANK and SLOWDOWN, each PS2 (default) or ARCADE, saved with the other settings and recorded in
-  replays. RNG ARCADE starts each game from the arcade's random seed (the original Ibara's in Arcade and Arrange,
+* **OPTION → GAME SETTING:** GAME LOGIC, RANK and SLOWDOWN, each PS2 (default) or ARCADE, saved with the other settings and recorded in
+  replays. GAME LOGIC ARCADE (called RNG ARCADE in the code) starts each game from the arcade's random seed (the original Ibara's in Arcade and Arrange,
   Black Label's in Noir), so the same play gives the same random choices. In ARCADE MODE it also draws every random number
   during the stages from that one seed, as the arcade does (the PS2 port used a second generator for some). RANK ARCADE gives ARCADE MODE the original
   arcade's rank: it keeps climbing while the disc loads, the time step is the arcade's, and Stage 1 starts at the
