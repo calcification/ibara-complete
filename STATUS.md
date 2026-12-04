@@ -81,10 +81,14 @@ Route M1 is the user's Dyne P2 Arcade replay (format 24, 20,508 updates).
 | Stages 3 and 5: fixture entry (Stages 2, 4, 6 exist) | 1 | Not started |
 | Stages 3-6 vs MAME | 1 | Not started on current rules (K104 Stage 4 notes on `codex/arcade-even-stage-parity`) |
 | Whole runs end to end in MAME | 2 | Not started; needs runs recorded on the final rules |
-| Slowdown vs MAME, update by update | 3 | Cost model from phase 51; not yet checked per stage on lockstep runs |
+| Slowdown vs MAME, update by update | 3 | Measured on lockstep runs (research/phase54): M1 Stage 1 99.62% of updates agree (holds 71 PS2 / 72 arcade), Stage 2 96.47%. Bug found: SLOWDOWN ARCADE's upload schedule starts at a stage's first prediction instead of its first update (353 / 498 updates late); fixed offline it gives 99.71% / 99.31%. The fix needs a new replay format (holds change rank) |
 | PCB input player built, tested, PCB runs captured | 3, 4 | PC side checked in MAME; hardware not built or tested |
 | Noir lockstep vs MAME's Black Label | 5 | Not started; no Black Label parity work yet (largest unknown) |
 | Final replay format, patches, tests | 6 | Last |
+
+Every new lockstep stretch also gets a slowdown comparison (research/phase54: `--define SLOWDOWN_TRACE` on the trace
+disc, the same run under `-drc` in the probed MAME, `slowdown_compare.py`). Model changes are batched until several
+stages show the same miss; the final calibration waits for the PCB.
 
 Suggested order: finish Stage 2, add Stage 3/5 entry, then Stages 3-6 on M1 (fixes go in as new formats); meanwhile
 the user records new runs and builds the PCB input player. Then whole runs, slowdown, PCB runs, Noir, freeze.
@@ -127,6 +131,9 @@ none of the previous session's scratch files, so rebuild in a scratch directory 
   renderer) and add `ToggleFrameLimit = Keyboard/F4` under `[Hotkeys]` (`tools/replay_check.py` presses F4). Link
   `tools/pcsx2_session/*.sh` into `$WORK` (the scripts call `$WORK/launch.sh` etc.), then boot once and save the
   Mode Select screen as `$WORK/runs/t1.png` (`ctl.sh shot`; see that README).
+- Slowdown measurement (research/phase54): a second MAME tree with `research/phase51/mame_cv1k_probe.patch` and
+  `research/phase54/mame_cv1k_drc_flush.patch` applied (copy the built `mame` tree and rebuild: only the patched
+  files compile). Run it under `-drc` with `IBARA_DRC_FLUSH=1`; keep the unpatched build for `-nodrc` lockstep.
 - Dropbox links: `www.dropbox.com` redirects to a different `uc….dl.dropboxusercontent.com` host on every request,
   which the network rules cannot list. Fetch the same `/scl/fi/...?rlkey=...&dl=1` path from
   `https://dl.dropboxusercontent.com` instead.

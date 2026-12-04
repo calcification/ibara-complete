@@ -1,0 +1,47 @@
+diff --git a/src/devices/cpu/sh/sh.h b/src/devices/cpu/sh/sh.h
+index cb4dc34cb95..51e94fcab47 100644
+--- a/src/devices/cpu/sh/sh.h
++++ b/src/devices/cpu/sh/sh.h
+@@ -368,6 +368,9 @@ protected:
+ 	virtual void ILLEGAL() = 0;
+ 
+ public:
++	// research/phase54: recompile everything at the next timeslice (code patched from outside the CPU)
++	void drc_request_flush() { m_cache_dirty = true; }
++
+ 	/* fast RAM */
+ 	uint32_t              m_fastram_select;
+ 	struct
+diff --git a/src/mame/cave/cv1k.cpp b/src/mame/cave/cv1k.cpp
+index 2411bc946f7..e1a868ec550 100644
+--- a/src/mame/cave/cv1k.cpp
++++ b/src/mame/cave/cv1k.cpp
+@@ -266,6 +266,8 @@ private:
+ 	FILE *m_probe = nullptr;
+ 	std::vector<std::pair<std::string, u32>> m_probe_counts; // events named "#name": counted, written at each tick
+ 	std::vector<memory_passthrough_handler> m_probe_taps;
++	memory_passthrough_handler m_flush_tap;
++	bool m_flush_tap_on = false;
+ 	emu_timer *m_probe_timer = nullptr;
+ 	void probe_start();
+ 	TIMER_CALLBACK_MEMBER(probe_sample);
+@@ -583,6 +585,19 @@ void cv1k_state::machine_reset()
+ 	m_blitter->install_handlers(m_maincpu->space(AS_PROGRAM), 0x18000000, 0x18000057);
+ 	m_blitter->reset();
+ 	probe_start();
++	// research/phase54: IBARA_DRC_FLUSH=1: a write to 0x0C7FFFF8 (a Lua script that has just patched the game's code)
++	// makes the recompiler drop its cache and ends the timeslice, so the patched code runs from the next instruction block
++	if (getenv("IBARA_DRC_FLUSH") && !m_flush_tap_on)
++	{
++		m_flush_tap_on = true;
++		m_flush_tap = m_maincpu->space(AS_PROGRAM).install_write_tap(0x0c7ffff8, 0x0c7fffff, "ibara_drc_flush",
++				[this] (offs_t offset, u64 &data, u64 mem_mask)
++				{
++					m_maincpu->drc_request_flush();
++					m_maincpu->abort_timeslice();
++				},
++				&m_flush_tap);
++	}
+ }
+ 
+ // Each event: a 32-bit write to addr, optionally only from the instruction at pc (as the CPU state reports it during

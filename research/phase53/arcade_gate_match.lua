@@ -27,6 +27,12 @@ local log = os.getenv("GATE_LOG") and assert(io.open(os.getenv("GATE_LOG"), "w")
 
 local ORIGINAL = {0x2F86, 0x2F96, 0x2FA6, 0x2FB6, 0x6A4F, 0x2FE6}  -- 0x0C057A50..0x0C057A5A
 local installed, last_n = false, nil
+-- IBARA_DRC_FLUSH=1 (the probed MAME of research/phase54): after each code patch, ask the recompiler to drop its
+-- cache, so these patches also work under -drc (slowdown measurement). The word at 0x0C7FFFF8 is written back unchanged.
+local drc_flush = os.getenv("IBARA_DRC_FLUSH") == "1"
+local function code_changed()
+  if drc_flush then sp:write_u32(0x0C7FFFF8, sp:read_u32(0x0C7FFFF8)) end
+end
 local function install()
   for i, w in ipairs(ORIGINAL) do
     assert(sp:read_u16(CHECK + (i - 1) * 2) == w, string.format("unexpected word at %08x", CHECK + (i - 1) * 2))
@@ -43,6 +49,7 @@ local function install()
   for t = 0, 255 do sp:write_u8(TABLE + t, 0xFF) end
   sp:write_u16(CHECK, 0xD101); sp:write_u16(CHECK + 2, 0x412B)  -- mov.l @(1,pc),r1; jmp @r1
   sp:write_u16(CHECK + 4, 0x0009); sp:write_u16(CHECK + 6, 0x0009); sp:write_u32(CHECK + 8, STUB)
+  code_changed()
   installed = true
 end
 
@@ -83,6 +90,7 @@ end
 local function checked(address, old, new)
   assert(sp:read_u16(address) == old, string.format("unexpected word at %08x", address))
   sp:write_u16(address, new)
+  code_changed()
 end
 local function batch_effects(n)
   if not batch then return end
@@ -131,6 +139,7 @@ local function part_window()
     assert(sp:read_u32(handlers + t * 4) == 0x0C06FF30, "unexpected enemy handler table")
     sp:write_u32(handlers + t * 4, stub)
   end
+  code_changed()
   window_done = true
 end
 local gate_match_only = gate_match

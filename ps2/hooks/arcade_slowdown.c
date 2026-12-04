@@ -182,6 +182,13 @@ u32 rpl_slowdown_all_modes(void);
 extern u32 sel_active; /* bl_select.c: the Noir ship select screen is up */
 u32 rpl_game_opts(void);
 
+#ifdef SLOWDOWN_TRACE
+/* TEST: a count and the signature SDT1 at the base, then from base + 16 one row per prediction: scene << 24 | gameplay tick (the state after
+ * the update the prediction is for), hold << 31 | predicted cost in microseconds. Above rpl.c's bullet hashes (to
+ * 0x01C66920 for 21,000 updates) and rng_arcade.c's item trace (to 0x01C80000), below the pad-gap buffer 0x01CF0000. */
+#define SLOWDOWN_TRACE_BASE 0x01C80000u
+#define SLOWDOWN_TRACE_ROWS ((0x01CF0000u - SLOWDOWN_TRACE_BASE - 16u) / 8u)
+#endif
 static u32 cost_now[COST_WORDS], cost_prev[COST_WORDS];
 static u32 scene_tick; /* the gameplay tick at the first update of the current scene */
 static u8 cost_scene;
@@ -436,6 +443,21 @@ u32 arcade_slowdown_step(u32 native_update)
 #ifdef SLOWDOWN_ARCADE
 	/* one held refresh at most: the next pass runs the update that was waiting */
 	u32 hold = enabled && !was_holding && cost_over_deadline(scene);
+#ifdef SLOWDOWN_TRACE
+	if (enabled && !was_holding) { /* TEST (research/phase54): every prediction, for comparing holds with MAME */
+		volatile u32 *const n = (volatile u32 *)SLOWDOWN_TRACE_BASE;
+		if (n[1] != 0x31544453u) { /* SDT1: RAM is not cleared at boot */
+			n[0] = 0;
+			n[1] = 0x31544453u;
+		}
+		if (*n < SLOWDOWN_TRACE_ROWS) {
+			volatile u32 *const row = n + 4u + 2u * *n;
+			row[0] = (u32)scene << 24 | (EE_RAM(u32, TICK) & 0x00FFFFFFu);
+			row[1] = hold << 31 | (arcade_slowdown.cost_us & 0x7FFFFFFFu);
+			*n += 1u;
+		}
+	}
+#endif
 #else
 	u32 hold = enabled && !was_holding;
 #endif
