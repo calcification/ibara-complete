@@ -1,25 +1,48 @@
 # Project status
 
-Updated 2026-12-04 (UTC) at commit `98de97f`, branch `claude/ibara-black-label-ps2-rm9qnw`.
+Updated 2026-12-04 (UTC) after commit `bcac03a`, branch `claude/ibara-black-label-ps2-rm9qnw`.
 
 **Rule for every session (Claude or Codex):** read this file and `git log --oneline -20` before reporting status, and
 update this file in the same commit as any change it describes. Facts here must be checkable against a commit. The
 full dated list of every commit, by whom and on which branch, is in [docs/HISTORY.md](docs/HISTORY.md)
 (regenerate with `python3 scripts/history_log.py > docs/HISTORY.md`).
 
-## The 1.0 plan (agreed 2026-12-04)
+## The 1.0 plan (revised 2026-12-04: 1.0 is close to final)
 
-Parity is no longer the bar for 1.0. 1.0 needs:
+Players cannot receive updates once they have patched their disc, so 1.0 must already feel dialled in against both
+MAME and a real PCB. Parity is the bar again, now including the PCB. (Superseded earlier the same day: "parity is not
+the bar; Stages 5-6 slowdown and one Noir run".)
 
-1. **Frozen game logic.** One replay format for the release, recorded runs made on it.
-2. **Stage-by-stage parity on the recorded runs.** Each stage starts both machines from the PS2's state at stage
-   entry (research/phase53), so a difference in one stage does not spoil the next. Target: Stages 5 and 6 first,
-   for slowdown.
-3. **Slowdown settled on Stages 5 and 6** against MAME, with PS2 and arcade in lockstep there. MAME's CV1000 timing
-   is an approximation; the PCB is the later reference (PCB input player, `2d20e96`).
-4. **One Noir run with parity** against MAME's Black Label.
+**Release criteria**
 
-After 1.0: parity on the remaining stages, slowdown against the PCB.
+1. **Arcade game logic matches MAME on every stage.** With GAME LOGIC ARCADE and RANK ARCADE on, each of Stages 1-6
+   (and the second loop if reached) matches MAME on every compared field (seed, position, score, enemies, bullets,
+   enemy types, rank) from stage entry to stage end, on at least three different runs. The runs cover different
+   ships and both sides (P1 and P2). Stage entry is the PS2's state (research/phase53), so one stage's difference
+   does not spoil the next. Each difference found is fixed under a new replay format.
+2. **Whole runs match MAME end to end.** At least three complete runs recorded on the final build play from the
+   start to the end in MAME in lockstep (no per-stage injection), every field matching.
+3. **Slowdown matches.** SLOWDOWN ARCADE's holds match MAME update by update on those runs, and match the PCB within
+   an agreed tolerance on every stage. Where MAME and the PCB disagree, the PCB decides.
+4. **The PCB agrees.** Runs fed to a real Ibara PCB through the input player (tools/pcb_tap, `2d20e96`) give the same
+   game as MAME and the PS2 (position, score, stage end times), and its measured slowdown is the reference for 3.
+5. **Noir matches Black Label.** Noir with ARCADE settings matches MAME's Black Label on every stage, on at least one
+   complete run, and on the PCB if a Black Label board is available.
+6. **Release freeze.** One final replay format. Every replay recorded on 1.0 plays back identically forever; older
+   replays keep their rules. The patcher, tests and both patches verified as usual.
+
+**Why MAME parity alone is not enough.** MAME runs the arcade program itself, so game logic that matches MAME should
+match the PCB when each input reaches the same game update. Two things can still differ: MAME's CV1000 timing is an
+approximation (slowdown shifts which update an input lands on), and the PCB keeps state from before the coin (the
+attract demo's leftovers, research/phase49 "Update 1900"). Both are only settled on a real board.
+
+**Needed from the user**
+
+- Runs recorded on the latest build: three or more complete Arcade runs (different ships, P1 and P2), and at least
+  one complete Noir run.
+- PCB access for criteria 3-5: an Ibara PCB (and a Black Label PCB for Noir), the input player built and wired
+  (tools/pcb_tap/README.md: Pico, level shifters, sync separator; the firmware is not yet tested on hardware), and a
+  direct video capture for timing the holds.
 
 ## Done toward 1.0
 
@@ -47,13 +70,20 @@ Route M1 is the user's Dyne P2 Arcade replay (format 24, 20,508 updates).
 
 ## Left for 1.0
 
-| Item | State |
-| --- | --- |
-| Stage 5 entry in the phase 53 fixture (Stages 2, 4, 6 exist) | Not started |
-| Replays that reach Stages 5-6, recorded on the latest build | Needed from the user |
-| Lockstep on Stages 5 and 6, then slowdown calibration there | Not started |
-| Noir lockstep against MAME's Black Label | Not started; no Black Label parity work done yet (largest unknown) |
-| Freeze the logic, record the release runs, write up results | After the above |
+| Item | Criterion | State |
+| --- | --- | --- |
+| Stage 1 vs MAME | 1 | Matches on M1 (one run); seed differs after the boss (6863), play unaffected. Two more runs needed |
+| Stage 2 vs MAME | 1 | First 2,200 updates match on M1; rest of the stage being checked |
+| Stages 3 and 5: fixture entry (Stages 2, 4, 6 exist) | 1 | Not started |
+| Stages 3-6 vs MAME | 1 | Not started on current rules (K104 Stage 4 notes on `codex/arcade-even-stage-parity`) |
+| Whole runs end to end in MAME | 2 | Not started; needs runs recorded on the final rules |
+| Slowdown vs MAME, update by update | 3 | Cost model from phase 51; not yet checked per stage on lockstep runs |
+| PCB input player built, tested, PCB runs captured | 3, 4 | PC side checked in MAME; hardware not built or tested |
+| Noir lockstep vs MAME's Black Label | 5 | Not started; no Black Label parity work yet (largest unknown) |
+| Final replay format, patches, tests | 6 | Last |
+
+Suggested order: finish Stage 2, add Stage 3/5 entry, then Stages 3-6 on M1 (fixes go in as new formats); meanwhile
+the user records new runs and builds the PCB input player. Then whole runs, slowdown, PCB runs, Noir, freeze.
 
 ## Workbench setup (a new session starts here)
 
