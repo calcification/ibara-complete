@@ -367,6 +367,8 @@ const struct grid_slot grid_residue __attribute__((aligned(16))) = {"IBARA-GRID-
 void rng_arcade_bullet_residue(void)
 {
 	u32 i;
+	if (kuro_on || EE_RAM(u32, ARRANGE)) /* the original Ibara's program: Arcade only, as the other rules */
+		return;
 	for (i = 0; i < 256u; i++)
 		EE_RAM(u8, 0x00462F40u + i * 0x54u + 0x51u) = grid_residue.bullet51[i];
 }
@@ -726,6 +728,27 @@ static u32 swap_cover(u32 a, u32 arcade, u32 add, u32 load, void (*entry)(void))
 	EE_RAM(u32, a) = first;
 	EE_RAM(u32, a + 4u) = second;
 	return 1;
+}
+
+/* The player spawn 0x0012D840 counts the player's spawns in +0x27C (to 10; a death drops (count / 3 + 1) sets of
+ * items, 0x00139470). The arcade's (0x0C05AFF0, the count at +0x26B) runs when a player joins and after a death; the
+ * PS2 also runs it from its three stage-start placements (0x00113D1C, 0x00113EC8, 0x001140CC), so from Stage 2 on
+ * its count is one higher a stage and a death drops more items (research/phase55 "Stage 4, update 3953"). Those three
+ * calls go through spawn_stage, which with GAME LOGIC ARCADE (format 33) keeps the count. */
+#define SPAWN       0x0012D840u
+#define SPAWN_JAL   0x0C04B610u /* jal 0x0012D840 */
+#define PLAYERS     0x0044C380u
+#define PLAYER_SIZE 0x290u
+static const u32 spawn_sites[3] = {0x00113D1Cu, 0x00113EC8u, 0x001140CCu};
+u32 rpl_spawn_count(void);
+
+void spawn_stage(s32 player)
+{
+	const u32 count = PLAYERS + (u32)(player & 1) * PLAYER_SIZE + 0x27Cu;
+	const u8 before = EE_RAM(u8, count);
+	((void (*)(s32))SPAWN)(player);
+	if (!kuro_on && !EE_RAM(u32, ARRANGE) && (rpl_game_opts() & 1u) && rpl_rng_calls() && rpl_spawn_count())
+		EE_RAM(u8, count) = before;
 }
 
 /* every frame (kuro.c kuro_frame) */
@@ -1117,6 +1140,15 @@ void rng_arcade_frame(void)
 		const u32 want = on && rpl_script_scroll() ? (u32)script_op3_arcade : SCRIPT_OP3_PORT;
 		if (EE_RAM(u32, SCRIPT_OP3) != want) /* data: no cache flush needed for the code */
 			EE_RAM(u32, SCRIPT_OP3) = want;
+	}
+	{ /* the stage-start spawns through spawn_stage, always (it checks the rule when called) */
+		const u32 jal = 0x0C000000u | (((u32)spawn_stage >> 2) & 0x03FFFFFFu);
+		u32 i;
+		for (i = 0; i < 3u; i++)
+			if (EE_RAM(u32, spawn_sites[i]) == SPAWN_JAL) {
+				EE_RAM(u32, spawn_sites[i]) = jal;
+				changed = 1;
+			}
 	}
 	if (changed)
 		flush_caches();

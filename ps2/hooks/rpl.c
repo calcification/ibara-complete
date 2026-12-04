@@ -30,7 +30,7 @@
 #define FIELDS     19u /* pad words, player buttons, rank delta, bomb inhibition during loading */
 
 #define RPL_MAGIC  0x42464249u /* "IBFB" */
-#define RPL_FORMAT 32u          /* 32: RNG ARCADE starts each game with the bullets' emitter counters (+0x51) as the arcade's boot left them; 31: SLOWDOWN ARCADE streams Stage 6's boss textures from its FF0C 0x45 request, as the arcade's FF0C 0x4A after it; 30: GAME LOGIC ARCADE plays the arcade's stage-script timing (Stage 3 FF11 count and FF0C order, the PS2-only FF2A after a stage's FF16 costs no update); 29: GAME LOGIC ARCADE runs the background layer records once an update during a stage's opening fade; 28: SLOWDOWN ARCADE's upload schedule counts from the stage's first update; 27: RNG ARCADE's burst allocator keeps its cursors on a failure; 26: RNG ARCADE runs enemy types 9 and 12 off screen, type 75 turns after its event, a piercing kill ends the shot; 25: RNG ARCADE's full-speed Left step on diagonals; 24: RNG ARCADE's kind-18 explosion size; 23: RNG ARCADE's rose float phase and 16-bit bounded draws; 22: RNG ARCADE's other two effect allocators; 21: RNG ARCADE's script op 3 scroll term; 20: RNG ARCADE's effect allocation retries; 19: RNG ARCADE's depth-grid residue; 18: RNG ARCADE's cover-grid residue; 17: RNG ARCADE scales every bounded draw; 16: RNG ARCADE's bounded draws; 15: Black Label mixed rose merges; 14: SLOWDOWN ARCADE in Noir and Arrange; 13: RNG ARCADE's arcade draws (rng_arcade.c); 12: GAME SETTING options; 11: boss-clear roses; 10: checkpoints every 512 updates; 9: frames without an update; 8: bomb wait */
+#define RPL_FORMAT 33u          /* 33: GAME LOGIC ARCADE: a stage start does not count as a player spawn (+0x27C, the death drop's item sets); 32: RNG ARCADE starts each game with the bullets' emitter counters (+0x51) as the arcade's boot left them; 31: SLOWDOWN ARCADE streams Stage 6's boss textures from its FF0C 0x45 request, as the arcade's FF0C 0x4A after it; 30: GAME LOGIC ARCADE plays the arcade's stage-script timing (Stage 3 FF11 count and FF0C order, the PS2-only FF2A after a stage's FF16 costs no update); 29: GAME LOGIC ARCADE runs the background layer records once an update during a stage's opening fade; 28: SLOWDOWN ARCADE's upload schedule counts from the stage's first update; 27: RNG ARCADE's burst allocator keeps its cursors on a failure; 26: RNG ARCADE runs enemy types 9 and 12 off screen, type 75 turns after its event, a piercing kill ends the shot; 25: RNG ARCADE's full-speed Left step on diagonals; 24: RNG ARCADE's kind-18 explosion size; 23: RNG ARCADE's rose float phase and 16-bit bounded draws; 22: RNG ARCADE's other two effect allocators; 21: RNG ARCADE's script op 3 scroll term; 20: RNG ARCADE's effect allocation retries; 19: RNG ARCADE's depth-grid residue; 18: RNG ARCADE's cover-grid residue; 17: RNG ARCADE scales every bounded draw; 16: RNG ARCADE's bounded draws; 15: Black Label mixed rose merges; 14: SLOWDOWN ARCADE in Noir and Arrange; 13: RNG ARCADE's arcade draws (rng_arcade.c); 12: GAME SETTING options; 11: boss-clear roses; 10: checkpoints every 512 updates; 9: frames without an update; 8: bomb wait */
 /* header + stream, below the memory card buffers (mcfile.c, 0x01E80000). The game's stage data grows up from about
  * 0x00980000 and reached 0x01740000 at Stage 4 in PCSX2: a buffer at 0x01700000 (K63-K66) was overwritten by Stage 4's
  * load and the recorder's header writes corrupted it, freezing the game after the Stage 3 boss. */
@@ -803,6 +803,12 @@ u32 rpl_rng_scale_all(void)
 	return !(play_pending || cur == RPL_PLAY) || HEAD->version >= 17u;
 }
 
+/* GAME LOGIC ARCADE keeps the spawn count over a stage start (format 33, rng_arcade.c spawn_stage) */
+u32 rpl_spawn_count(void)
+{
+	return !(play_pending || cur == RPL_PLAY) || HEAD->version >= 33u;
+}
+
 /* RNG ARCADE starts each game with the arcade's boot residue in the bullets' +0x51 (format 32) */
 u32 rpl_bullet_residue(void)
 {
@@ -1145,6 +1151,9 @@ void rpl_update(void)
 		EE_RAM(u32, 0x01AF0000u) = rpl_stat[0] | 0x80000000u;
 		if (rpl_game_opts() & 1u) /* format 32's game start, late: before Stage 4 no emitter writes +0x51 */
 			rng_arcade_bullet_residue();
+#ifdef RPL_TEST_SPAWN_COUNT /* TEST: format 33's spawn count at this stage (the arcade's, from its dump) */
+		EE_RAM(u8, 0x0044C380u + 0x27Cu) = RPL_TEST_SPAWN_COUNT;
+#endif
 	}
 #endif
 #ifdef RPL_TRACE

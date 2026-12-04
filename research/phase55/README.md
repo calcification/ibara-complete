@@ -202,10 +202,32 @@ These are the first splits left. Each stage has much more after it (stage length
   split is at 3953 (tick 34225), the seed first. Without `RPL_TEST_FREE_RANK` the playback's recorded rank deltas
   split the rank from 1002.
 
+- **Stage 4, update 3953 (fixed, format 33):** N1's player dies at 3953. A death drops (spawn count / 3 + 1) sets of
+  items (PS2 0x00139470, arcade 0x0C064A1E..), and each set draws from the RNG. The spawn count is player +0x27C on
+  the PS2 (0x0012D840, to 10) and +0x26B on the arcade (0x0C05AFF0). The arcade counts a join and each respawn
+  (0x0C058D30/50/70, 0x0C05E0C0). The PS2 also counts each stage start, through its placement calls at 0x00113D1C,
+  0x00113EC8 and 0x001140CC. So at Stage 4 the PS2 held 4 and the arcade 1, and the PS2's death took a second set of
+  draws. Format 33 sends those three calls through rng_arcade.c spawn_stage, which keeps the count with GAME LOGIC
+  ARCADE in Arcade mode. Format 32's bullet residue is now Arcade mode only (Noir and Arrange are another program).
+
+  Test: `RPL_TEST_FORMAT_STAGE=5 RPL_TEST_FREE_RANK RPL_TEST_SPAWN_COUNT=1` (the count the arcade holds at Stage 4).
+  N1's Stage 4 seed and every other field match from entry to update 4012. The playback leaves the recording there
+  (the game ends at 4013 on both: a test from a stage entry cannot follow the recording further). Rank alone differs
+  at 3954, 3956, 3958, 3960 and 3962 (0x10 apart, equal again on the odd updates). After the death the PS2 adds rank
+  0x10 each update and the arcade 0x20 every other update. Not yet explained.
+
+- **Stage 3, update 1517 (open):** the PS2's player fires a volley two updates early. Fire is held from update 1396
+  on, and both sides fire every 8 updates (1495, 1503, 1511: rank +0x14 each, 2 shots x 10). At 1517 the PS2 takes
+  0x34 (creep 0x10, volley 0x14, new-press bonus 0x10 at 0x0013B410), and the arcade fires at 1519. So the PS2 saw a
+  press edge (player +0x24E bit 0x10; the arcade's +0x24D stays 0). The fire timer is PS2 +0x25F..+0x265 / arcade
+  +0x258..+0x25E (fire function 0x0013B2F0 / 0x0C0623D0, volley 0x0013ACC0 / 0x0C0627D0). The recorded frames
+  without an update end at 1512. The MAME debugger watchpoint on the rank (`wpset 0c27dff8,4,w,...`, the tick
+  condition on 0x0C21F880, which holds the PS2's tick column) gives each rank change's caller.
+
   | Stage | Seed split | First split of the other fields |
   |---|---|---|
   | 3 (format 30) | 1517 | 1517 (score, enemies, bullets, types, rank) |
-  | 4 (format 32) | 3953 | 3954 (bullets, rank) |
+  | 4 (format 33) | none to 4012 (game over at 4013) | 3954 (rank, transient) |
   | 5 | 2769 | 3047 (bullets) |
   | 6 | 1928 | 1959 |
 
