@@ -112,26 +112,51 @@ was compared over its first 1677 updates.
 | 4 | 834 | 99.76% | 18 / 18 (17 both), 1 event, matched | 0.65 ms, +0.59 |
 | 5 | 2172 | 99.86% | 28 / 25 (25 both), 1 event, matched | 0.52 ms, +0.21 |
 | 3 | 264 (to the split at 791, format 30) | 100% | 0 / 0 | 0.63 ms, +0.53 |
-| 6 | 1353 (to the split at 1928) | 94.60% | 0 / 73 (4 arcade events, none on the PS2) | 1.25 ms, -0.36 |
+| 6 | 1353 (to the split at 1928), format 31 | 99.56% (94.60% before) | 77 / 73 (72 both; 4 arcade events, 3 matched, 1 extra PS2 event) | 0.57 ms, +0.15 (1.25, -0.36 before) |
 
 No PS2 hold event appeared without an arcade one.
 
-**Stage 6 is short of the arcade's graphics streaming.** The 73 arcade holds all fall on updates where the arcade's
-loader 0x0C04FE40 uploads a block, every 7 updates. These updates cost 17-18.5 ms against the PS2's predicted 10-11 ms.
-A PC-sampled run (`IBARA_PROBE_SAMPLE=512`) puts 1.3 ms of CPU in 0x0C04FE40 on those updates only. The rest is the
-upload itself.
+**Stage 6 was short of the arcade's graphics streaming (fixed in format 31).** The 73 arcade holds all fall on
+updates where the arcade's loader 0x0C04FE40 uploads a block, every 7 updates. These updates cost 17-18.5 ms against
+the PS2's predicted 10-11 ms. A PC-sampled run (`IBARA_PROBE_SAMPLE=512`) puts 1.3 ms of CPU in 0x0C04FE40 on those
+updates only. The rest is the upload itself.
 
-On N1 the arcade streams every 7 updates over updates 654-815 (24 uploads) and 836-1452 (89 uploads). SLOWDOWN
-ARCADE's schedule (`arcade_upload_runs.h`, scene 7) has only {665, 7, 17} and {823, 3, 2} there. It was made from
-research/phase22's Stage 6 run, a Garden run that starts at Stage 6. So Stage 6's streaming is not fixed to the stage
-clock as Stage 1's is. Either it depends on the play, or the Stage 6 reference run was not representative.
+How the arcade streams (MAME, a Lua log of the residency table and the streamer's request word each frame):
 
-Next steps:
-- Make the arcade's AREA log for N1 Stage 6 under the PS2's loader gates.
-- Rebuild the scene-7 runs with `upload_schedule.py --gated`. This changes SLOWDOWN ARCADE, so it needs a new replay
-  format.
-- Better, find what starts 0x0C04FE40's stream (its state byte 0x0C21CA14) and drive the PS2's upload cost from the
-  same event.
+- Every texture request on both machines marks the image's slot in a residency table: arcade 0x0C38BC64, PS2
+  0x00448F80, 32 x 16 halfwords, `id | 0x8000` while queued. On the arcade the slot then goes `0x4000 | id` while the
+  image uploads and `id` once it is resident. The requests are a residency miss (arcade 0x0C057A50 / PS2 0x00135D70,
+  which queues each missing image of the type) and the script's group requests FF0C / FF10.
+- The arcade's loader 0x0C04FA00 takes one queued image at a time and unpacks it for 6 updates. The streamer
+  0x0C04FE40 (request word 0x0C2852C8) uploads it in the next update. The loader takes the next image the update after
+  that. So queued images upload one every 7 updates, each 256 x 256 (131,904 bytes).
+- Image ids are the same on both machines (the residency tables hold the same ids at the same point of Stage 6).
+
+What starts Stage 6's second stream: the arcade's Stage 6 script (0x0C1F2294) has `0000 FF0C 0045 0000 FF0C 004A`.
+The PS2's (0x001EE50C) has only `0000 FF0C 0045`. Group 0x45 is 12 images and group 0x4A is 103, the boss's. On N1
+both requests come at update 648. The arcade queues 12 + 98 + 5 images and uploads them at 654, 661, ... 1452 (115
+uploads, every one 7 updates apart). The PS2 loads the boss's 103 images when the boss's residency check misses, at
+update 7743, from disc. The schedule's reference run had only 22 of the 115 uploads ({653, 5, 2}, {665, 7, 17},
+{823, 3, 2}, {830, 1, 1}).
+
+The other stages have no such request: the arcade's stage scripts have FF0C only in Stage 6 (and after it). In N1's
+Stage 1-5 fixtures every arcade request after the stage start comes from a residency miss, and the schedule already
+covers those.
+
+**Format 31:** in Stage 6, the PS2's FF0C 0x45 starts the stream (`arcade_slowdown_request`, called by rpl.c's FF0C
+gate before the command runs). The stream's length is the images of groups 0x45 and 0x4A that the PS2's residency
+table does not have yet. The model reads the group lists from the PS2's own group table 0x00205964, so no arcade data
+is used. On N1 that is 115. The uploads come 7, 14, ... updates after the PS2's request: the arcade's request comes
+one update after the PS2's. The schedule keeps Stage 6's stage-start stream (offsets below 640) and its small bursts.
+It drops its own pieces of the second stream. Test define `SLOWDOWN_TRACE_QUEUE`: the slowdown trace shows format 31's
+prediction during any playback, the holds stay the recording's, and 0x01AC0000 gets `STQ1`, the request's tick and the
+image count.
+
+Result on N1 (format 28 playback with `SLOWDOWN_TRACE_QUEUE`): Stage 6 agrees on 99.56% of updates (94.60% before).
+Held refreshes are 77 on the PS2 and 73 on the arcade, 72 of them on both. The cost error is 0.57 ms (1.25 ms before).
+Stages 1, 3, 4 and 5 are unchanged. Left in Stage 6:
+- Update 649: the arcade's request costs 19.3 ms there, which the model does not count.
+- Three PS2-only holds at 815, 836 and 1081: the PS2 predicted 16.7 to 16.9 ms, against the arcade's 16.1 to 16.5 ms.
 
 The updates that differ:
 - Stage 4 has 2: update 377, where the PS2 predicted 16.67 ms and held but the arcade measured 15.97 ms; and update
