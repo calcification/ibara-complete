@@ -83,6 +83,7 @@ u32 rpl_burst_kind18(void);
 u32 rpl_left_full(void);
 u32 rpl_part_window(void);
 u32 rpl_kill_range(void);
+u32 rpl_spark_args(void);
 u32 rpl_burst_alloc(void);
 u32 rpl_bg_single(void);
 u32 rpl_script_arcade(void);
@@ -534,6 +535,18 @@ static const u32 part_arcade[3] = {0x00000000u, 0x0080802Du, 0x00000000u};
 #define KILL_RANGE_PORT1 0x146000A4u   /* bnez v1,0x00188030 */
 #define KILL_RANGE_ARCADE0 0x28A30048u /* slti v1,a1,72 */
 #define KILL_RANGE_ARCADE1 0x106000A4u /* beqz v1,0x00188030 */
+
+/* The death handler of enemy kind 64 (0x00191650, arcade 0x0C0759E0) ends with the spark burst 0x0011FB60 (arcade
+ * 0x0C0AAFE0: x, y, type, count). The arcade passes type +0xB0 and count +0xA9 (0x0C075B76; a fifth argument, 12, is
+ * not read). The port passes type +0xA9 and count 12, so the burst draws its count from 12, not +0xA9: route N1
+ * Stage 6 update 1928, 7 sparks (21 draws) where the arcade makes 5. With GAME LOGIC ARCADE the call loads +0xB0 and
+ * +0xA9 (unsigned, the arcade's extu.b). Replay format 35 (rpl_spark_args). */
+#define SPARK_TYPE 0x001916C4u
+#define SPARK_COUNT 0x001916D4u
+#define SPARK_TYPE_PORT 0x820600A9u    /* lb a2,169(s0) */
+#define SPARK_TYPE_ARCADE 0x820600B0u  /* lb a2,176(s0) */
+#define SPARK_COUNT_PORT 0x2407000Cu   /* li a3,12 (the jal's delay slot) */
+#define SPARK_COUNT_ARCADE 0x920700A9u /* lbu a3,169(s0) */
 
 /* The stage opening's 30-update fade (0x0013BFA0, the loader's) calls the background-event interpreter 0x00115620
  * (0x0013C0A4) after the main update's call (0x0012E64C), so the port runs it twice an update there; the arcade runs
@@ -1112,6 +1125,17 @@ void rng_arcade_frame(void)
 		const u32 arc = on && rpl_kill_range();
 		const u32 at[2] = {KILL_RANGE_TEST, KILL_RANGE_TEST + 4u};
 		const u32 port[2] = {KILL_RANGE_PORT0, KILL_RANGE_PORT1}, arcade[2] = {KILL_RANGE_ARCADE0, KILL_RANGE_ARCADE1};
+		u32 i;
+		for (i = 0; i < 2u; i++)
+			if (EE_RAM(u32, at[i]) == (arc ? port[i] : arcade[i])) {
+				EE_RAM(u32, at[i]) = arc ? arcade[i] : port[i];
+				changed = 1;
+			}
+	}
+	{ /* kind 64's death sparks: type +0xB0, count +0xA9 */
+		const u32 arc = on && rpl_spark_args();
+		const u32 at[2] = {SPARK_TYPE, SPARK_COUNT};
+		const u32 port[2] = {SPARK_TYPE_PORT, SPARK_COUNT_PORT}, arcade[2] = {SPARK_TYPE_ARCADE, SPARK_COUNT_ARCADE};
 		u32 i;
 		for (i = 0; i < 2u; i++)
 			if (EE_RAM(u32, at[i]) == (arc ? port[i] : arcade[i])) {
