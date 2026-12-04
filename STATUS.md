@@ -1,6 +1,6 @@
 # Project status
 
-Updated 2026-12-04 (UTC) after commit `bcac03a`, branch `claude/ibara-black-label-ps2-rm9qnw`.
+Updated 2026-12-04 (UTC) after commit `7c57b20`, branch `claude/ibara-black-label-ps2-rm9qnw`.
 
 **Rule for every session (Claude or Codex):** read this file and `git log --oneline -20` before reporting status, and
 update this file in the same commit as any change it describes. Facts here must be checkable against a commit. The
@@ -65,7 +65,8 @@ Route M1 is the user's Dyne P2 Arcade replay (format 24, 20,508 updates).
 
 ## In progress
 
-- Nothing running. The Stage 2 check ended where the PS2 run ends (see the table below).
+- Workbench rebuilt (2026-12-04): MAME, PCSX2, the ROMs, ISO and BIOS ready; waiting for a new card of runs recorded
+  on format 27 (the committed `patcher/ibara_kuro.patch`).
 
 ## Left for 1.0
 
@@ -110,7 +111,21 @@ none of the previous session's scratch files, so rebuild in a scratch directory 
   -DCMAKE_BUILD_TYPE=Release -DQT_BUILD=ON -DUSE_VULKAN=OFF -DWAYLAND_API=OFF -DUSE_SYSTEM_SDL2=ON
   -DDISABLE_ADVANCE_SIMD=ON && ninja -C build`. Headless use: `tools/pcsx2_session/README.md`. Set `WORK` to the
   directory holding `ext/`.
-- Python: `pip install capstone` (the disassembly tools).
+- Python: `pip install capstone zstandard pillow pytest` (disassembly, PCSX2 savestates, `tomenu.sh`, tests).
+- System packages (Ubuntu 24.04): `gcc-mips-linux-gnu` (hooks), `xdotool imagemagick` (sessions), and for PCSX2
+  `qt6-base-dev qt6-base-private-dev qt6-tools-dev qt6-tools-dev-tools qt6-l10n-tools libqt6svg6-dev libsdl2-dev
+  libaio-dev libpcap-dev libpng-dev libxrandr-dev libx11-xcb-dev libegl-dev libgl-dev libasound2-dev libpulse-dev
+  libudev-dev libcurl4-openssl-dev libwebp-dev libjpeg-dev liblzma-dev libzstd-dev libfmt-dev libsoundtouch-dev`.
+- MAME: `SOURCES` must also list the nine blitter files, or the link fails on `draw_sprite_*`:
+  `SOURCES=src/mame/cave/cv1k.cpp,src/mame/cave/cv1k_v_blit0.cpp,...,src/mame/cave/cv1k_v_blit8.cpp`. After
+  changing `SOURCES` add `REGENIE=1`, or make keeps the old project files.
+- PCSX2 config: write the portable ini with `scripts/pcsx2_headless.py`'s `setup()` (BIOS SCPH-50000 v1.70, software
+  renderer) and add `ToggleFrameLimit = Keyboard/F4` under `[Hotkeys]` (`tools/replay_check.py` presses F4). Link
+  `tools/pcsx2_session/*.sh` into `$WORK` (the scripts call `$WORK/launch.sh` etc.), then boot once and save the
+  Mode Select screen as `$WORK/runs/t1.png` (`ctl.sh shot`; see that README).
+- Dropbox links: `www.dropbox.com` redirects to a different `uc….dl.dropboxusercontent.com` host on every request,
+  which the network rules cannot list. Fetch the same `/scl/fi/...?rlkey=...&dl=1` path from
+  `https://dl.dropboxusercontent.com` instead.
 
 **Commands (Stage 2 of M1 as the example; change the stage, tick and card for others):**
 
