@@ -186,20 +186,31 @@ These are the first splits left. Each stage has much more after it (stage length
   writing the recorded rank deltas, so it needs `RPL_TEST_FREE_RANK`. The effect pool is not involved: the arcade's
   pool (0x0C275E1C) is empty at the stage's entry and holds at most 3 effects up to tick 7660. `BATCH_EFFECTS` was
   emulating the old double layer pass.
-- **The seed column can split before the game does.** In Stage 4 the seed differs from update 914 while every other
-  field matches. The draw traces over ticks 31183-31213 have the same draws in the same order and with the same
-  seeds on both sides. Only the update boundary falls between different draws: the PS2 makes 4 draws at the end of
-  update 913 that the arcade makes at the start of 926. So the first split of the other fields is the one that counts:
+- **Stage 4, update 914 (fixed, format 32):** the seed split here was a real cause, not a phase difference. Bullets 6
+  and 9 turn into emitters (state 2, handler 0x00124D80 / arcade 0x0C0A7E8C) in update 913. An emitter fires a
+  rand_n(63) spread shot when its counter +0x51 reaches the period table's value (PS2 0x002055F0). The arcade never
+  clears its bullets (0x0C27E0FC), and the boot loader's program copy through the flash mirror left 0x97 and 0x11
+  there, so both fired on their first update. The PS2's K62 game start clears every bullet (game_start.c), so its
+  emitters fired an update later. That put the two draws (and an effect's) after the list-B shot conversion at
+  0x0013BC90 / arcade 0x0C065CE0 in the same update, so the converted shot got other numbers. The draw sequence and the
+  seeds were the same; only which routine took which draw differed (the MAME debugger's watchpoint on the seed,
+  `wpset 0c1f6178,4,w,...` with `-debug -debugger none`, gives each draw's caller from the stack). All 256 of the
+  arcade's bullets still hold their boot byte at Stage 4. Format 32 writes it at each game start with RNG ARCADE; the
+  patcher reads the 256 bytes from the user's ibara_u4 (flash 0x07E0FC + i * 0x54 + 0x51) into the grid slot.
+
+  With `RPL_TEST_FORMAT_STAGE=5 RPL_TEST_FREE_RANK`, N1's Stage 4 matches to update 3952 (seed, every field). The next
+  split is at 3953 (tick 34225), the seed first. Without `RPL_TEST_FREE_RANK` the playback's recorded rank deltas
+  split the rank from 1002.
 
   | Stage | Seed split | First split of the other fields |
   |---|---|---|
   | 3 (format 30) | 1517 | 1517 (score, enemies, bullets, types, rank) |
-  | 4 | 914 (a phase difference) | 953 (score, enemies, types) |
+  | 4 (format 32) | 3953 | 3954 (bullets, rank) |
   | 5 | 2769 | 3047 (bullets) |
   | 6 | 1928 | 1959 |
 
-  Stage 4's 953: the PS2 scores 10 points in update 952 that the arcade does not (100283 → 100293), so one shot
-  hits there only on the PS2. Both then add 1010 in update 953. The others are not analysed yet.
+  The Stage 1 split at 5784 also shows an extra 0x0011F6E8 effect draw and bullet +0x50 differences; it may be the
+  same cause (format 32 applies from the game start).
 
 ## Replays and stages
 
