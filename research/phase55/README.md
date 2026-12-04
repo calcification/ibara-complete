@@ -74,6 +74,32 @@ These fixes change only research/phase53's stage-entry fixture. None of them is 
 
 `MATCH_TICK` is off by default and changes nothing when off.
 
+## Finding 3: the PS2's stage scripts differ from the arcade's (format 30)
+
+The main scripts (PS2 table 0x001EAC10, arcade 0x0C163354) were compared command by command (time, opcode,
+arguments). The differences:
+
+| Where | PS2 | Arcade | Effect |
+|---|---|---|---|
+| Stage 3 opening, 0x001EC9C8 | `FF0C 0033` before the `FF07` at time 0x40 | after the `FF07` group | The PS2's script reaches the time-0x40 command one update later (N1: update 724 against 723), so the timed type-50 spawner fires at 752 instead of 751. This was the Stage 3 split. |
+| Stage 3 `FF11` count (0x001ECA42) | 0x0E10 | 0x01E0 | The wait it sets is longer on the PS2. |
+| `FF2A`, 12 places | 6 at stage openings, 6 straight after a stage's `FF16` | never used | Each costs the PS2's script one call. The 6 after `FF16` delay the next command by an update. |
+| Stage 6 `FF0C 004A` | missing | present | Harmless: the next command waits for scroll 0x480. |
+| Late script: `FF1E`, `FF04`/`FF22`, an arcade block of eight `FF0C`s | | | Not investigated. |
+
+**Format 30:** under GAME LOGIC ARCADE (`rng_arcade.c`, gated by `rpl_script_arcade()` in `rpl.c`, test define
+`RPL_TEST_SCRIPT_ARCADE`):
+- the Stage 3 opening uses the arcade's order;
+- the `FF11` count is 0x01E0;
+- table entry 0x2A runs `script_ff2a_arcade`. After a stage's `FF16`, it runs the main script again at once, so the
+  `FF2A` costs no update.
+
+The patch is undone outside GAME LOGIC ARCADE, and it is left alone while the cursor is inside the Stage 3 opening.
+
+Result: with `RPL_TEST_FORMAT_STAGE=4` (format 30 from Stage 3), N1's Stage 3 first split moved from update 752 to
+791. A format-28 recording no longer fits from there (the playback leaves the recording at update 18944), so Stage 3
+was compared over its first 1677 updates.
+
 ## Slowdown on the matched stretches (MAME `-drc`, `IBARA_DRC_FLUSH=1`)
 
 | Stage | Compared updates | Updates that agree | Held refreshes (PS2 / arcade) | Cost error (mean, bias) |
@@ -106,12 +132,14 @@ These are the first splits left. Each stage has much more after it (stage length
   - item slot 0 differs at +0x48 to +0x50 (layout).
 
   Not resolved.
-- **Stage 2, update 671 (1581 with `BATCH_EFFECTS`):** the PS2 spawns a type 0x26 at 671 and the arcade at 686. The
-  layer streams are identical (PS2 0x001EC384, arcade 0x0C1F0220). The likely cause is the fixture: the arcade
-  starts the stage with the attract demo's effect pool, so its type-0x15 effect allocation can fail and retry.
-  `BATCH_EFFECTS` hides this, but it is a tuned control (it also edits the record times at 0x0C1F021C and
-  0x0C1F022E), not a model of the game.
-- **Stage 3, update 752:** not analysed.
+- **Stage 2, update 671 (1581 with `BATCH_EFFECTS`):** an artifact of testing a format-28 recording under format-29
+  rules. The recorded loader gates for type 38 (updates 668/669) carry the old double layer pass's timing. With the
+  gates moved to 670/671 (type 38) and 672 (type 37), the stage matches to update 893. The split at 894 is the playback
+  writing the recorded rank deltas, so it needs `RPL_TEST_FREE_RANK`. The effect pool is not involved: the arcade's
+  pool (0x0C275E1C) is empty at the stage's entry and holds at most 3 effects up to tick 7660. `BATCH_EFFECTS` was
+  emulating the old double layer pass.
+- **Stage 3, update 791 (after format 30):** at tick 19101 the arcade's type-50 enemy in slot 2 (spawned at 19091)
+  fires a bullet when its counter byte +0x9F reaches 10. The PS2 fires nothing. Being checked with a PS2 dump.
 - **Stage 6, update 788:** the PS2's list-B fire 0x001339F0 draws rand(4) at 0x00133AF0 at tick 64679, and the arcade
   does not. Two things gate that draw:
   - the player byte at 0x0044C5DF + player × 0x290 (+0x25F);

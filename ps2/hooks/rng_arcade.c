@@ -84,6 +84,7 @@ u32 rpl_left_full(void);
 u32 rpl_part_window(void);
 u32 rpl_burst_alloc(void);
 u32 rpl_bg_single(void);
+u32 rpl_script_arcade(void);
 
 static u32 scale_all; /* rpl_rng_scale_all, sampled each frame */
 static u32 rng_wide;  /* rpl_rng_wide: a bounded draw keeps 16 bits, as the arcade's rand_n (n > 0xFFFF) */
@@ -524,6 +525,42 @@ __asm__(".set push\n.set noreorder\n"
 	".set pop\n");
 static u32 fade_bg_word; /* the call it replaced (a trace disc's jal to its counter), 0 while in place */
 
+/* The stage scripts (resident at 0x001EA800-0x001F0000; the arcade's at 0x0C1EE000-0x0C1F4000) run one command an
+ * update on both machines (0x001157F0, the arcade's 0x0C060E50), and differ where the port changed them:
+ * - Stage 3 0x001EC9C8: the port's FF0C 0033 (queue type 0x33's textures) comes before the FF07 that starts the
+ *   type-50 spawner (time 0x40, long passed), which so runs one update late; the arcade has no FF0C there (0x0C1F083C).
+ *   N1 Stage 3: the arcade's first type-50 pair at update 751, the PS2's at 752. GAME LOGIC ARCADE swaps the two
+ *   commands (only while the cursor is not inside them).
+ * - Stage 3 0x001ECA42: FF11 (wait until the boss group is gone, at most n updates) counts 0xE10 in the port, 0x1E0 on
+ *   the arcade (0x0C1F08AE).
+ * - The port's FF2A (a PS2 loader command; none in the arcade's scripts) after each stage's FF16, where the arcade
+ *   goes on with FF04 or FF0A: it costs an update. GAME LOGIC ARCADE runs the next command in the same update.
+ *   (The FF2A at a stage's opening, before the loader wait, are left as they are.)
+ * - Stage 6 has no FF0C 004A where the arcade has one (0x0C1F229A), but the next command waits for scroll 0x480 there,
+ *   so the timing is the same. Replay format 30 (rpl_script_arcade). */
+#define SCRIPT_CURSOR 0x00338E00u   /* $gp-0x6EF0 */
+#define SCRIPT_S3_ORDER 0x001EC9C8u /* 9 halfwords */
+#define SCRIPT_S3_WAIT 0x001ECA42u  /* FF11's count */
+#define SCRIPT_TABLE_FF2A 0x001EACB8u /* the command table 0x001EAC10, entry 0x2A */
+#define SCRIPT_FF2A_PORT 0x00114250u
+static const u16 s3_port[9] = {0x0000, 0xFF0C, 0x0033, 0x0040, 0xFF07, 0x0480, 0x001E, 0x0032, 0x0000};
+static const u16 s3_arcade[9] = {0x0040, 0xFF07, 0x0480, 0x001E, 0x0032, 0x0000, 0x0000, 0xFF0C, 0x0033};
+/* the time halfword of each FF2A after a stage's FF16 (Stages 1, 4, 2, 3, 5, 6) */
+static const u32 ff2a_after_boss[6] = {0x001EB0D4u, 0x001EBF1Cu, 0x001EC116u, 0x001ECA5Au, 0x001ED07Cu, 0x001EE59Eu};
+u32 script_ff2a_arcade(void)
+{
+	const u32 at = EE_RAM(u32, SCRIPT_CURSOR) - 4u; /* the dispatcher has stepped past the time and the opcode */
+	const u32 r = GAME_CALL0(SCRIPT_FF2A_PORT);
+	u32 i;
+	if ((u16)r)
+		for (i = 0; i < 6u; i++)
+			if (at == ff2a_after_boss[i]) {
+				fade_bg_main(); /* the next command, in this update */
+				break;
+			}
+	return r;
+}
+
 /* The other two effect allocators, as the arcade's 0x0C0AA630 (EFFECT_ALLOC2) and 0x0C0AA550 (EFFECT_ALLOC3): n slots
  * from the free cursor up to 0x1FF (word 0 clear), then from a second cursor among live slots whose flags have a bit
  * of mask (1, or 3), all or nothing. A success moves the cursors as the port's does; a failure leaves both, where the
@@ -717,8 +754,61 @@ void rng_arcade_frame(void)
 						for (i = 0; i < parts[p][1]; i += 4u)
 							*(u32 *)(d + parts[p][2] + i) = EE_RAM(u32, parts[p][0] + i);
 					*(u32 *)(d + tick_at) = t;
+#if defined(RNG_ARCADE_DUMP_EFFECTS) && !defined(RNG_ARCADE_DUMP_SMALL)
+					{ /* Stage 1 only: the effect pool (512 x 0x3C at 0x00468340), then the allocator's cursors
+					   * (0x00338EE0-0x00338EFF, 0x00494920) at 0x016E0000 + (window * 6 + k) * 0x8000 */
+						u8 *e = (u8 *)(0x016E0000u + (w * 6u + t - starts[w]) * 0x8000u);
+						for (i = 0; i < 0x7800u; i += 4u)
+							*(u32 *)(e + i) = EE_RAM(u32, 0x00468340u + i);
+						for (i = 0; i < 0x20u; i += 4u)
+							*(u32 *)(e + 0x7800u + i) = EE_RAM(u32, 0x00338EE0u + i);
+						*(u32 *)(e + 0x7820u) = EE_RAM(u32, 0x00494920u);
+					}
+#endif
 				}
 		seen_dump = t;
+	}
+#endif
+#ifdef RNG_ARCADE_LAYER_TRACE
+	{ /* TEST (research/phase55): the background interpreter's 8 layers (0x00470A40, stride 0x54) at the start of 768
+	   * ticks from RNG_ARCADE_LAYER_TRACE in scene RNG_ARCADE_LAYER_TRACE_SCENE: 128 bytes a tick at 0x01AC0000 +
+	   * (tick - first) * 0x80: per layer +0, +8 and +0x34 (from +0), the main script pointer ($gp-0x6EF0) at +0x60,
+	   * the tick at +0x7C. Not with RNG_ARCADE_TRACE (0x01AD0000). */
+#ifdef RNG_ARCADE_TRACE
+#error RNG_ARCADE_LAYER_TRACE shares its RAM with RNG_ARCADE_TRACE
+#endif
+		const u32 t = EE_RAM(u32, 0x00338EA0u) & 0xFFFFFFu;
+		if (scene == RNG_ARCADE_LAYER_TRACE_SCENE && t >= RNG_ARCADE_LAYER_TRACE && t < RNG_ARCADE_LAYER_TRACE + 768u) {
+			volatile u32 *const row = (volatile u32 *)(0x01AC0000u + (t - RNG_ARCADE_LAYER_TRACE) * 0x80u);
+			if (row[31] != t) {
+				u32 i;
+				for (i = 0; i < 8u; i++) {
+					row[3u * i] = EE_RAM(u32, 0x00470A40u + i * 0x54u);
+					row[3u * i + 1u] = EE_RAM(u32, 0x00470A48u + i * 0x54u);
+					row[3u * i + 2u] = EE_RAM(u32, 0x00470A74u + i * 0x54u);
+				}
+				row[24] = EE_RAM(u32, 0x00338E00u);
+				row[31] = t;
+			}
+		}
+	}
+#endif
+#ifdef RNG_ARCADE_POD_TRACE
+	{ /* TEST (research/phase55): the first player's three pods (0x0044C8A0, 3 x 0x30) at the start of 768 ticks from
+	   * RNG_ARCADE_POD_TRACE in scene RNG_ARCADE_POD_TRACE_SCENE, 0xA0 bytes a tick at 0x01AC0000, the tick at +0x9C */
+#if defined(RNG_ARCADE_TRACE) || defined(RNG_ARCADE_LAYER_TRACE)
+#error RNG_ARCADE_POD_TRACE shares its RAM
+#endif
+		const u32 t = EE_RAM(u32, 0x00338EA0u) & 0xFFFFFFu;
+		if (scene == RNG_ARCADE_POD_TRACE_SCENE && t >= RNG_ARCADE_POD_TRACE && t < RNG_ARCADE_POD_TRACE + 768u) {
+			volatile u32 *const row = (volatile u32 *)(0x01AC0000u + (t - RNG_ARCADE_POD_TRACE) * 0xA0u);
+			if (row[39] != t) {
+				u32 i;
+				for (i = 0; i < 36u; i++)
+					row[i] = EE_RAM(u32, 0x0044C8A0u + i * 4u);
+				row[39] = t;
+			}
+		}
 	}
 #endif
 #ifdef RNG_ARCADE_TRACE
@@ -935,6 +1025,21 @@ void rng_arcade_frame(void)
 			fade_bg_word = 0;
 			changed = 1;
 		}
+	}
+	{ /* the arcade's stage-script timing (data: no flush) */
+		const u32 arc = on && rpl_script_arcade();
+		const u32 cur = EE_RAM(u32, SCRIPT_CURSOR);
+		const u16 *want = arc ? s3_arcade : s3_port, *other = arc ? s3_port : s3_arcade;
+		u32 i, is_other = 1;
+		for (i = 0; i < 9u; i++)
+			is_other &= EE_RAM(u16, SCRIPT_S3_ORDER + 2u * i) == other[i];
+		if (is_other && !(cur > SCRIPT_S3_ORDER && cur < SCRIPT_S3_ORDER + 18u))
+			for (i = 0; i < 9u; i++)
+				EE_RAM(u16, SCRIPT_S3_ORDER + 2u * i) = want[i];
+		if (EE_RAM(u16, SCRIPT_S3_WAIT) == (arc ? 0x0E10u : 0x01E0u))
+			EE_RAM(u16, SCRIPT_S3_WAIT) = arc ? 0x01E0u : 0x0E10u;
+		if (EE_RAM(u32, SCRIPT_TABLE_FF2A) == (arc ? SCRIPT_FF2A_PORT : (u32)script_ff2a_arcade))
+			EE_RAM(u32, SCRIPT_TABLE_FF2A) = arc ? (u32)script_ff2a_arcade : SCRIPT_FF2A_PORT;
 	}
 	{ /* kind 18's explosion size, read past the table as the arcade does (data: no flush) */
 		const u16 want = on && rpl_burst_kind18() ? (u16)(EE_RAM(u32, BURST_NEXT) >> 16) : 0u;
