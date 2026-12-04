@@ -65,15 +65,14 @@ Route M1 is the user's Dyne P2 Arcade replay (format 24, 20,508 updates).
 
 ## In progress
 
-- **Rest of Stage 2 on M1.** A full-length PS2 trace playback is running to export Stage 2 past update 2,200 for the
-  MAME comparison (started 2026-12-04 00:25 UTC). Result not in yet.
+- Nothing running. The Stage 2 check ended where the PS2 run ends (see the table below).
 
 ## Left for 1.0
 
 | Item | Criterion | State |
 | --- | --- | --- |
 | Stage 1 vs MAME | 1 | Matches on M1 (one run); seed differs after the boss (6863), play unaffected. Two more runs needed |
-| Stage 2 vs MAME | 1 | First 2,200 updates match on M1; rest of the stage being checked |
+| Stage 2 vs MAME | 1 | M1 matches on every field for all 2,227 updates the PS2 can play: under the new rules the recorded inputs stop fitting and the ship stops moving at update 10214 (Stage 2 + 2,227). The rest of Stage 2 needs a run recorded on the current build |
 | Stages 3 and 5: fixture entry (Stages 2, 4, 6 exist) | 1 | Not started |
 | Stages 3-6 vs MAME | 1 | Not started on current rules (K104 Stage 4 notes on `codex/arcade-even-stage-parity`) |
 | Whole runs end to end in MAME | 2 | Not started; needs runs recorded on the final rules |
