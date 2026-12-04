@@ -55,6 +55,72 @@ Route M1 is the user's Dyne P2 Arcade replay (format 24, 20,508 updates).
 | Noir lockstep against MAME's Black Label | Not started; no Black Label parity work done yet (largest unknown) |
 | Freeze the logic, record the release runs, write up results | After the above |
 
+## Workbench setup (a new session starts here)
+
+The tools are in the repository; the inputs are the user's own files and never go in git. A new cloud session has
+none of the previous session's scratch files, so rebuild in a scratch directory `$S` (here: the session scratchpad).
+
+**From the user (upload each session):**
+
+| File | Put at | Used for |
+| --- | --- | --- |
+| `Ibara (Japan).iso` (SLPM-66301) | `$S/iso/Ibara (Japan).iso` | every build |
+| `ibara.zip` (MAME set: ibara_u4, u2, u23, u24, ibarao/) | `$S/ibara_rom/ibara.zip` | patcher, MAME, `arc_disasm.py` |
+| `ibarablk.zip` | `$S/blk/ibarablk.zip` | KURO build, Noir, Black Label MAME |
+| PS2 BIOS (`ps2-bios-japan.zip`) | `$WORK/ext/pcsx2/build/bin/bios/` | PCSX2 |
+| Memory card with replays (`.mc2` = raw card image) | `$S/sync/M1.card` | `tools/replay_check.py` as is |
+
+**Emulators (build once per container, ~1 h each):**
+
+- MAME (CV1000 only), commit `50a26b443865e03d4fd4f6c0291586fc3918b541`:
+  `git clone https://github.com/mamedev/mame.git && cd mame && git checkout 50a26b44 && make SUBTARGET=cv1k
+  SOURCES=src/mame/cave/cv1k.cpp NOWERROR=1 OPTIMIZE=2 SYMBOLS=0 NO_USE_PORTAUDIO=1 NO_USE_PIPEWIRE=1 -j4`.
+  The binary is `cv1k`; run lockstep with `-nodrc` (the SH-3 interpreter).
+- PCSX2 v1.7.4000 at `$WORK/ext/pcsx2`: `git clone --depth 1 --branch v1.7.4000 --recurse-submodules
+  --shallow-submodules https://github.com/PCSX2/pcsx2.git pcsx2`, then `cmake -S . -B build -G Ninja
+  -DCMAKE_BUILD_TYPE=Release -DQT_BUILD=ON -DUSE_VULKAN=OFF -DWAYLAND_API=OFF -DUSE_SYSTEM_SDL2=ON
+  -DDISABLE_ADVANCE_SIMD=ON && ninja -C build`. Headless use: `tools/pcsx2_session/README.md`. Set `WORK` to the
+  directory holding `ext/`.
+- Python: `pip install capstone` (the disassembly tools).
+
+**Commands (Stage 2 of M1 as the example; change the stage, tick and card for others):**
+
+```sh
+S=/path/to/scratch; I="$S/iso/Ibara (Japan).iso"
+# hooks after any change, then the release patches (the ISO builder refuses to overwrite: delete old outputs)
+python3 scripts/build_ee_hooks.py
+python3 scripts/build_black_label_iso.py "$I" --output $S/kuro.iso                 # no ROM options
+python3 scripts/make_patch.py "$I" $S/kuro.iso --output patcher/ibara_kuro.patch
+python3 scripts/build_black_label_iso.py "$I" --no-noir --output $S/base.iso
+python3 scripts/make_patch.py "$I" $S/base.iso --output patcher/ibara_base.patch
+# check: apply_kuro_patch.py with --ibara-rom --bl-rom == a direct build with both ROMs (cmp); base: --ibara-rom only
+#        against a direct --no-noir --ibara-rom build. Then python3 -m pytest -q tests
+
+# trace disc (test only; afterwards: git checkout ps2/prebuilt/kuro.json && python3 scripts/build_ee_hooks.py)
+python3 research/phase53/build_trace_disc.py "$I" $S/t.iso $S/t.json --bl-rom $S/blk/ibarablk.zip \
+  --ibara-rom $S/ibara_rom/ibara.zip --sync-stage 2 --define RPL_TEST_FORMAT_STAGE=3 \
+  --define RPL_TEST_FREE_RANK [--define RNG_ARCADE_TRACE_SCENE=3u --rng-tick T]
+# PS2 playback (one PCSX2 at a time: replay_check kills PCSX2)
+WORK=$S python3 tools/replay_check.py $S/sync/M1.card $S/t.iso --syms $S/t.json --out $S/out --limit 20600
+# fixture: entry state, input slice, PS2 rows, loader answers
+python3 research/phase53/export_stage.py $S/out/A0.p2s 2 $S/fx --count 2200 --recorded-version 24
+# MAME from the same stage entry (fresh cfg/nvram dirs each run; MAME runs can go in parallel)
+START_STAGE=2 STAGE_STATE=$S/fx/stage.state REPLAY=$S/fx/inputs.txt GATE_MATCH=$S/fx/gates.tsv \
+  MATCH_STAGE_LOADER=1 BATCH_EFFECTS=1 EXTEND_BATCH=1 MAXUPD=2200 OUT=$S/arc.txt \
+  cv1k ibara -nodrc -rompath $S/ibara_rom -cfg_directory $S/cfg -nvram_directory $S/nv -noreadconfig -noplugins \
+  -video none -sound none -nothrottle -skip_gameinfo -autoboot_delay 0 \
+  -autoboot_script research/phase53/arcade_gate_match.lua
+python3 research/phase53/compare_stage.py $S/fx/ps2.txt $S/arc.txt
+```
+
+Stage 1 uses `research/phase49/build_trace_disc.py`, `tools/arcade_trace_ps2.py` and `tools/arcade_sync.lua` with
+`CLEAR_FREE=1 CLEAR_P2=1` (research/phase49 and phase53 READMEs). Debugging tools and the method:
+`research/tools/README.md`.
+
+**Gotchas:** the ISO builder will not overwrite an existing output; never commit ROMs or data read from them; never
+write test data into 0x01D00000-0x01E80000 or 0x01EC0000-0x01EDFFFF; a replay-visible gameplay change needs a new
+replay format and a version gate (`ps2/hooks/rpl.c`); `tools/arcade_sync.lua` options must change nothing when off.
+
 ## Replay formats
 
 Each recording keeps the rules of the format it was made with, so older replays play back as recorded.
