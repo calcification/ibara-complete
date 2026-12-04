@@ -226,6 +226,18 @@ These are the first splits left. Each stage has much more after it (stage length
   breakpoints on 0x0C0AA550 / 0x0C0AA630 / 0x0C0AA710; `RNG_ARCADE_TRACE` on the PS2), then breakpoints on the bursts
   for their callers. Format 34 (`rpl_kill_range`, rng_arcade.c KILL_RANGE_TEST) makes the test `subtype < 72`,
   branch when false. With it N1's Stage 5 matches to update 2835 (the seed splits at 2836).
+- **Stage 5, update 2836 (the stage entry's enemy table, fixed in the harness):** the seed alone differs at 2836-2837,
+  then everything from 2846. In tick 52152 the arcade runs four type-30 bursts (0x0C0AA9D0, from the kind-33 update at
+  0x0C0730A0) for the children in slots 55-58, two of them on screen with a count draw each; the PS2 none. A child
+  bursts when its phase +0xC turns 0, and +0xC is (the parent's +0x50 >> 16) & 3. The parent (slot 54, kind 33
+  subtype 0) adds a falling speed to +0x50 each update (0x0C0A1668), and its spawn (0x0C0713A0, tick 52018) does not
+  write +0x50 (a MAME watchpoint on the whole slot), so it starts from the slot's old value: 0 on the PS2 (left by the
+  recorded game's kind 0x2A), 0x20000 in MAME (left by MAME's own ticks 16 and 1200 before the stage loader). The
+  children's phases ran two ticks apart. Neither side writes it at spawn, so the PS2's rule is the arcade's: the stage
+  entry now carries every slot's +0x50 (`word50`, export_stage.py / arcade_stage_entry.lua), as it carries +0x86 and
+  +0x98. With it N1's Stage 5 matches on every field over all 7784 updates the playback holds (the PS2 leaves the
+  recording there under test rules).
+
 
 - **Stage 4 slowdown, before and after formats 32 and 33.** Two trace discs with `RPL_TEST_FORMAT_STAGE=5
   RPL_TEST_FREE_RANK SLOWDOWN_TRACE SLOWDOWN_TRACE_QUEUE`, one from `4792f17^` (format 31) and one from the current
@@ -262,7 +274,7 @@ These are the first splits left. Each stage has much more after it (stage length
   |---|---|---|
   | 3 (format 33, TAPS) | none to 1835 (game over at 1836) | none |
   | 4 (format 33) | none to 4012 (game over at 4013) | 3954 (rank, transient) |
-  | 5 (format 34) | 2836 | 2846 (all) |
+  | 5 (format 34, word50) | none to 7783 (the end of the playback) | none |
   | 6 | 1928 | 1959 |
 
   The Stage 1 split at 5784 also shows an extra 0x0011F6E8 effect draw and bullet +0x50 differences; it may be the
