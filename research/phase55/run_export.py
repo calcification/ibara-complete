@@ -23,7 +23,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT / "scripts"), str(ROOT / "tools"), str(ROOT / "research/phase53")]
 from p2s_tools import load_ee  # noqa: E402
-from replay_inputs import decode, export_one  # noqa: E402
+from replay_inputs import HELD, decode, export_one  # noqa: E402
 import export_stage  # noqa: E402
 
 TRACE, RING, ROW = 0x01900000, 21000, struct.Struct("<12I")
@@ -102,6 +102,14 @@ def main() -> int:
     (s1 / "ps2.txt").write_text("".join(row_text(u, rows[u]) for u in range(end1) if u in rows))
     export_one("inputs", data, s1)
     (s1 / "gates.tsv").write_text((run / "gates.tsv").read_text())
+    fields, _, _ = decode(data)
+    with (s1 / "taps.tsv").open("w") as f:  # as export_stage.py's: presses between two updates, for MAME's TAPS
+        f.write("update\tside\tbits\ttick\n")
+        for u in range(1, end1):
+            for p in range(2):
+                bits = fields[u][HELD[p] + 1] & fields[u - 1][HELD[p]] & 0xFF
+                if bits and u in rows:
+                    f.write(f"{u}\t{p}\t{bits}\t{rows[u][1] & 0xFFFFFF}\n")
     for stage in range(2, 7):
         scene = stage + 1
         magic, upd = struct.unpack_from("<2I", ram, ENTRY + (stage - 2) * 0x800)
