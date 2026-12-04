@@ -161,6 +161,22 @@ if os.getenv("RNG_OUT") then
   end)
 end
 
+-- TAPS=taps.tsv (research/phase53/export_stage.py; needs -debug -debugger none): the presses the PS2 recording has
+-- without a change in its per-update held word (a button let go and pressed again between two updates). The PS2
+-- playback writes the recorded edge word (+0x24E) at each update; this feed gives the arcade held words only. At the
+-- arcade's edge store (0x0C05AF24, its +0x24D) in the listed tick the bits are ORed in.
+if os.getenv("TAPS") then
+  local dbg = assert(manager.machine.debugger, "TAPS needs -debug -debugger none")
+  for line in io.lines(os.getenv("TAPS")) do
+    local _, side, bits, tick = line:match("^(%d+)%s+([01])%s+(%d+)%s+(%d+)$")
+    if side then
+      dbg:command(string.format("bpset 0c05af24,(r3==%x)&&(d@0c21f880==%x),{r2=r2|%x;g}",
+        0x0C283794 + tonumber(side) * 0x280 + 0x24D, tonumber(tick), tonumber(bits)))
+    end
+  end
+  dbg:command("g")
+end
+
 local file = assert(io.open("tools/arcade_sync.lua", "r"))
 local fixture = file:read("*a")
 file:close()

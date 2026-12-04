@@ -210,23 +210,30 @@ These are the first splits left. Each stage has much more after it (stage length
   draws. Format 33 sends those three calls through rng_arcade.c spawn_stage, which keeps the count with GAME LOGIC
   ARCADE in Arcade mode. Format 32's bullet residue is now Arcade mode only (Noir and Arrange are another program).
 
-  Test: `RPL_TEST_FORMAT_STAGE=5 RPL_TEST_FREE_RANK RPL_TEST_SPAWN_COUNT=1` (the count the arcade holds at Stage 4).
+  Test: `RPL_TEST_FORMAT_STAGE=5 RPL_TEST_FREE_RANK RPL_TEST_SPAWN_COUNT` (takes the PS2's stage starts out of the count at the test's first stage; 1 at Stage 4, as the arcade).
   N1's Stage 4 seed and every other field match from entry to update 4012. The playback leaves the recording there
   (the game ends at 4013 on both: a test from a stage entry cannot follow the recording further). Rank alone differs
   at 3954, 3956, 3958, 3960 and 3962 (0x10 apart, equal again on the odd updates). After the death the PS2 adds rank
   0x10 each update and the arcade 0x20 every other update. Not yet explained.
 
-- **Stage 3, update 1517 (open):** the PS2's player fires a volley two updates early. Fire is held from update 1396
-  on, and both sides fire every 8 updates (1495, 1503, 1511: rank +0x14 each, 2 shots x 10). At 1517 the PS2 takes
-  0x34 (creep 0x10, volley 0x14, new-press bonus 0x10 at 0x0013B410), and the arcade fires at 1519. So the PS2 saw a
-  press edge (player +0x24E bit 0x10; the arcade's +0x24D stays 0). The fire timer is PS2 +0x25F..+0x265 / arcade
-  +0x258..+0x25E (fire function 0x0013B2F0 / 0x0C0623D0, volley 0x0013ACC0 / 0x0C0627D0). The recorded frames
-  without an update end at 1512. The MAME debugger watchpoint on the rank (`wpset 0c27dff8,4,w,...`, the tick
-  condition on 0x0C21F880, which holds the PS2's tick column) gives each rank change's caller.
+- **Stage 3, update 1517 (the comparison's input feed, fixed):** the PS2's player fires a volley two updates early.
+  Fire is held from update 1396 on, and both sides fire every 8 updates (1495, 1503, 1511: rank +0x14 each, 2 shots x
+  10). At 1517 the PS2 takes 0x34 (creep 0x10, volley 0x14, new-press bonus 0x10 at 0x0013B410) and the arcade fires
+  at 1519. The recording itself has the press: its fields for update 1516 hold the edge word +0x24E = 0x10 with the
+  held word 0x10 before and after (the player let go of fire and pressed it again between two updates). The PS2
+  playback writes the recorded +0x24C..+0x255 at each update (rpl.c apply). The MAME feed (arcade_sync.lua) gives the
+  arcade held words only, so its edge routine (0x0C05AF10, once a loop pass, the edge byte +0x24D) saw no press.
+  export_stage.py now writes taps.tsv (each update whose edge word has a bit that was already held, with the PS2
+  row's tick), and arcade_gate_match.lua's TAPS=taps.tsv ORs those bits in at the arcade's edge store 0x0C05AF24 in
+  that tick (a debugger breakpoint: run MAME with `-debug -debugger none`). With it N1's Stage 3 (test rules from
+  Stage 3: `RPL_TEST_FORMAT_STAGE=4`) matches on every field from entry to update 1835 (the game ends at 1836 on
+  both). The fire timer is PS2 +0x25F..+0x265 / arcade +0x258..+0x25E (fire function 0x0013B2F0 / 0x0C0623D0, volley
+  0x0013ACC0 / 0x0C0627D0). The MAME debugger watchpoint on the rank (`wpset 0c27dff8,4,w,...`, the tick condition on
+  0x0C21F880, which holds the PS2's tick column) gave each rank change's caller.
 
   | Stage | Seed split | First split of the other fields |
   |---|---|---|
-  | 3 (format 30) | 1517 | 1517 (score, enemies, bullets, types, rank) |
+  | 3 (format 33, TAPS) | none to 1835 (game over at 1836) | none |
   | 4 (format 33) | none to 4012 (game over at 4013) | 3954 (rank, transient) |
   | 5 | 2769 | 3047 (bullets) |
   | 6 | 1928 | 1959 |

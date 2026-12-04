@@ -1151,8 +1151,11 @@ void rpl_update(void)
 		EE_RAM(u32, 0x01AF0000u) = rpl_stat[0] | 0x80000000u;
 		if (rpl_game_opts() & 1u) /* format 32's game start, late: before Stage 4 no emitter writes +0x51 */
 			rng_arcade_bullet_residue();
-#ifdef RPL_TEST_SPAWN_COUNT /* TEST: format 33's spawn count at this stage (the arcade's, from its dump) */
-		EE_RAM(u8, 0x0044C380u + 0x27Cu) = RPL_TEST_SPAWN_COUNT;
+#ifdef RPL_TEST_SPAWN_COUNT /* TEST: format 33's spawn count at this stage: without the PS2's stage starts 2.. */
+		{
+			const u32 extra = EE_RAM(u8, 0x00338E9Cu) - 2u, at = 0x0044C380u + 0x27Cu;
+			EE_RAM(u8, at) = EE_RAM(u8, at) > extra ? EE_RAM(u8, at) - extra : 1u;
+		}
 #endif
 	}
 #endif

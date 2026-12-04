@@ -142,6 +142,16 @@ def export_stage(state, stage, count, out, recorded_version, ram=None, row_at=No
                 stream.write(f"{draw_tick}\t{ra - 8:08x}\t{after:08x}\t{arg:08x}\n")
     words = [(row[HELD[0]], row[HELD[1]]) for row in fields[update:update + count]]
     (out / "inputs.txt").write_text(f"mode arcade\nupdates {count}\n" + "".join(f"R {n} {a} {b}\n" for n, (a, b) in runs(words)))
+    # presses with no change in the per-update held word (let go and pressed again between two updates): the PS2
+    # playback writes the recorded edge word (+0x24E, the field after the held word), MAME gets them through TAPS.
+    # "update side bits tick": the PS2 row's tick, the arcade's 0x0C21F880 in that update
+    with (out / "taps.tsv").open("w") as stream:
+        stream.write("update\tside\tbits\ttick\n")
+        for offset in range(1, count):
+            for p in range(2):
+                bits = fields[update + offset][HELD[p] + 1] & fields[update + offset - 1][HELD[p]] & 0xFF
+                if bits:
+                    stream.write(f"{offset}\t{p}\t{bits}\t{int(trace[offset].split()[3])}\n")
     print(f"Stage {stage}, P{side + 1}, route update {update}, native tick {tick}, {count} inputs, {data['pod_count'][0]} pods")
 
 
