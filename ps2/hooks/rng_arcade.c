@@ -82,6 +82,7 @@ u32 rpl_rng_wide(void);
 u32 rpl_burst_kind18(void);
 u32 rpl_left_full(void);
 u32 rpl_part_window(void);
+u32 rpl_kill_range(void);
 u32 rpl_burst_alloc(void);
 u32 rpl_bg_single(void);
 u32 rpl_script_arcade(void);
@@ -521,6 +522,18 @@ static const u32 part_arcade[3] = {0x00000000u, 0x0080802Du, 0x00000000u};
 #define PIERCE_KILL 0x0012B5B4u
 #define PIERCE_PORT 0x00000000u   /* nop */
 #define PIERCE_ARCADE 0x1000FF6Eu /* b 0x0012B370 */
+
+/* The death handler of enemy kinds 33 and 34 (0x00187BD0, arcade 0x0C072800) by subtype +8: the arcade's switch sends
+ * 63..71 to a rand_n(4) branch (0x0C072C10: a particle, a debris spray or an item burst, each with its draws) and 72 on
+ * to the default (0x0C072D00). The port tests `subtype < 63` and then `subtype < 71` (0x00187D98) where it means
+ * `subtype > 71`, so 63..70 take the default (no draw) and 71 on the rand(4) branch (0x0018E8B0). Route N1 Stage 5
+ * update 2769: slot 15 (kind 33, subtype 63) dies on both, the arcade spawns its particle and two bursts (38 draws), the
+ * PS2 none. With GAME LOGIC ARCADE the test is `subtype < 72`, branch when false. Replay format 34 (rpl_kill_range). */
+#define KILL_RANGE_TEST 0x00187D98u
+#define KILL_RANGE_PORT0 0x28A30047u   /* slti v1,a1,71 */
+#define KILL_RANGE_PORT1 0x146000A4u   /* bnez v1,0x00188030 */
+#define KILL_RANGE_ARCADE0 0x28A30048u /* slti v1,a1,72 */
+#define KILL_RANGE_ARCADE1 0x106000A4u /* beqz v1,0x00188030 */
 
 /* The stage opening's 30-update fade (0x0013BFA0, the loader's) calls the background-event interpreter 0x00115620
  * (0x0013C0A4) after the main update's call (0x0012E64C), so the port runs it twice an update there; the arcade runs
@@ -1094,6 +1107,17 @@ void rng_arcade_frame(void)
 			EE_RAM(u32, PIERCE_KILL) = want;
 			changed = 1;
 		}
+	}
+	{ /* kinds 33 and 34: subtypes 63..71 die through the rand(4) branch */
+		const u32 arc = on && rpl_kill_range();
+		const u32 at[2] = {KILL_RANGE_TEST, KILL_RANGE_TEST + 4u};
+		const u32 port[2] = {KILL_RANGE_PORT0, KILL_RANGE_PORT1}, arcade[2] = {KILL_RANGE_ARCADE0, KILL_RANGE_ARCADE1};
+		u32 i;
+		for (i = 0; i < 2u; i++)
+			if (EE_RAM(u32, at[i]) == (arc ? port[i] : arcade[i])) {
+				EE_RAM(u32, at[i]) = arc ? arcade[i] : port[i];
+				changed = 1;
+			}
 	}
 	{ /* the stage opening fade runs only the main script */
 		const u32 w = EE_RAM(u32, FADE_BG_CALL);
