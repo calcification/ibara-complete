@@ -71,6 +71,7 @@ These fixes change only research/phase53's stage-entry fixture. None of them is 
 | Kind-3 item level 0x0C392D78 (PS2 0x00338E5C) carried over | 0x0C06BA60 raises it, and new kind-3 items take it | N1 Stage 2: 1202 → 1581 |
 | `MATCH_TICK=1` (`arcade_sync.lua` and the entry fixture): the arcade's gameplay tick set to the PS2's | The list-B shot collision (PS2 0x0012B2D0, arcade 0x0C05EAA0) checks one player per update by tick parity. With the ticks out of step, a shot hit an enemy an update early. | N1 Stage 4: 344 → 914 |
 | The type-75 event counter +0x98 carried over in each enemy slot (`counter3`) | Like +0x9B and +0x9E, the slot's factory does not reset it. Slot 1 had 28 on the PS2 and 19 on the arcade. | N1 Stage 5: 1680 → 2769 (with `MATCH_TICK`) |
+| Each pod's formation code carried over (`pod_code`: PS2 player +0x26A + pod, arcade +0x262 + pod) | Code 2 holds a pod at a fixed angle (the pod handlers 0x00134250 and 0x0C066A20, table $gp-32024 on the PS2). N1 enters Stages 3 and 6 with the middle pod on code 2. Without it, the arcade's middle pod followed the stick from 0x30 to 0, and its list-B shots left at angle 8 instead of 6. | N1 Stage 6: 788 → 1928 |
 
 `MATCH_TICK` is off by default and changes nothing when off.
 
@@ -140,12 +141,7 @@ These are the first splits left. Each stage has much more after it (stage length
   emulating the old double layer pass.
 - **Stage 3, update 791 (after format 30):** at tick 19101 the arcade's type-50 enemy in slot 2 (spawned at 19091)
   fires a bullet when its counter byte +0x9F reaches 10. The PS2 fires nothing. Being checked with a PS2 dump.
-- **Stage 6, update 788:** the PS2's list-B fire 0x001339F0 draws rand(4) at 0x00133AF0 at tick 64679, and the arcade
-  does not. Two things gate that draw:
-  - the player byte at 0x0044C5DF + player × 0x290 (+0x25F);
-  - the free-slot check 0x0012D050(player, group, 1, 6).
-
-  A small dump at tick 64675 decides which.
+- **Stage 6, update 1928** (788 before the pod codes were carried over): not analysed.
 
 ## Replays and stages
 

@@ -115,6 +115,12 @@ function entry.open(space, number, path, addr)
         for i, value in ipairs(state.weapon) do
             space:write_u8(player+0x264+i,value)
         end
+        -- each pod's formation code (PS2 +0x26A + pod, arcade +0x262 + pod; the pod handlers 0x00134250 and
+        -- 0x0C066A20): code 2 holds a pod at a fixed angle. Without it, N1 Stage 6's middle pod followed the stick on
+        -- the arcade and stayed at 0x30 on the PS2, and its list-B shots left at angle 8 instead of 6 (update 788).
+        for i, value in ipairs(state.pod_code or {}) do
+            space:write_u8(player+0x261+i,value)
+        end
         for index=0,2 do
             local record = state["pod"..index]
             local target = PODS + (side-1)*0x90 + index*0x30

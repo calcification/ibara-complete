@@ -62,6 +62,7 @@ def export_stage(state, stage, count, out, recorded_version, ram=None, row_at=No
         "fire": tuple(ram[player + 0x25F:player + 0x266]),
         "pod_count": (ram[player + 0x27B],),
         "weapon": tuple(ram[player + 0x26D:player + 0x270]),
+        "pod_code": tuple(ram[player + 0x26A:player + 0x26D]),  # each pod's formation code (the pod handler 0x00134250)
         "invincible": (ram[player + 0x27A],),
         "script": (script,), "scroll": (scroll,),
     }

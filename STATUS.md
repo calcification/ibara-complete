@@ -84,7 +84,7 @@ Route M1 is the user's Dyne P2 Arcade replay (format 24, 20,508 updates).
   - Stage 3: 791 (752 before format 30).
   - Stage 4: 914.
   - Stage 5: 2769.
-  - Stage 6: 788.
+  - Stage 6: 1928 (788 before the entry fixture carried the pods' formation codes).
 
   Each split is described in the phase 55 README.
 
@@ -95,7 +95,7 @@ Route M1 is the user's Dyne P2 Arcade replay (format 24, 20,508 updates).
 | Stage 1 vs MAME | 1 | Matches on M1 (one run); seed differs after the boss (6863), play unaffected. Enemy count and type sum differ for updates 331-332 only (the PS2 spawns two opening enemies in one update, the arcade one update apart), not yet explained. Two more runs needed |
 | Stage 2 vs MAME | 1 | M1 matches on every field for all 2,227 updates the PS2 can play: under the new rules the recorded inputs stop fitting and the ship stops moving at update 10214 (Stage 2 + 2,227). The rest of Stage 2 needs a run recorded on the current build |
 | Stages 3 and 5: fixture entry (Stages 2, 4, 6 exist) | 1 | Done: research/phase55 `run_export.py` makes an entry fixture for each of Stages 2-6 from one playback |
-| Stages 3-6 vs MAME | 1 | First splits on N1 (phase 55): Stage 3 at 791 (752 before format 30), Stage 4 at 914, Stage 5 at 2769, Stage 6 at 788 (list-B fire's rand(4) at tick 64679) |
+| Stages 3-6 vs MAME | 1 | First splits on N1 (phase 55): Stage 3 at 791 (752 before format 30), Stage 4 at 914, Stage 5 at 2769, Stage 6 at 1928 (788 before the fixture carried the pod codes) |
 | Whole runs end to end in MAME | 2 | Not started; needs runs recorded on the final rules |
 | Slowdown vs MAME, update by update | 3 | Measured on lockstep runs (research/phase54). Format 28 fixed SLOWDOWN ARCADE's upload schedule origin (it started at a stage's first prediction, 353 / 498 updates late): M1 Stage 1 99.71% of updates agree (held refreshes 65 PS2 / 72 arcade), Stage 2 99.31% (58 / 46), no extra PS2 slowdown events. N1 (phase 55): Stage 1 100% over 5288 updates (no holds either side), Stage 4 99.76% (18 / 18), Stage 5 99.86% (28 / 25), no extra PS2 events. Remaining: the model's own error (bias about -0.2 ms on M1, +0.2 to +0.6 ms on N1 Stages 4-5); Stages 2, 3 and 6 not measured past their splits |
 | PCB input player built, tested, PCB runs captured | 3, 4 | PC side checked in MAME; hardware not built or tested |
