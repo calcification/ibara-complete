@@ -29,6 +29,8 @@ RAM to avoid with these defines:
 - The stage data reaches 0x01650000 from Stage 2. A dump window there stopped the game at update 8032.
 - `RNG_ARCADE_TRACE` uses 0x01AA0000 and 0x01AD0000, so `RNG_ARCADE_DUMP_SMALL` refuses to build with it.
 - The ring trace uses 0x01900000-0x019F6180.
+- In Stage 4 (N1, tick 31221) the `RNG_ARCADE_DUMP_SMALL` window at 0x01AA0000 came back overwritten. It still works in
+  Stage 3.
 
 ## Finding 1: the stage opening fade ran the background layers twice (format 29)
 
@@ -171,7 +173,8 @@ These are the first splits left. Each stage has much more after it (stage length
   | 5 | 2769 | 3047 (bullets) |
   | 6 | 1928 | 1959 |
 
-  None of these is analysed yet.
+  Stage 4's 953: the PS2 scores 10 points in update 952 that the arcade does not (100283 → 100293), so one shot
+  hits there only on the PS2. Both then add 1010 in update 953. The others are not analysed yet.
 
 ## Replays and stages
 
