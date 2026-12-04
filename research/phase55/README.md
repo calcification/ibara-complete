@@ -237,6 +237,17 @@ These are the first splits left. Each stage has much more after it (stage length
   entry now carries every slot's +0x50 (`word50`, export_stage.py / arcade_stage_entry.lua), as it carries +0x86 and
   +0x98. With it N1's Stage 5 matches on every field over all 7784 updates the playback holds (the PS2 leaves the
   recording there under test rules).
+- **Stage 6, update 1928 (fixed, format 35):** every field matches, but from 1928 the seed is 6 draws ahead on the
+  PS2. The draw logs (MAME seed watchpoint, `RNG_ARCADE_TRACE` on the PS2) are the same LCG chain, so only the count
+  per update differs: grouped by caller, the PS2's update holds 7 triplets from the spark burst 0x0011FB60 (draws at
+  0x0011FC3C/50/60) where the arcade's 0x0C0AAFE0 makes 5 (0x0C0AB076/84/8E). The burst is the last call in the death
+  handler of enemy kind 64 (0x00191650, table 0x00205D30 entry 64; arcade 0x0C0759E0). The arcade calls it as
+  (x, y, type +0xB0, count +0xA9) with a fifth argument, 12, that the burst does not read (0x0C075B76); the port as
+  (x, y, type +0xA9, count 12), so the count is n / 2 + 1 + (draw x n >> 16) with n = 12, not +0xA9 (8 or 9 here).
+  The seed offset changed later draws' outcomes, and rank split at 1959. Format 35 (`rpl_spark_args`, rng_arcade.c
+  SPARK_TYPE) loads +0xB0 and +0xA9 (unsigned) at 0x001916C4 and in the jal's delay slot 0x001916D4. The other four
+  calls of 0x0011FB60 pass (type, size x 2) as the arcade's. With it N1's Stage 6 matches to update 3238; the seed
+  alone splits at 3239 (610 draws on the PS2, 533 on the arcade).
 
 
 - **Stage 4 slowdown, before and after formats 32 and 33.** Two trace discs with `RPL_TEST_FORMAT_STAGE=5
@@ -275,7 +286,7 @@ These are the first splits left. Each stage has much more after it (stage length
   | 3 (format 33, TAPS) | none to 1835 (game over at 1836) | none |
   | 4 (format 33) | none to 4012 (game over at 4013) | 3954 (rank, transient) |
   | 5 (format 34, word50) | none to 7783 (the end of the playback) | none |
-  | 6 | 1928 | 1959 |
+  | 6 (format 35) | 3239 | none to 3298 (the end of the playback) |
 
   The Stage 1 split at 5784 also shows an extra 0x0011F6E8 effect draw and bullet +0x50 differences; it may be the
   same cause (format 32 applies from the game start).
