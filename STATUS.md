@@ -69,7 +69,8 @@ attract demo's leftovers, research/phase49 "Update 1900"). Both are only settled
 | 12-04 | Claude | next commit after `d59e3be` | Format 31: SLOWDOWN ARCADE streams Stage 6's boss textures from its FF0C request, as the arcade does; N1 Stage 6 slowdown 94.60% -> 99.56% of updates agree (phase 55) |
 | 12-04 | Claude | `4792f17` | Format 32: RNG ARCADE starts each game with the bullets' emitter counters (+0x51) as the arcade's boot copy leaves them, read from the user's ibara_u4; N1 Stage 4 first split 914 -> 3953 (phase 55) |
 | 12-04 | Claude | `e7a4719` | Format 33: GAME LOGIC ARCADE does not count a stage start as a player spawn (+0x27C, the death drop's item sets); format 32 Arcade mode only; N1 Stage 4 seed matches to its end (phase 55) |
-| 12-04 | Claude | (this commit) | Stage comparisons feed MAME the recording's between-update presses (taps.tsv, TAPS); N1 Stage 3 matches to its end (phase 55) |
+| 12-04 | Claude | `5b169b5` | Stage comparisons feed MAME the recording's between-update presses (taps.tsv, TAPS); N1 Stage 3 matches to its end (phase 55) |
+| 12-04 | Claude | `21b76dd` | Format 34: GAME LOGIC ARCADE sends enemy kinds 33/34 of subtype 63..71 through their rand(4) death branch, as the arcade's switch; N1 Stage 5 split 2769 -> 2836 (phase 55) |
 
 Route M1 is the user's Dyne P2 Arcade replay (format 24, 20,508 updates).
 

@@ -216,6 +216,17 @@ These are the first splits left. Each stage has much more after it (stage length
   at 3954, 3956, 3958, 3960 and 3962 (0x10 apart, equal again on the odd updates). After the death the PS2 adds rank
   0x10 each update and the arcade 0x20 every other update. Not yet explained.
 
+- **Stage 5, update 2769 (fixed, format 34):** enemy slot 15 (kind 33, subtype 63, 1 HP) dies at tick 52085 on both
+  sides. The arcade's death handler for kinds 33 and 34 (0x0C072800, through the table 0x0C1D97A8 from 0x0C0A0838)
+  switches on subtype - 1 (71 cases): 63..71 go to 0x0C072C10, a rand_n(4) branch (case 0: the particle 0x0C0AB240
+  with type 2, which spawns an effect and runs the bursts 0x0C0AABB0 and 0x0C0AAFE0: 38 draws here). The port's
+  handler (0x00187BD0, table 0x00205D30 from 0x00127AB0) tests `subtype < 63`, then `subtype < 71` (0x00187D98) for
+  the default (0x00188030, no draw), so 63..70 never reach its rand(4) branch (0x0018E8B0) and 71 on do. Found with
+  per-tick dumps of the effect pool (identical at the tick's start), a log of every allocation on both sides (MAME
+  breakpoints on 0x0C0AA550 / 0x0C0AA630 / 0x0C0AA710; `RNG_ARCADE_TRACE` on the PS2), then breakpoints on the bursts
+  for their callers. Format 34 (`rpl_kill_range`, rng_arcade.c KILL_RANGE_TEST) makes the test `subtype < 72`,
+  branch when false. With it N1's Stage 5 matches to update 2835 (the seed splits at 2836).
+
 - **Stage 4 slowdown, before and after formats 32 and 33.** Two trace discs with `RPL_TEST_FORMAT_STAGE=5
   RPL_TEST_FREE_RANK SLOWDOWN_TRACE SLOWDOWN_TRACE_QUEUE`, one from `4792f17^` (format 31) and one from the current
   code (`RPL_TEST_SPAWN_COUNT` too), each against the same probed MAME Stage 4 run (`-drc`, `IBARA_DRC_FLUSH=1`,
@@ -251,7 +262,7 @@ These are the first splits left. Each stage has much more after it (stage length
   |---|---|---|
   | 3 (format 33, TAPS) | none to 1835 (game over at 1836) | none |
   | 4 (format 33) | none to 4012 (game over at 4013) | 3954 (rank, transient) |
-  | 5 | 2769 | 3047 (bullets) |
+  | 5 (format 34) | 2836 | 2846 (all) |
   | 6 | 1928 | 1959 |
 
   The Stage 1 split at 5784 also shows an extra 0x0011F6E8 effect draw and bullet +0x50 differences; it may be the
