@@ -248,6 +248,14 @@ These are the first splits left. Each stage has much more after it (stage length
   SPARK_TYPE) loads +0xB0 and +0xA9 (unsigned) at 0x001916C4 and in the jal's delay slot 0x001916D4. The other four
   calls of 0x0011FB60 pass (type, size x 2) as the arcade's. With it N1's Stage 6 matches to update 3238; the seed
   alone splits at 3239 (610 draws on the PS2, 533 on the arcade).
+- **Stage 6, update 3239 (the stage entry's spawn count, fixed in the harness):** the player dies. A death drops
+  (spawn count / 3 + 1) item sets (PS2 0x00139470, arcade 0x0C064A98), each a loop of three rand_n pairs and the call
+  0x0C06B7E2 (7 draws). The PS2 dropped two sets and the arcade one, and every burst after them in the update read
+  shifted draws (the particle 0x0C0AB240's bursts 42 / 84 on the arcade, 37 / 114 on the PS2). The stage entry did not
+  carry the count (PS2 +0x27C, arcade +0x26B), so MAME kept its loader's. N1 enters Stage 6 with 3 (the join and the
+  deaths in Stages 4 and 5, with `RPL_TEST_SPAWN_COUNT`), and the arcade would hold the same. The stage entry now
+  carries it (`spawns`, export_stage.py / arcade_stage_entry.lua). With it N1's Stage 6 matches on every field over
+  all 3299 updates the playback holds.
 
 
 - **Stage 4 slowdown, before and after formats 32 and 33.** Two trace discs with `RPL_TEST_FORMAT_STAGE=5
@@ -286,7 +294,7 @@ These are the first splits left. Each stage has much more after it (stage length
   | 3 (format 33, TAPS) | none to 1835 (game over at 1836) | none |
   | 4 (format 33) | none to 4012 (game over at 4013) | 3954 (rank, transient) |
   | 5 (format 34, word50) | none to 7783 (the end of the playback) | none |
-  | 6 (format 35) | 3239 | none to 3298 (the end of the playback) |
+  | 6 (format 35, spawns) | none to 3298 (the end of the playback) | none |
 
   The Stage 1 split at 5784 also shows an extra 0x0011F6E8 effect draw and bullet +0x50 differences; it may be the
   same cause (format 32 applies from the game start).

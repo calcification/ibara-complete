@@ -73,6 +73,7 @@ attract demo's leftovers, research/phase49 "Update 1900"). Both are only settled
 | 12-04 | Claude | `21b76dd` | Format 34: GAME LOGIC ARCADE sends enemy kinds 33/34 of subtype 63..71 through their rand(4) death branch, as the arcade's switch; N1 Stage 5 split 2769 -> 2836 (phase 55) |
 | 12-04 | Claude | `0c48477` | Stage entry carries the enemy slots' leftover +0x50 into MAME (kind 33's phase source); N1 Stage 5 matches on every field to the playback's end (7784 updates) (phase 55) |
 | 12-04 | Claude | `5c7b9af` | Format 35: GAME LOGIC ARCADE gives enemy kind 64's death sparks the arcade's type (+0xB0) and count (+0xA9); N1 Stage 6 split 1928 -> 3239 (phase 55) |
+| 12-04 | Claude | `0020869` | Stage entry carries the player's spawn count into MAME (a death's item sets); N1 Stage 6 matches on every field over the 3299-update playback (phase 55) |
 
 Route M1 is the user's Dyne P2 Arcade replay (format 24, 20,508 updates).
 
