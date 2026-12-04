@@ -1,7 +1,7 @@
 # Phase 55: a whole Arcade run against MAME (Claude, 4 December 2026)
 
 The run is the N1 card (`BISLPM-66301RA2612041351`): replay format 28, 86,180 updates, score 365,499, all six stages
-of Arcade under GAME LOGIC ARCADE and SLOWDOWN ARCADE. It plays to its end on the format-29 disc. The aim was to find
+of Arcade under GAME LOGIC ARCADE and SLOWDOWN ARCADE. It plays to its end on the format-29 and format-30 discs. The aim was to find
 every place where the PS2's game or its slowdown differs from the arcade's on the same inputs, stage by stage.
 
 ## How a whole run is compared
@@ -109,8 +109,27 @@ was compared over its first 1677 updates.
 | 1 | 5288 | 100% | 0 / 0 | 0.48 ms |
 | 4 | 834 | 99.76% | 18 / 18 (17 both), 1 event, matched | 0.65 ms, +0.59 |
 | 5 | 2172 | 99.86% | 28 / 25 (25 both), 1 event, matched | 0.52 ms, +0.21 |
+| 3 | 264 (to the split at 791, format 30) | 100% | 0 / 0 | 0.63 ms, +0.53 |
+| 6 | 1353 (to the split at 1928) | 94.60% | 0 / 73 (4 arcade events, none on the PS2) | 1.25 ms, -0.36 |
 
 No PS2 hold event appeared without an arcade one.
+
+**Stage 6 is short of the arcade's graphics streaming.** The 73 arcade holds all fall on updates where the arcade's
+loader 0x0C04FE40 uploads a block, every 7 updates. These updates cost 17-18.5 ms against the PS2's predicted 10-11 ms.
+A PC-sampled run (`IBARA_PROBE_SAMPLE=512`) puts 1.3 ms of CPU in 0x0C04FE40 on those updates only. The rest is the
+upload itself.
+
+On N1 the arcade streams every 7 updates over updates 654-815 (24 uploads) and 836-1452 (89 uploads). SLOWDOWN
+ARCADE's schedule (`arcade_upload_runs.h`, scene 7) has only {665, 7, 17} and {823, 3, 2} there. It was made from
+research/phase22's Stage 6 run, a Garden run that starts at Stage 6. So Stage 6's streaming is not fixed to the stage
+clock as Stage 1's is. Either it depends on the play, or the Stage 6 reference run was not representative.
+
+Next steps:
+- Make the arcade's AREA log for N1 Stage 6 under the PS2's loader gates.
+- Rebuild the scene-7 runs with `upload_schedule.py --gated`. This changes SLOWDOWN ARCADE, so it needs a new replay
+  format.
+- Better, find what starts 0x0C04FE40's stream (its state byte 0x0C21CA14) and drive the PS2's upload cost from the
+  same event.
 
 The updates that differ:
 - Stage 4 has 2: update 377, where the PS2 predicted 16.67 ms and held but the arcade measured 15.97 ms; and update
@@ -149,4 +168,7 @@ A replay is one input stream from the first update to the last, with no per-stag
 its own format's rules, so it reaches its end. Inputs only stop fitting when an old recording is tested under newer
 rules (`RPL_TEST_*`), which is a test-only situation. The per-stage entry fixtures (research/phase53, `run_export.py`)
 already separate a run by stage for testing. `RPL_TEST_FORMAT_STAGE` plays from a given stage on under the current
-format.
+format. With format 30 from Stage 3, N1 leaves its recording at update 18944 (1144 updates into Stage 3).
+The enemy timing has changed there, and the recorded inputs no longer fit. The stage
+before that still compares, and the loader gates and rank deltas of the recording are the old format's, so such tests
+need `RPL_TEST_FREE_RANK` and allowance for gates.
