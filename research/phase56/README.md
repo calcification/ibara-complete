@@ -8,11 +8,13 @@ first split later in the same run.
 
 ## Recording a run (the player)
 
-MAME 0.289 (the release; the CPU options at their defaults: the SH-4 recompiler on), the original Ibara set
-(`ibara`, ver 2005/03/22 MASTER VER., '06.3.7), fresh settings: an empty nvram and cfg folder, the default DIP switches.
+MAME 0.289 (the release; the CPU options at their defaults: the SH-3 recompiler on), the original Ibara set
+(`ibara`, ver 2005/03/22 MASTER VER., '06.3.7), the default DIP switches, an empty cfg folder, and an nvram folder in
+which the game has booted once (its saved EEPROM; see Checking). The version matters: later MAME runs the CV1000 screen
+at 60.0184 Hz instead of 60.024 Hz and has other SH-3 timing, so a run made on one version does not replay on another.
 
 ```sh
-mame ibara -nvram_directory nv_fresh -cfg_directory cfg_fresh -autoboot_script mame_record.lua -record run1.inp
+mame ibara -nvram_directory nv -cfg_directory cfg_fresh -autoboot_script mame_record.lua -record run1.inp
 ```
 
 Insert a coin, start, play. Quit with Esc when done; `ibara_run_<date>_<time>.txt` is then in MAME's working folder
@@ -23,19 +25,30 @@ DIP switches). The script writes nothing into the game.
 
 ## Checking a run (here)
 
+On MAME 0.289 (`make SUBTARGET=cv1k SOURCES=src/mame/cave/cv1k.cpp,src/mame/cave/cv1k_v_blit0.cpp,...,
+src/mame/cave/cv1k_v_blit8.cpp ...` at tag `mame0289`: that release keeps the blitter in nine more files), with an
+nvram folder made by booting once (`mame ibara -nvram_directory NV -seconds_to_run 60`, then a copy of NV per check):
+
 ```sh
-IBARA_LOG=run.txt OUT=check.txt mame ibara -nvram_directory EMPTY -cfg_directory EMPTY -noreadconfig \
+IBARA_LOG=run.txt OUT=check.txt mame ibara -nvram_directory NV_COPY -cfg_directory EMPTY -noreadconfig \
   -autoboot_delay 0 -autoboot_script tools/mame_playlog.lua
+mame ibara -nvram_directory NV_COPY2 -cfg_directory EMPTY -noreadconfig -input_directory DIR -playback run1.inp \
+  -exit_after_playback -autoboot_script tools/mame_record.lua   # IBARA_REC=play.txt: compare with run.txt
 ```
 
-feeds the logged ports frame by frame and checks every frame's scene, tick, seed, scores and rank. The recompiler
-must be on, as when recorded: a log made with it replays exactly with it (a 6,677-frame test log, coin to Stage 1
-update 3,895: every frame) and differs from the second frame on without it (`-nodrc` runs other timing). Per-update
-comparisons (arcade_sync.lua's feed, one update's inputs at a time) do not depend on that timing.
+The first feeds the logged ports frame by frame and checks every frame's scene, tick, seed, scores and rank; the second
+plays MAME's own recording and logs it again. The recompiler must be on, as when recorded (`-nodrc` runs other timing).
+Per-update comparisons (arcade_sync.lua's feed, one update's inputs at a time) do not depend on that timing.
+
+Run 1 (2026-12-04: coin, Stage 1, 2, to Stage 3, 32,366 frames): both match every frame. Two things had to match the
+player's MAME first. The version: on a later build the boot already runs 10 to 21 frames ahead by frame 95, and
+`-playback` stops at frame 1 (its frame times differ). The nvram: in an empty folder the game spends its first boot
+setting up its EEPROM, the boot looks the same (scene, tick and seed match to frame 990) but the coin at frame 984 is
+ignored (a coin at frame 2000 is taken); with a folder in which the game has booted once it is taken at 984 as it was.
 
 ## Status
 
-- `tools/mame_record.lua`, `tools/mame_playlog.lua`: done (test above).
+- `tools/mame_record.lua`, `tools/mame_playlog.lua`: done; run 1 checked (above).
 - Next: from a checked run, the per-update inputs (with presses between updates, as TAPS), the arcade's loader
   answers per update, its state at each stage entry, and its per-update rows; a converter to a PS2 REPLAY.DAT in a
   memory card image; a test playback that starts the PS2 from the arcade's Stage 1 state and follows the arcade's
