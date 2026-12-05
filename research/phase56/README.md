@@ -116,6 +116,13 @@ ignored (a coin at frame 2000 is taken); with a folder in which the game has boo
   there: `mame_to_replay.py --ibara-rom` reads them from the set as the patcher does. RPL_XTRACE_COMBAT takes
   -D COMBAT_ENEMY_FROM=n (skip the first n enemy slots) and -D COMBAT_RAW (five whole enemy records and the start
   of both player records). Run 1 (card R1n, r73 trace disc) matches through update 16,008 (18,541 played).
+- At 16,009 the player dies and continues. The death update sets rank to 0xDFFFF0 and every frame of the continue
+  screen takes the time creep (0x10), on both. The arcade accepts Start on the frame that has it pressed (score 1)
+  and updates on the next; the PS2 accepts it a frame later (RPL_XTRACE_FRAMES: per frame, the countdown
+  0x00338EA4 runs on through the replayed press and drops to 0 in the frame after), so it took one more step.
+  Format 44 (RANK ARCADE): when the countdown has dropped to 0 since the last frame, the step that frame took is
+  given back. Row 16,009 itself differs (x, score): the arcade's row is read before its continue frames. Run 1
+  (card R1o) matches through 16,421; at 16,422 the PS2 fires a bullet an update early, with one more draw.
 - Run 2 (all six stages and the ending, 83,611 frames): plays back to frame 9,657 (Stage 2) on this MAME; at 9,658
   the player's game skipped a refresh this one did not (an update that only just fit). The .inp's frame times are
   regular. `research/phase56/mame_follow.lua` sets the main loop's refresh wait (0x0C04A0A4) from the log, but it
