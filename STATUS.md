@@ -76,7 +76,7 @@ attract demo's leftovers, research/phase49 "Update 1900"). Both are only settled
 | 12-04 | Claude | `0020869` | Stage entry carries the player's spawn count into MAME (a death's item sets); N1 Stage 6 matches on every field over the 3299-update playback (phase 55) |
 | 12-05 | Claude | `a6b93d4` | Format 36: RNG ARCADE starts each game with the list-B shots' spark counters (+0x30) from the arcade's boot copy (patcher IBARA-GRID-04) (phase 55) |
 | 12-05 | Claude | `0a4331b` | Format 37: GAME LOGIC ARCADE drops the port's extra rand in a list-B shot's turn after a hit; N1 Stage 1 matches on every field to the Stage 2 entry (6454 updates) (phase 55) |
-| 12-05 | Claude | GSMERGE | OPTION > GAME SETTING: RANK folds into GAME LOGIC (two rows: GAME LOGIC, SLOWDOWN); new games and recordings set the rank bit from GAME LOGIC, older recordings play as recorded |
+| 12-05 | Claude | `75a6c02` | OPTION > GAME SETTING: RANK folds into GAME LOGIC (two rows: GAME LOGIC, SLOWDOWN); new games and recordings set the rank bit from GAME LOGIC, older recordings play as recorded |
 
 Route M1 is the user's Dyne P2 Arcade replay (format 24, 20,508 updates).
 
