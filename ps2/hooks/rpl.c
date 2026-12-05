@@ -1215,7 +1215,11 @@ u32 rpl_pad(u32 port, u32 buttons)
 			u32 *w = (u32 *)0x01A00000u + n++ * 4u;
 			w[0] = rpl_stat[0];
 			w[1] = EE_RAM(u32, RANK);
+#ifdef RPL_XTRACE_FRAMES_FC
+			w[2] = EE_RAM(u32, FRAMES);
+#else
 			w[2] = EE_RAM(u32, TICK);
+#endif
 			w[3] = (gap_left & 0xFFu) | (EE_RAM(u32, 0x00338EA4u) & 0xFFFFu) << 8 | (EE_RAM(u32, PS2_PLAYER_BASE + PS2_PLAYER_SCORE) == 1u) << 31;
 		}
 	}
