@@ -254,17 +254,17 @@ u32 rpl_auto_bomb(u32 mode, u32 live)
 	return live;
 }
 
-extern u32 opt_rng_arcade, opt_rank_arcade, opt_slowdown_arcade; /* game_options.c */
+extern u32 opt_rng_arcade, opt_slowdown_arcade; /* game_options.c: GAME LOGIC, SLOWDOWN */
 void rng_arcade_bullet_residue(void); /* rng_arcade.c */
 void rng_arcade_shot_residue(void);   /* rng_arcade.c */
 /* OPTION > GAME SETTING as the current game uses it (bit 0 RNG, 1 RANK, 2 SLOWDOWN; 1 = ARCADE): a playback uses the
- * recording's (PS2 for recordings before format 12), every other game the live settings. For the rank and slowdown
- * rules that read RANK and SLOWDOWN. */
+ * recording's (PS2 for recordings before format 12), every other game the live settings. GAME LOGIC sets bits 0 and 1
+ * (they were two options before; a recording keeps whatever it holds). */
 u32 rpl_game_opts(void)
 {
 	if (play_pending || cur == RPL_PLAY)
 		return HEAD->version >= 12u ? HEAD->game_opts : 0u;
-	return opt_rng_arcade | opt_rank_arcade << 1 | opt_slowdown_arcade << 2;
+	return opt_rng_arcade | opt_rng_arcade << 1 | opt_slowdown_arcade << 2;
 }
 
 static void fields(u16 *f, u32 rank_change)
@@ -554,7 +554,7 @@ static void game_start(void)
 		h->difficulty = EE_RAM(u8, 0x00338F0Cu); /* $gp-28132: the GAME START submenu's choice */
 		h->mode = (kuro_on ? 2u : EE_RAM(u32, 0x00338F44u) ? 1u : 0u) | (EE_RAM(u32, 0x00338FA4u) ? 0x100u : 0u);
 		h->auto_bomb = auto_bomb_enabled(h->mode & 3u);
-		h->game_opts = opt_rng_arcade | opt_rank_arcade << 1 | opt_slowdown_arcade << 2;
+		h->game_opts = opt_rng_arcade | opt_rng_arcade << 1 | opt_slowdown_arcade << 2;
 		fighters = fighter_base(h);
 		h->fighter[0] = EE_RAM(u32, fighters);
 		h->fighter[1] = EE_RAM(u32, fighters + 4u);

@@ -17,7 +17,7 @@ u32 mc_loaded(void);
 void mc_tick(void);
 
 extern u32 opt_auto_bomb_bits, opt_health_bars;
-extern u32 opt_rng_arcade, opt_rank_arcade, opt_slowdown_arcade; /* game_options.c: OPTION > GAME SETTING */
+extern u32 opt_rng_arcade, opt_slowdown_arcade; /* game_options.c: OPTION > GAME SETTING */
 extern u8 arr_stock, arr_bomb, arr_extend, arr_continue;
 u32 kuro_rank_flags(void);
 void kuro_apply_rank_flags(u32 flags);
@@ -38,7 +38,7 @@ static u32 current_options(void)
 	return opt_auto_bomb_bits | opt_health_bars << 3 | kuro_rank_flags() << 6 |
 	       (u32)arr_stock << 9 | (u32)arr_bomb << 12 |
 	       (u32)arr_extend << 15 | (u32)arr_continue << 18 |
-	       opt_rng_arcade << 19 | opt_rank_arcade << 20 | opt_slowdown_arcade << 21;
+	       opt_rng_arcade << 19 | opt_rng_arcade << 20 | opt_slowdown_arcade << 21; /* bit 20 (RANK) follows GAME LOGIC */
 }
 
 static void apply_options(void)
@@ -61,7 +61,7 @@ static void apply_options(void)
 	arr_extend = (u8)(bits >> 15 & 7u);
 	arr_continue = (u8)(bits >> 18 & 1u);
 	opt_rng_arcade = bits >> 19 & 1u;
-	opt_rank_arcade = bits >> 20 & 1u;
+	/* bit 20 was RANK, now part of GAME LOGIC (bit 19): ignored */
 	opt_slowdown_arcade = bits >> 21 & 1u;
 	/* Loaded in Mode Select before gameplay. The rank setter flushes the code edits. */
 	kuro_apply_rank_flags(bits >> 6 & 3u);

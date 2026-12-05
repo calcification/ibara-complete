@@ -51,12 +51,13 @@ deleted if it doesn't match. Keep it to yourself: it contains the game.
   Black Label rules instantly. EXIT switches them off again.
 * **Video.** Yoko stays interlaced and filtering is off in all orientations. TATE R / TATE L switch to full-frame
   240p with 240 active lines on NTSC output. Change the orientation in OPTION → SCREEN SETTING → SCREEN MODE.
-* **OPTION → GAME SETTING:** GAME LOGIC, RANK and SLOWDOWN, each PS2 (default) or ARCADE, saved with the other settings and recorded in
+* **OPTION → GAME SETTING:** GAME LOGIC and SLOWDOWN, each PS2 (default) or ARCADE, saved with the other settings and recorded in
   replays. GAME LOGIC ARCADE (called RNG ARCADE in the code) starts each game from the arcade's random seed (the original Ibara's in Arcade and Arrange,
   Black Label's in Noir), so the same play gives the same random choices. In ARCADE MODE it also draws every random number
-  during the stages from that one seed, as the arcade does (the PS2 port used a second generator for some). RANK ARCADE gives ARCADE MODE the original
-  arcade's rank: it keeps climbing while the disc loads, the time step is the arcade's, and Stage 1 starts at the
-  arcade's rank (research/phase50). SLOWDOWN ARCADE slows every mode (Arcade, Noir and Arrange) where the
+  during the stages from that one seed, as the arcade does (the PS2 port used a second generator for some), follows the
+  arcade's game rules where the port differs, and gives the original arcade's rank: it keeps climbing while the disc
+  loads, the time step is the arcade's, and Stage 1 starts at the arcade's rank (research/phase50). Rank was a separate
+  RANK option before; replays recorded with it still play back as recorded. SLOWDOWN ARCADE slows every mode (Arcade, Noir and Arrange) where the
   original arcade slows: before each update it predicts the arcade board's CPU time from the game's objects and holds a refresh when
   that passes the arcade's 16.57 ms (research/phase51). PS2 keeps the port's behaviour.
 * **RANK gauge:** Arcade defaults to OFF and KURO defaults to ON. Change either setting in its CONFIG menu.

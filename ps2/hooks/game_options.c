@@ -1,4 +1,4 @@
-/* OPTION > GAME SETTING: RNG, RANK and SLOWDOWN, each PS2 (default) or ARCADE, for every mode.
+/* OPTION > GAME SETTING: GAME LOGIC and SLOWDOWN, each PS2 (default) or ARCADE, for every mode.
  *
  * The OPTION screen (frontend state 13, 0x001CD188) lists SCREEN SETTING, SOUND SETTING, LOAD/SAVE and EXIT from the
  * label table 0x002A9070 and the help table 0x002A9440; neither has a spare slot, so both move here with GAME SETTING
@@ -11,10 +11,12 @@
  * drop-down (the shared EDIT_* state: the frontend animates the open lines, and rows below the edited one move down by
  * them), and the help box. The frame then ends at the shared tail 0x001CA278 (s4 stays 99: the edited row as set here).
  *
- * Effects: RNG ARCADE seeds each game as the arcade does (game_start.c game_seed_reset); PS2 keeps the port's seed.
- * RANK ARCADE gives ARCADE MODE the original arcade's rank (rank_arcade.c). SLOWDOWN ARCADE holds updates in every
- * mode where the original arcade's CPU would run late (arcade_slowdown.c). All three are recorded in replays (rpl.c,
- * format 12) and reach the game through rpl_game_opts (a playback follows its recording).
+ * Effects: GAME LOGIC ARCADE plays ARCADE MODE by the original arcade's game rules: its seed and draws
+ * (game_start.c game_seed_reset, rng_arcade.c) and its rank (rank_arcade.c), which were two options (RNG and RANK)
+ * before; arcade rules with the port's rank, or the reverse, match neither machine. SLOWDOWN ARCADE holds updates in
+ * every mode where the original arcade's CPU would run late (arcade_slowdown.c). Replays record both (rpl.c, format 12:
+ * the rank bit is GAME LOGIC's) and reach the game through rpl_game_opts (a playback follows its recording, so an
+ * older one with RNG and RANK apart still plays as recorded).
  * Leaf code: temporaries only (built with the s-registers fixed). */
 #include "ibara_ps2.h"
 
@@ -43,7 +45,7 @@
 #define BLANK       ((const char *)0x00301E20u)
 #define EXIT_LABEL  ((const char *)0x00301C50u)
 
-u32 opt_rng_arcade, opt_rank_arcade, opt_slowdown_arcade; /* 0 PS2 (default), 1 ARCADE; settings.c bits 19-21 */
+u32 opt_rng_arcade, opt_slowdown_arcade; /* GAME LOGIC, SLOWDOWN: 0 PS2 (default), 1 ARCADE; settings.c bits 19, 21 */
 u8 gs_open; /* GAME SETTING is open (read by gs_state_entry) */
 void settings_changed(void);
 
@@ -58,16 +60,16 @@ const char *const opt_help[10] = {
 	game_help, SETTINGS_OK, (const char *)0x00301E00u, BLANK,
 };
 
-static const char *const gs_labels[4] = {"GAME LOGIC", "RANK", "SLOWDOWN", EXIT_LABEL};
+#define GS_ROWS 2u /* settings; EXIT is row GS_ROWS */
+static const char *const gs_labels[GS_ROWS + 1u] = {"GAME LOGIC", "SLOWDOWN", EXIT_LABEL};
 static const char *const gs_values[2] = {"PS2", "ARCADE"};
 static const char gs_rng[] = "\x83\x51\x81\x5B\x83\x80\x83\x8D\x83\x57\x83\x62\x83\x4E\x82\xCC\x93\xAE\x8D\xEC\x82\xF0"; /* ゲームロジックの動作を */
-static const char gs_rank[] = "\x83\x89\x83\x93\x83\x4E\x82\xCC\x93\xAE\x8D\xEC\x82\xF0";      /* ランクの動作を */
 static const char gs_slow[] = "\x8F\x88\x97\x9D\x97\x8E\x82\xBF\x82\xCC\x93\xAE\x8D\xEC\x82\xF0"; /* 処理落ちの動作を */
-static const char *const gs_help[8] = {gs_rng, SET_FOR, gs_rank, SET_FOR, gs_slow, SET_FOR, BACK_TO_OPT, BLANK};
+static const char *const gs_help[(GS_ROWS + 1u) * 2u] = {gs_rng, SET_FOR, gs_slow, SET_FOR, BACK_TO_OPT, BLANK};
 
 static u32 *gs_setting(u32 row)
 {
-	return row == 0u ? &opt_rng_arcade : row == 1u ? &opt_rank_arcade : &opt_slowdown_arcade;
+	return row == 0u ? &opt_rng_arcade : &opt_slowdown_arcade;
 }
 
 /* OPTION row 3 confirmed (opt_accept_entry): open GAME SETTING as SCREEN SETTING's state does (0x001CD398) */
@@ -113,14 +115,14 @@ void gs_frame(u32 pressed, u32 repeat)
 		}
 	} else {
 		if (repeat & 1u) {
-			row = row ? row - 1u : 3u;
+			row = row ? row - 1u : GS_ROWS;
 			GAME_SOUND(99, 28);
 		} else if (repeat & 2u) {
-			row = row < 3u ? row + 1u : 0u;
+			row = row < GS_ROWS ? row + 1u : 0u;
 			GAME_SOUND(99, 28);
 		}
 		EE_RAM(u32, CURSOR) = row;
-		if ((pressed & 0x10u) && row < 3u) {
+		if ((pressed & 0x10u) && row < GS_ROWS) {
 			EE_RAM(u32, EDIT_ROW) = row;
 			EE_RAM(u32, EDIT_ID) = row + 1u;
 			EE_RAM(u32, EDIT_LINES) = 1u;
@@ -146,7 +148,7 @@ void gs_frame(u32 pressed, u32 repeat)
 				TEXT(gs_values[i], 31 - (s32)i - 2 * now, 16u, i == EE_RAM(u32, EDIT_VALUE) ? SELECTED : NORMAL);
 		}
 		TITLE(game_setting);
-		for (i = 0; i < 4u; i++) {
+		for (i = 0; i <= GS_ROWS; i++) {
 			u32 colour = NORMAL;
 			if (i == id)
 				shift += (s32)open;
@@ -155,7 +157,7 @@ void gs_frame(u32 pressed, u32 repeat)
 				GAME_CALL4(0x00129280u, 0u, (u32)((31 - 2 * (s32)i - shift) * 8 - 7), 1u, 0u); /* the rose */
 			}
 			TEXT(gs_labels[i], 31 - 2 * (s32)i - shift, 2u, colour);
-			if (i < 3u && (s32)i != now)
+			if (i < GS_ROWS && (s32)i != now)
 				TEXT(gs_values[*gs_setting(i) & 1u], 31 - 2 * (s32)i - shift, 16u, colour);
 		}
 		HELP(gs_help[row * 2u], 4u);
