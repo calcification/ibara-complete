@@ -18,7 +18,10 @@ What comes from the arcade run:
     directions as they are, button 1 0x20, button 2 0x40, button 3 0x80, Start 0x2000 (where the arcade took it); repeat per bit of the low
     byte at the press, 17 frames later and every 5 after (0x0010DDF0, checked against a PS2 recording);
   - per update, the stored rank's change, and every 512 updates a checkpoint (score, seed, scene << 24 | tick).
-No loader answers are written: the PS2 answers its own loader checks (rpl.c counts them as unmatched).
+  - with --gates (research/phase56/mame_gates.lua's log of the same run), per update the arcade's texture-residency
+    answers (0x0C057A50, the PS2's G_RES 0x00135D70) in call order; a check on a frame without an update belongs to
+    the update before, as rpl.c records it. The PS2 then waits (draw-only) where the arcade had a type resident.
+    The other loader checks (G_BG, G_QUEUE, G_QUEUES, G_REQ) are not written: the PS2 answers its own.
 """
 import argparse
 import struct
@@ -101,7 +104,7 @@ class Stream:
             self.out.append(self.run - 1)
             self.run = 0
 
-    def emit(self, f, gaps, check):
+    def emit(self, f, gaps, check, gates=()):
         if check:
             self.flush_run()
             self.out.append(0x83)
@@ -111,6 +114,11 @@ class Stream:
             self.out += bytes((0x82, len(gaps)))
             for frames, pads in gaps:
                 self.out += struct.pack("<7H", frames, *pads)
+        if gates:
+            self.flush_run()
+            self.out += bytes((0x81, len(gates)))
+            for g in gates:
+                self.out += struct.pack("<H", g)
         mask = sum(1 << i for i in range(FIELDS) if f[i] != self.prev[i])
         if not mask and self.emitted:
             self.run += 1
@@ -138,7 +146,27 @@ def gap_runs(pads):
     return [(n, p) for n, p in runs]
 
 
-def convert(rows, template: bytes, limit=None):
+def read_gates(path: Path, frames: int):
+    """Per frame, the residency checks made in it: [(type, ready)]; and the frames' (scene, tick, seed) checked."""
+    calls, pending, entry = [[] for _ in range(frames)], [], None
+    states = {}
+    for line in path.read_text().splitlines():
+        w = line.split()
+        if w[0] == "E":
+            entry = int(w[1])
+        elif w[0] == "X":
+            pending.append((entry, int(w[1])))
+            entry = None
+        elif w[0] == "F":
+            f = int(w[1])
+            if f < frames:
+                calls[f] = pending
+                states[f] = (int(w[2]), int(w[3]), int(w[4], 16))
+            pending = []
+    return calls, states
+
+
+def convert(rows, template: bytes, limit=None, gate_calls=None):
     blocks = pad_blocks(rows)
     first = next(i for i in range(1, len(rows)) if rows[i - 1]["scene"] == 2 and rows[i]["scene"] == 2
                  and rows[i]["tick"] != rows[i - 1]["tick"])
@@ -148,8 +176,15 @@ def convert(rows, template: bytes, limit=None):
         updates = updates[:limit]
     s = Stream()
     rank_prev, last = start["rank"], first - 1
+    nxt = updates[1:] + [len(rows)]
     for u, i in enumerate(updates):
         before = rows[i - 1]
+        gates = []
+        if gate_calls:  # this update's frame and the frames without an update after it
+            for k in range(i, nxt[u]):
+                gates += [(t & 0x7FF) << 1 | r for t, r in gate_calls[k]]
+            if len(gates) > 255:
+                raise ValueError(f"update {u}: {len(gates)} loader checks (the format holds 255)")
         gaps = gap_runs([(*blocks[k], 0, 0, 0) for k in range(last + 1, i)])
         check = None
         if u and u % CHECK_EVERY == 0:
@@ -159,7 +194,7 @@ def convert(rows, template: bytes, limit=None):
         delta = (before["rank"] - rank_prev) & 0xFFFFFFFF
         f += [delta & 0xFFFF, delta >> 16, 0]
         rank_prev = before["rank"]
-        s.emit(f, gaps, check)
+        s.emit(f, gaps, check, gates)
         last = i
     s.flush_run()
     end = rows[updates[-1] - 1]  # the state at the start of the last update
@@ -222,6 +257,7 @@ def main() -> int:
     ap.add_argument("out", type=Path)
     ap.add_argument("--folder", default="", help="part of the template replay's folder name (default: the first)")
     ap.add_argument("--updates", type=int, help="only the first N updates")
+    ap.add_argument("--gates", type=Path, help="research/phase56/mame_gates.lua's log of the run")
     a = ap.parse_args()
     rows = read_run(a.run)
     card = bytearray(a.template.read_bytes())
@@ -236,7 +272,13 @@ def main() -> int:
         raise SystemExit("no replay folder on the template card")
     files = {full: (size, cl) for full, size, cl, _ in c.walk() if size is not None}
     size, cl = files[target[0] + "/REPLAY.DAT"]
-    data, info = convert(rows, c.read(cl, size), a.updates)
+    gate_calls = None
+    if a.gates:
+        gate_calls, states = read_gates(a.gates, len(rows))
+        bad = [f for f, s in states.items() if s != (rows[f]["scene"], rows[f]["tick"], rows[f]["seed"])]
+        if bad or len(states) < len(rows):
+            raise SystemExit(f"the gate log does not follow the run (first differing frame {min(bad, default=len(states))})")
+    data, info = convert(rows, c.read(cl, size), a.updates, gate_calls)
     write_file(card, c, target[1], target[2], "REPLAY.DAT", data)
     a.out.write_bytes(bytes(card))
     check = Card(bytes(card))
