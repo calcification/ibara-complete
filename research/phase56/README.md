@@ -145,6 +145,21 @@ ignored (a coin at frame 2000 is taken); with a folder in which the game has boo
   back the script's countdowns when it ends (the FF18 timer, and the wait 0x00338DFC the interpreter also counts
   down), as the hold already gives back rank. Test switch RPL_XTRACE_FRAMES_ADDR=a traces any word in the per-frame
   rows. Run 1 (card R1q, r93) matches through update 22,861 (23,976 played; rank alone differs from 22,699).
+- At 22,862 (Stage 3) the PS2 makes 146 draws, the arcade 143: a type-23 burst gets two effect slots on the PS2 and
+  one on the arcade, the PS2's pool having one more free slot. The pools part at 23,064 (slot 349's kind-0x16 spark
+  dies an update later on the PS2), the spark having been born (23,023) at enemy slot 11's position (kind 0x31),
+  which was already off: `RNG_ARCADE_POOL_TRACE` / `RNG_ARCADE_ENEMY_TRACE` against MAME frame-callback dumps show
+  slot 11's speed (+0x8C) changing at 22,981, 22,985, 22,989 on the PS2 and an update later on the arcade. Kind 0x31
+  re-aims when +0x98 is 0 and (frame counter + slot) & 3 is 0 (arcade 0x0C07B914: 0x0C286298 + r11, the slot); the
+  port (0x001989B4) turns the record's offset into the slot with a divide by 180 and then divides the slot by 180
+  again, so it adds 0. The counters themselves agree: a per-refresh log of 0x0C286298 (`tick + 867`, then + 60 for
+  the continue screen and + 36 for the Stage 2-3 transition, nothing for slowdown frames) matches the PS2's FRAMES
+  (24,235 at update 22,950 on both). (A first guess, counting the frames without an update in FRAMES, moved the split
+  to 22,765: the arcade's main loop, 0x0C04F36A, counts its passes, and a slowdown frame is not a pass.) Format 47
+  (GAME LOGIC ARCADE): the turn test adds the slot (0x001989E8) and not the second quotient (0x001989F8). Run 1 (card
+  R1r, r107) matches through update 26,010 (28,129 played; rank alone differs at slowdown frames). At 26,011 the
+  player continues a second time (43 arcade refreshes between 26,011 and 26,012); from there rank differs
+  (0xDFFD40 on the PS2, 0xDFFD50 on the arcade) with seed and score equal.
 - Arcade tools learnt on the way: a MAME save state does not resume on this build (`-state` or `machine:load`),
   `-debug` with watchpoints is too slow to reach Stage 2, and `install_write_tap` needs `-nodrc` and ranges
   aligned to the 64-bit bus; reading the code (`research/tools/arc_disasm.py`) found the fire test first.

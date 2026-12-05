@@ -85,6 +85,7 @@ u32 rpl_part_window(void);
 u32 rpl_kill_range(void);
 u32 rpl_spark_args(void);
 u32 rpl_hit_draw(void);
+u32 rpl_turn_slot(void);
 u32 rpl_burst_alloc(void);
 u32 rpl_bg_single(void);
 u32 rpl_script_arcade(void);
@@ -596,6 +597,18 @@ static const u32 part_arcade[3] = {0x00000000u, 0x0080802Du, 0x00000000u};
 #define HIT_DRAW 0x0012BA88u
 #define HIT_DRAW_PORT 0x0C05708Au   /* jal 0x0015C228 (rand; the delay slot is a nop) */
 #define HIT_DRAW_ARCADE 0x00000000u /* nop */
+
+/* Enemy kind 0x31 (0x00198800, arcade 0x0C07B6C0) re-aims when its counter +0x98 is 0 and (frame counter + slot) & 3
+ * is 0 (0x0C07B914: 0x0C286298 + r11, the slot). The port divides the slot by 180 a second time (0x001989DC: the
+ * record's offset / 180 is the slot, then slot / 180), so it adds 0 and every kind-0x31 enemy turns on the counter's
+ * phase alone: route R1 (run 1) Stage 3, slot 11 turns at updates 22,981, 22,985, ... where the arcade turns an update
+ * later, and its sparks and the effect pool part at 22,862 (146 draws, the arcade 143). With GAME LOGIC ARCADE the
+ * slot is added (0x001989E8) and the second division's sum is not (0x001989F8). Replay format 47 (rpl_turn_slot). */
+#define TURN_SLOT 0x001989E8u
+#define TURN_SLOT_PORT0 0x00852023u   /* subu a0,a0,a1 */
+#define TURN_SLOT_PORT1 0x00641821u   /* addu v1,v1,a0 (at 0x001989F8) */
+#define TURN_SLOT_ARCADE0 0x00641821u /* addu v1,v1,a0: the frame counter + the slot */
+#define TURN_SLOT_ARCADE1 0x00000000u /* nop */
 
 /* The stage opening's 30-update fade (0x0013BFA0, the loader's) calls the background-event interpreter 0x00115620
  * (0x0013C0A4) after the main update's call (0x0012E64C), so the port runs it twice an update there; the arcade runs
@@ -1219,6 +1232,17 @@ void rng_arcade_frame(void)
 			EE_RAM(u32, HIT_DRAW) = arc ? HIT_DRAW_ARCADE : HIT_DRAW_PORT;
 			changed = 1;
 		}
+	}
+	{ /* kind 0x31's turn phase: the frame counter + the slot */
+		const u32 arc = on && rpl_turn_slot();
+		const u32 at[2] = {TURN_SLOT, TURN_SLOT + 0x10u};
+		const u32 port[2] = {TURN_SLOT_PORT0, TURN_SLOT_PORT1}, arcade[2] = {TURN_SLOT_ARCADE0, TURN_SLOT_ARCADE1};
+		u32 i;
+		for (i = 0; i < 2u; i++)
+			if (EE_RAM(u32, at[i]) == (arc ? port[i] : arcade[i])) {
+				EE_RAM(u32, at[i]) = arc ? arcade[i] : port[i];
+				changed = 1;
+			}
 	}
 	{ /* kind 64's death sparks: type +0xB0, count +0xA9 */
 		const u32 arc = on && rpl_spark_args();

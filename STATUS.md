@@ -87,6 +87,7 @@ attract demo's leftovers, research/phase49 "Update 1900"). Both are only settled
 | 12-05 | Claude | next commit after `38d8795` | Format 44: RANK ARCADE gives back the time creep of the frame that accepts a continue (the PS2 accepts Start a frame after the arcade). Test-only RPL_XTRACE_FRAMES (per-frame rank, tick, countdown). Run 1 matches through update 16,421 |
 | 12-05 | Claude | next commit after `ea99847` | Format 45: GAME LOGIC ARCADE replays count the continue screen's frames in the frame counter 0x00338CDC, as the arcade's 0x0C286298 (a Stage 2 boss part fires on its parity); `mame_record.lua` logs the arcade counter and `mame_to_replay.py` starts a converted replay's there (`--frames0` for older logs). Run 1 matches through update 20,127 (16,421 before) |
 | 12-05 | Claude | next commit after `5fbf940` | Format 46: GAME LOGIC ARCADE's loader holds give back the stage script's countdowns (FF18 timer 0x00338E44, wait 0x00338DFC) that the held frames ran down; Stage 3's post-midboss wave no longer comes 23 updates early. Run 1 matches through update 22,861 (20,127 before) |
+| 12-05 | Claude | next commit after `d460d58` | Format 47: under GAME LOGIC ARCADE enemy kind 0x31 turns on (frame counter + slot) & 3 as the arcade (0x0C07B914); the port divided the slot by 180 twice and turned on the counter alone, slot 11 an update early. Run 1 matches through update 26,010 (22,861 before) |
 
 Route M1 is the user's Dyne P2 Arcade replay (format 24, 20,508 updates).
 
