@@ -19,7 +19,8 @@ What comes from the arcade run:
     byte at the press, 17 frames later and every 5 after (0x0010DDF0, checked against a PS2 recording);
   - per update, the stored rank's change, and every 512 updates a checkpoint (score, seed, scene << 24 | tick).
   - with --gates (research/phase56/mame_gates.lua's log of the same run), per update the arcade's texture-residency
-    answers (0x0C057A50, the PS2's G_RES 0x00135D70) in call order; a check on a frame without an update belongs to
+    answers (0x0C057A50, the PS2's G_RES 0x00135D70) in call order, up to the first frame where that log's playback
+    left the run (-debug can move the recompiler's timing); a check on a frame without an update belongs to
     the update before, as rpl.c records it. The PS2 then waits (draw-only) where the arcade had a type resident.
     The other loader checks (G_BG, G_QUEUE, G_QUEUES, G_REQ) are not written: the PS2 answers its own.
 """
@@ -276,8 +277,11 @@ def main() -> int:
     if a.gates:
         gate_calls, states = read_gates(a.gates, len(rows))
         bad = [f for f, s in states.items() if s != (rows[f]["scene"], rows[f]["tick"], rows[f]["seed"])]
-        if bad or len(states) < len(rows):
-            raise SystemExit(f"the gate log does not follow the run (first differing frame {min(bad, default=len(states))})")
+        split = min(bad + [len(states)])
+        if split < len(rows):  # -debug can move the recompiler's timing: keep the answers while the frames match
+            print(f"the gate log follows the run to frame {split - 1}: loader answers up to there only")
+            for f in range(split, len(rows)):
+                gate_calls[f] = []
     data, info = convert(rows, c.read(cl, size), a.updates, gate_calls)
     write_file(card, c, target[1], target[2], "REPLAY.DAT", data)
     a.out.write_bytes(bytes(card))

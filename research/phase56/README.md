@@ -54,6 +54,17 @@ ignored (a coin at frame 2000 is taken); with a folder in which the game has boo
   `-playback`): run 1 converts to 29,927 updates (Stage 1 to its game over), the rows match that count. The pad
   block's repeat word follows 0x0010DDF0 (press, +17, every 5 refreshes; N1: all 86,174 updates). Bomb and button 3's
   pad bits (0x40, 0x80) are not yet checked against the PS2's CONFIG table.
+- PS2 playback of run 1 (r60 trace disc, RPL_TEST_FREE_RANK): without loader answers the PS2 skips Stage 1's first
+  type-54 spawns (arcade update 36); with the arcade's residency answers (`research/phase56/mame_gates.lua`, Stage 1
+  only: -debug moves the recompiler's timing, run 1's debug playback leaves the log at frame 7,709) the PS2 holds
+  308 draw-only frames but still spawns the opening wave at update 161 instead of 95: its stage script waits on the
+  disc and texture queues (G_QUEUE / G_QUEUES, script FF27 / FF28) while the arcade's runs on. Phase 55 hid this by
+  making MAME wait as the PS2 did (MATCH_STAGE_LOADER).
+- Run 2 (all six stages and the ending, 83,611 frames): plays back to frame 9,657 (Stage 2) on this MAME; at 9,658
+  the player's game skipped a refresh this one did not (an update that only just fit). The .inp's frame times are
+  regular. `research/phase56/mame_follow.lua` sets the main loop's refresh wait (0x0C04A0A4) from the log, but it
+  needs -debug, and -debug alone moves run 2's attract by a refresh at frame 2,020 (the attract does not use that
+  wait): not usable yet.
 - Next: from a checked run, the per-update inputs (with presses between updates, as TAPS), the arcade's loader
   answers per update, its state at each stage entry, and its per-update rows; a converter to a PS2 REPLAY.DAT in a
   memory card image; a test playback that starts the PS2 from the arcade's Stage 1 state and follows the arcade's
