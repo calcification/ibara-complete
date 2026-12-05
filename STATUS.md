@@ -78,6 +78,7 @@ attract demo's leftovers, research/phase49 "Update 1900"). Both are only settled
 | 12-05 | Claude | `0a4331b` | Format 37: GAME LOGIC ARCADE drops the port's extra rand in a list-B shot's turn after a hit; N1 Stage 1 matches on every field to the Stage 2 entry (6454 updates) (phase 55) |
 | 12-05 | Claude | `75a6c02` | OPTION > GAME SETTING: RANK folds into GAME LOGIC (two rows: GAME LOGIC, SLOWDOWN); new games and recordings set the rank bit from GAME LOGIC, older recordings play as recorded |
 | 12-05 | Claude | next commit after `5c42970` | Phase 56: the player's MAME run 1 (Stages 1-3, 32,366 frames) replays every frame on MAME 0.289 with a once-booted nvram; recording/checking notes |
+| 12-05 | Claude | next commit after `324d858` | Format 38: GAME LOGIC ARCADE freezes for the PS2's loads (a loader check that would fail answers ready, the game holds draw-only until the queues are empty), as the arcade's stage script never waits on them (phase 56, the player's run 1: Stage 1's opening wave 66 updates late); make_patch's run limit 28 KB |
 
 Route M1 is the user's Dyne P2 Arcade replay (format 24, 20,508 updates).
 
