@@ -13,6 +13,7 @@ the savestates, the last one after the playback ended.
 Writes:
   OUT/run/ps2.txt, inputs.json, inputs.txt, gates.tsv   the whole run (tools/arcade_trace_ps2.py's format)
   OUT/run/slowdown.txt                                  every SLOWDOWN ARCADE prediction: scene tick hold cost_us
+  OUT/run/pools.txt                                     RPL_XTRACE_POOLS's pool fingerprints (tools/pool_state.py)
   OUT/stage1/                                           Stage 1: ps2.txt, gates.tsv, inputs (from update 0)
   OUT/stageN/ (N = 2..6)                                research/phase53/export_stage.py's fixture for the stage
 """
@@ -31,6 +32,7 @@ REPLAY = 0x01D00000
 SLOW, SLOW_SIG = 0x01C80000, 0x31544453
 SLOW_ROWS = (0x01CEFE00 - SLOW - 16) // 8
 ENTRY = 0x01A80000
+POOLS, POOLS_RING, POOLS_ROW = 0x01A00000, 8192, struct.Struct("<16I")  # rpl.c RPL_XTRACE_POOLS
 
 
 def row_text(n, r):
@@ -50,7 +52,7 @@ def main() -> int:
         recorded = int(args[i + 1])
         del args[i:i + 2]
     out = Path(args[0])
-    rows, slow, last = {}, {}, None
+    rows, slow, pools, last = {}, {}, {}, None
     for path in args[1:]:
         ram = load_ee(Path(path))
         last = ram
@@ -59,6 +61,11 @@ def main() -> int:
             u = r[11] - 1
             if r[11] and u % RING == i:
                 rows[u] = r
+        for i in range(POOLS_RING):
+            r = POOLS_ROW.unpack_from(ram, POOLS + i * POOLS_ROW.size)
+            u = r[12] - 1
+            if r[12] and u % POOLS_RING == i and u in rows:  # rows: a disc without the pool trace has no marker here
+                pools[u] = r
         n, sig = struct.unpack_from("<2I", ram, SLOW)
         if sig == SLOW_SIG:
             for k in range(max(0, n - SLOW_ROWS), n):
@@ -85,6 +92,12 @@ def main() -> int:
         f.write("update\tkind\targ\tready\n")
         for g in gates:
             f.write("\t".join(map(str, g)) + "\n")
+    if pools:
+        lost = sum(1 for u in full if u not in pools)
+        print(f"pool fingerprints for {len(pools)} updates" + (f" ({lost} missing: poll more often)" if lost else ""))
+        (run / "pools.txt").write_text("".join(
+            f"{u} " + " ".join(f"{pools[u][2 * i]} {pools[u][2 * i + 1]:08x}" for i in range(6)) + "\n"
+            for u in sorted(pools)))
     if slow:
         if len(slow) != max(slow) + 1:
             print(f"warning: slowdown predictions missing ({max(slow) + 1 - len(slow)}): poll more often")

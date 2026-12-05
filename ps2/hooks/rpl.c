@@ -56,6 +56,90 @@ u32 slow_gs_sprites; /* kuro.c, per frame after the draw flush */
 _Static_assert(SLOW_TRACE + SLOW_ROWS * SLOW_WORDS * 4u <= 0x01CF0000u, "slowdown trace fits");
 #endif
 
+#ifdef RPL_XTRACE_POOLS
+#ifndef RPL_XTRACE_LOADER
+#error RPL_XTRACE_POOLS requires RPL_XTRACE_LOADER
+#endif
+#if defined(RPL_XTRACE_FRAMES) || defined(RPL_XTRACE_COMBAT)
+#error RPL_XTRACE_POOLS uses 0x01A00000 as RPL_XTRACE_FRAMES and RPL_XTRACE_COMBAT do
+#endif
+/* TEST (research/phase56, tools/pool_state.py): per update, each pool's live count and the sum of its live records'
+ * fingerprints (the slot and the fields both machines hold alike), 16 words an update at 0x01A00000, a ring of 8192:
+ * update u at u % 8192, its marker u + 1 in word 12. RPL_XTRACE_POOLS_AT=u also copies the six pools whole for updates
+ * u..u+3, or with RPL_XTRACE_POOLS_AT2..4 the updates AT, AT2, AT3, AT4 (0x1D400 bytes apart: the update, the tick, two spare words, then the pools in order) at 0x01B00000, for tools/pool_state.py detail. */
+#define POOLS_ADDR 0x01A00000u
+#define POOLS_RING 8192u
+static const u32 pool_def[6][3] = { /* base, stride, records: players, shotsb, enemies, bullets, items, effects */
+	{0x0044C380u, 0x290u, 2u}, {0x0044D6C0u, 0x34u, 96u}, {0x0045A840u, 0xB4u, 192u},
+	{0x00462F40u, 0x54u, 256u}, {0x00453A40u, 0x58u, 256u}, {0x00468340u, 0x3Cu, 576u}};
+/* tools/pool_state.py FIELDS: the PS2 offset | layout << 12 (0: the word; 1: its bytes swapped; 2: its halves
+ * swapped), 0xFFFF ends a list */
+static const u16 pool_fields[6][16] = {
+	/* players */ {0x008, 0x010, 0x014, 0x22C, 0x230, 0x234, 0x238, 0x23C, 0x240, 0x244, 0x248, 0x2268, 0x126C, 0x280, 0xFFFF},
+	/* shotsb */ {0x000, 0x004, 0x008, 0x00C, 0x010, 0x014, 0x018, 0x01C, 0x020, 0x202C, 0xFFFF},
+	/* enemies */ {0x004, 0x008, 0x00C, 0x024, 0x028, 0x1098, 0x109C, 0xFFFF},
+	/* bullets */ {0x000, 0x004, 0x008, 0x00C, 0x010, 0x028, 0x02C, 0x030, 0x034, 0xFFFF},
+	/* items */ {0x000, 0x004, 0x008, 0x00C, 0x028, 0x02C, 0x030, 0x034, 0x038, 0x03C, 0x040, 0xFFFF},
+	/* effects */ {0x000, 0x004, 0x008, 0x00C, 0x014, 0x018, 0x01C, 0x020, 0x02C, 0xFFFF}};
+
+static void trace_pools(u32 u)
+{
+	volatile u32 *w = (volatile u32 *)POOLS_ADDR + (u % POOLS_RING) * 16u;
+	u32 p;
+	for (p = 0; p < 6u; p++) {
+		u32 s, n = 0, h = 0;
+		for (s = 0; s < pool_def[p][2]; s++) {
+			const u32 rec = pool_def[p][0] + s * pool_def[p][1];
+			u32 x = (s + 1u) * 0x9E3779B1u, f;
+			if (!(EE_RAM(u32, rec) & 0x80000000u))
+				continue;
+			for (f = 0; pool_fields[p][f] != 0xFFFFu; f++) {
+				u32 v = EE_RAM(u32, rec + (pool_fields[p][f] & 0xFFFu));
+				if (pool_fields[p][f] >> 12 == 1u)
+					v = v >> 24 | (v >> 8 & 0xFF00u) | (v << 8 & 0xFF0000u) | v << 24;
+				else if (pool_fields[p][f] >> 12 == 2u)
+					v = v >> 16 | v << 16;
+				x = (x ^ v) * 0x01000193u;
+				x ^= x >> 15;
+			}
+			n++;
+			h += x;
+		}
+		w[2u * p] = n;
+		w[2u * p + 1u] = h;
+	}
+	w[12] = u + 1u;
+#ifdef RPL_XTRACE_POOLS_AT
+#ifdef RNG_ARCADE_TRACE
+#error RPL_XTRACE_POOLS_AT uses 0x01B00000-0x01B75000, as the draw log of RNG_ARCADE_TRACE does
+#endif
+#ifdef RPL_XTRACE_POOLS_AT2 /* four single updates: AT, AT2, AT3, AT4 (an unset one copies nothing) */
+#ifndef RPL_XTRACE_POOLS_AT3
+#define RPL_XTRACE_POOLS_AT3 0xFFFFFFFFu
+#endif
+#ifndef RPL_XTRACE_POOLS_AT4
+#define RPL_XTRACE_POOLS_AT4 0xFFFFFFFFu
+#endif
+	const u32 at[4] = {RPL_XTRACE_POOLS_AT, RPL_XTRACE_POOLS_AT2, RPL_XTRACE_POOLS_AT3, RPL_XTRACE_POOLS_AT4};
+#else
+	const u32 at[4] = {RPL_XTRACE_POOLS_AT, RPL_XTRACE_POOLS_AT + 1u, RPL_XTRACE_POOLS_AT + 2u, RPL_XTRACE_POOLS_AT + 3u};
+#endif
+	u32 b;
+	for (b = 0; b < 4u; b++) {
+		volatile u32 *d = (volatile u32 *)(0x01B00000u + b * 0x1D400u);
+		u32 k;
+		if (u != at[b])
+			continue;
+		d[0] = u;
+		d[1] = EE_RAM(u32, TICK) & 0xFFFFFFu;
+		d += 4;
+		for (p = 0; p < 6u; p++)
+			for (k = 0; k < pool_def[p][1] * pool_def[p][2] / 4u; k++)
+				*d++ = EE_RAM(u32, pool_def[p][0] + 4u * k);
+	}
+#endif
+}
+#endif
 #ifdef RPL_XTRACE_COMBAT
 #ifndef RPL_XTRACE_LOADER
 #error RPL_XTRACE_COMBAT requires RPL_XTRACE_LOADER
@@ -1471,6 +1555,9 @@ void rpl_update(void)
 				for (k = 0; k < 12u; k++)
 					((u32 *)(TRACE_LO + u * 48u))[k] = c[k];
 #endif
+#endif
+#ifdef RPL_XTRACE_POOLS
+			trace_pools(u);
 #endif
 #ifdef RPL_XTRACE_COMBAT
 			trace_combat(u);

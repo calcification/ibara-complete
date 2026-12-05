@@ -160,6 +160,22 @@ ignored (a coin at frame 2000 is taken); with a folder in which the game has boo
   R1r, r107) matches through update 26,010 (28,129 played; rank alone differs at slowdown frames). At 26,011 the
   player continues a second time (43 arcade refreshes between 26,011 and 26,012); from there rank differs
   (0xDFFD40 on the PS2, 0xDFFD50 on the arcade) with seed and score equal.
+- Pool fingerprints (`tools/pool_state.py`): the lockstep rows carry a few globals, so a split showed there late and
+  far from its cause (22,862 came from an enemy that turned at 22,981... an update early, found by hand through
+  four trace rounds). Each update, both machines now record for six pools (players, list-B shots, enemies, bullets,
+  items, effects) the live count and a sum of per-record fingerprints over the fields both hold alike: rpl.c
+  `RPL_XTRACE_POOLS` (a ring of 8,192 at 0x01A00000, read by run_export.py into `run/pools.txt`) and
+  `tools/mame_rows.lua` `POOLS=FILE`. The fields came from run 1's in-sync savestates against MAME dumps of the same
+  ticks (every slot live on both or neither; the effect pool is 576 records on both). `pool_state.py diff` lists,
+  per pool, the first update it differs and the stretches; `RPL_XTRACE_POOLS_AT=u` (or `_AT2`..`_AT4` for four
+  single updates) and `POOLS_DUMP="n0 n1,..."` copy the pools whole, and `pool_state.py detail` compares those
+  records field by field. A freed slot keeps its last values on the arcade and is cleared on the PS2, so fields a
+  record's kind never writes differ from a slot's first reuse (enemy +0x40, +0x44, +0x50 and the velocity of kinds
+  that do not use it, bullet +0x48, effect +0x34, item +0x44's low byte): the fingerprint leaves them out and
+  `detail` shows them marked `~`. Run 1 (card R1r): the rows match through 26,010, but the pools part well before:
+  effects from 377 (sub-pixel positions and velocities), enemies 549..4,151, 22,417..22,461 and from 25,822 to the
+  end, bullets 10,019..10,118 and from 25,933, items from 25,986 (the 26,011 split follows these), and the player
+  record for three updates at each death and stage change (+0x230..+0x240).
 - Arcade tools learnt on the way: a MAME save state does not resume on this build (`-state` or `machine:load`),
   `-debug` with watchpoints is too slow to reach Stage 2, and `install_write_tap` needs `-nodrc` and ranges
   aligned to the 64-bit bus; reading the code (`research/tools/arc_disasm.py`) found the fire test first.
