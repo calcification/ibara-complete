@@ -98,6 +98,14 @@ ignored (a coin at frame 2000 is taken); with a folder in which the game has boo
   boot, and enemy images load on demand (one every 8 updates with the loader idle: upload 6 updates after the
   request, resident 8 later). They go into the stage columns (8..11) of the table, which the next stage's batch
   overwrites. The PS2's script requests other groups (Stage 2: FF10 8, 24, 12, 13, 2f, 0, 28) and preloads.
+- Format 42 (converted replays only): `mame_textures.lua` logs the arcade's residency table each frame during the
+  run's playback (no -debug, so the whole run), and `mame_to_replay.py --textures` writes the images the arcade
+  queued and those that left its queue per update (op 0x84). A residency check no --gates answer matched answers
+  not ready while one of its type's images is pending on the arcade. Run 1 on the r67 trace disc matches through
+  update 14,453 (15,734 played; the rank blips as above).
+- At 14,454 (Stage 2) the arcade removes bullets 1, 96 and 99, the PS2 two of three: 96 and 99 leave the left edge
+  (99 at x = -8.02 after its move, 96 at -9.4; 96 stayed at -7.0 the update before), bullet 1 the bottom next to
+  the player (y 654 + 2.66). Next: the PS2's bullets at that update (RPL_XTRACE_COMBAT).
 - Run 2 (all six stages and the ending, 83,611 frames): plays back to frame 9,657 (Stage 2) on this MAME; at 9,658
   the player's game skipped a refresh this one did not (an update that only just fit). The .inp's frame times are
   regular. `research/phase56/mame_follow.lua` sets the main loop's refresh wait (0x0C04A0A4) from the log, but it

@@ -10,6 +10,8 @@
  * 0x80 is followed by a 3-byte mask of changed 16-bit fields (FIELDS of them) and the new values.
  * Format 4: an update whose loader checks ran is preceded by 0x81, a count byte and the checks (u16 each: kind << 12 |
  * argument << 1 | result) -- see "Loader gates" below.
+ * Format 42: 0x84, a count byte and u16 events (0x8000 | image: the arcade queued it; image: it is resident or gone)
+ * before an update's gates, in replays made from an arcade run (tools/mame_to_replay.py --textures).
  * The header carries the stream length and a checksum (Adler-32 over the header after the checksum and the stream). */
 #include "ibara_ps2.h"
 
@@ -30,7 +32,7 @@
 #define FIELDS     19u /* pad words, player buttons, rank delta, bomb inhibition during loading */
 
 #define RPL_MAGIC  0x42464249u /* "IBFB" */
-#define RPL_FORMAT 41u          /* 41: GAME LOGIC ARCADE's FF08 counts the arcade's background images per stage (4, 6, 8, 7, 10, 6), not the port's layer lists; 40: RNG ARCADE starts each game with the enemies' re-aim counters (+0x98) and the second player's position as the arcade's boot left them; 39: GAME LOGIC ARCADE: a stage's FF08 (background textures resident) answers ready on the arcade's update, 7 per background image after the stage's first update; 38: GAME LOGIC ARCADE: a loader check that would fail answers ready (the load still queued) and the game holds draw-only until the disc and texture queues are empty, as the arcade's script never waits on them; 37: GAME LOGIC ARCADE: a list-B shot's turn after a hit makes no dropped draw; 36: RNG ARCADE starts each game with the list-B shots' spark counters (+0x30) as the arcade's boot left them; 35: GAME LOGIC ARCADE: enemy kind 64's death sparks take the arcade's type and count (+0xB0, +0xA9); 34: GAME LOGIC ARCADE: enemy kinds 33 and 34 of subtype 63..71 die through the rand(4) branch; 33: GAME LOGIC ARCADE: a stage start does not count as a player spawn (+0x27C, the death drop's item sets); 32: RNG ARCADE starts each game with the bullets' emitter counters (+0x51) as the arcade's boot left them; 31: SLOWDOWN ARCADE streams Stage 6's boss textures from its FF0C 0x45 request, as the arcade's FF0C 0x4A after it; 30: GAME LOGIC ARCADE plays the arcade's stage-script timing (Stage 3 FF11 count and FF0C order, the PS2-only FF2A after a stage's FF16 costs no update); 29: GAME LOGIC ARCADE runs the background layer records once an update during a stage's opening fade; 28: SLOWDOWN ARCADE's upload schedule counts from the stage's first update; 27: RNG ARCADE's burst allocator keeps its cursors on a failure; 26: RNG ARCADE runs enemy types 9 and 12 off screen, type 75 turns after its event, a piercing kill ends the shot; 25: RNG ARCADE's full-speed Left step on diagonals; 24: RNG ARCADE's kind-18 explosion size; 23: RNG ARCADE's rose float phase and 16-bit bounded draws; 22: RNG ARCADE's other two effect allocators; 21: RNG ARCADE's script op 3 scroll term; 20: RNG ARCADE's effect allocation retries; 19: RNG ARCADE's depth-grid residue; 18: RNG ARCADE's cover-grid residue; 17: RNG ARCADE scales every bounded draw; 16: RNG ARCADE's bounded draws; 15: Black Label mixed rose merges; 14: SLOWDOWN ARCADE in Noir and Arrange; 13: RNG ARCADE's arcade draws (rng_arcade.c); 12: GAME SETTING options; 11: boss-clear roses; 10: checkpoints every 512 updates; 9: frames without an update; 8: bomb wait */
+#define RPL_FORMAT 42u          /* 42: a replay made from an arcade run can carry the arcade's texture events (0x84): a residency check whose images the arcade still has queued answers not ready; 41: GAME LOGIC ARCADE's FF08 counts the arcade's background images per stage (4, 6, 8, 7, 10, 6), not the port's layer lists; 40: RNG ARCADE starts each game with the enemies' re-aim counters (+0x98) and the second player's position as the arcade's boot left them; 39: GAME LOGIC ARCADE: a stage's FF08 (background textures resident) answers ready on the arcade's update, 7 per background image after the stage's first update; 38: GAME LOGIC ARCADE: a loader check that would fail answers ready (the load still queued) and the game holds draw-only until the disc and texture queues are empty, as the arcade's script never waits on them; 37: GAME LOGIC ARCADE: a list-B shot's turn after a hit makes no dropped draw; 36: RNG ARCADE starts each game with the list-B shots' spark counters (+0x30) as the arcade's boot left them; 35: GAME LOGIC ARCADE: enemy kind 64's death sparks take the arcade's type and count (+0xB0, +0xA9); 34: GAME LOGIC ARCADE: enemy kinds 33 and 34 of subtype 63..71 die through the rand(4) branch; 33: GAME LOGIC ARCADE: a stage start does not count as a player spawn (+0x27C, the death drop's item sets); 32: RNG ARCADE starts each game with the bullets' emitter counters (+0x51) as the arcade's boot left them; 31: SLOWDOWN ARCADE streams Stage 6's boss textures from its FF0C 0x45 request, as the arcade's FF0C 0x4A after it; 30: GAME LOGIC ARCADE plays the arcade's stage-script timing (Stage 3 FF11 count and FF0C order, the PS2-only FF2A after a stage's FF16 costs no update); 29: GAME LOGIC ARCADE runs the background layer records once an update during a stage's opening fade; 28: SLOWDOWN ARCADE's upload schedule counts from the stage's first update; 27: RNG ARCADE's burst allocator keeps its cursors on a failure; 26: RNG ARCADE runs enemy types 9 and 12 off screen, type 75 turns after its event, a piercing kill ends the shot; 25: RNG ARCADE's full-speed Left step on diagonals; 24: RNG ARCADE's kind-18 explosion size; 23: RNG ARCADE's rose float phase and 16-bit bounded draws; 22: RNG ARCADE's other two effect allocators; 21: RNG ARCADE's script op 3 scroll term; 20: RNG ARCADE's effect allocation retries; 19: RNG ARCADE's depth-grid residue; 18: RNG ARCADE's cover-grid residue; 17: RNG ARCADE scales every bounded draw; 16: RNG ARCADE's bounded draws; 15: Black Label mixed rose merges; 14: SLOWDOWN ARCADE in Noir and Arrange; 13: RNG ARCADE's arcade draws (rng_arcade.c); 12: GAME SETTING options; 11: boss-clear roses; 10: checkpoints every 512 updates; 9: frames without an update; 8: bomb wait */
 /* header + stream, below the memory card buffers (mcfile.c, 0x01E80000). The game's stage data grows up from about
  * 0x00980000 and reached 0x01740000 at Stage 4 in PCSX2: a buffer at 0x01700000 (K63-K66) was overwritten by Stage 4's
  * load and the recorder's header writes corrupted it, freezing the game after the Stage 3 boss. */
@@ -308,6 +310,11 @@ static void apply(const u16 *f)
 /* playback: decode the next update's fields into next[]; pad reads until then see its pads (as recorded, the pads
  * read before an update are the ones it uses) */
 static u16 gate_ev[2][256];  /* recording: [0] this update's gates; playback: [ev_nx] the coming update's, else this one's */
+static u16 tex_ev[2][128];   /* format 42: the coming update's arcade texture events ([ev_nx]; a stage's batch: 105 at most) */
+static u32 tex_cnt[2];
+static u8 tex_on;            /* the replay carries them */
+static u16 arc_pend[256];    /* the images the arcade has queued or is uploading */
+static u32 arc_pend_n;
 static u32 gate_cnt[2], gate_i;
 static u8 ev_nx, in_update, gates_on;
 
@@ -334,6 +341,7 @@ static void decode(void)
 {
 	u32 i, mask;
 	gate_cnt[ev_nx] = 0;
+	tex_cnt[ev_nx] = 0;
 	gap_left = 0; /* frames of the previous gap that a playback did not use are dropped */
 	next_check_on = 0;
 	if (run) {
@@ -358,6 +366,15 @@ static void decode(void)
 			gap_n[0] = n;
 			gap_i = 0;
 			gap_left = n ? gap[0][0].frames : 0u;
+			op = RPL_BUF[pos++];
+		}
+		if (op == 0x84u) { /* format 42: the arcade's texture events at this update */
+			const u32 n = RPL_BUF[pos++];
+			for (i = 0; i < n; i++, pos += 2u)
+				if (i < 128u)
+					tex_ev[ev_nx][i] = (u16)(RPL_BUF[pos] | RPL_BUF[pos + 1] << 8);
+			tex_cnt[ev_nx] = n < 128u ? n : 128u;
+			tex_on = HEAD->version >= 42u;
 			op = RPL_BUF[pos++];
 		}
 		if (op == 0x81u) { /* this update's loader gates, then its fields */
@@ -610,6 +627,8 @@ static void game_start(void)
 		gates_on = h->version >= 4u;
 		ev_nx = 0;
 		gate_cnt[0] = gate_cnt[1] = gate_i = 0;
+		tex_cnt[0] = tex_cnt[1] = tex_on = 0;
+		arc_pend_n = 0;
 		gap_n[0] = gap_left = 0;
 		if (play_left)
 			decode();
@@ -1461,6 +1480,18 @@ void rpl_update(void)
 	drift_sample(1u, rpl_stat[0] - 1u, next, FIELDS);
 #endif
 	apply(next);
+	for (u32 t = 0; t < tex_cnt[ev_nx]; t++) { /* format 42: the arcade's pending images as this update starts */
+		const u16 id = tex_ev[ev_nx][t] & 0x3FFFu;
+		u32 k;
+		for (k = 0; k < arc_pend_n && arc_pend[k] != id; k++)
+			;
+		if (tex_ev[ev_nx][t] & 0x8000u) {
+			if (k == arc_pend_n && arc_pend_n < 256u)
+				arc_pend[arc_pend_n++] = id;
+		} else if (k < arc_pend_n) {
+			arc_pend[k] = arc_pend[--arc_pend_n];
+		}
+	}
 	ev_nx ^= 1u; /* this update's gates; decode the coming update's into the other buffer */
 	gate_i = 0;
 	in_update = 1;
@@ -1625,6 +1656,14 @@ static u32 gate(u32 kind, u32 arg)
 		 * Keep the recorded wait in effect for the rest of this update. */
 		if ((kind == G_QUEUE || kind == G_QUEUES) && gate_i && ev[gate_i - 1u] == key)
 			return 0;
+	}
+	if (kind == G_RES && tex_on) { /* format 42: one of the type's images is still queued on the arcade */
+		for (u32 a = EE_RAM(u32, 0x00205964u + arg * 8u); EE_RAM(s16, a); a += 2u) {
+			const u16 id = EE_RAM(u16, a) & 0x3FFFu;
+			for (u32 k = 0; k < arc_pend_n; k++)
+				if (arc_pend[k] == id)
+					return 0;
+		}
 	}
 	rpl_gate_stat[3]++;
 	if (early) /* a replay made from an arcade run lists only the arcade's residency answers */

@@ -23,6 +23,11 @@ What comes from the arcade run:
     left the run (-debug can move the recompiler's timing); a check on a frame without an update belongs to
     the update before, as rpl.c records it. The PS2 then waits (draw-only) where the arcade had a type resident.
     The other loader checks (G_BG, G_QUEUE, G_QUEUES, G_REQ) are not written: the PS2 answers its own.
+  - with --textures (research/phase56/mame_textures.lua's log of the same run, no -debug needed), the arcade's
+    texture events (format 42, stream op 0x84): the images it queued in an update (residency table 0x0C38BC64 going
+    to 0x8000 | id), as the update starts, and those that left the queue (resident, or the slot reused) as the next
+    update starts; the images pending before the first update come with it. On playback a residency check that no
+    --gates answer matched answers not ready while one of the type's images is pending on the arcade.
 """
 import argparse
 import struct
@@ -33,7 +38,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from mc_read import Card, ecc  # noqa: E402
 from replay_check import MAGIC, adler  # noqa: E402
 
-FORMAT = 41
+FORMAT = 42
 FIELDS = 19
 CHECK_EVERY = 512
 # struct rpl_head offsets
@@ -105,7 +110,7 @@ class Stream:
             self.out.append(self.run - 1)
             self.run = 0
 
-    def emit(self, f, gaps, check, gates=()):
+    def emit(self, f, gaps, check, gates=(), tex=()):
         if check:
             self.flush_run()
             self.out.append(0x83)
@@ -115,6 +120,11 @@ class Stream:
             self.out += bytes((0x82, len(gaps)))
             for frames, pads in gaps:
                 self.out += struct.pack("<7H", frames, *pads)
+        if tex:
+            self.flush_run()
+            self.out += bytes((0x84, len(tex)))
+            for e in tex:
+                self.out += struct.pack("<H", e)
         if gates:
             self.flush_run()
             self.out += bytes((0x81, len(gates)))
@@ -147,6 +157,69 @@ def gap_runs(pads):
     return [(n, p) for n, p in runs]
 
 
+def read_textures(path: Path):
+    """mame_textures.lua's log: per frame with a change, [(slot, value)] of the residency table."""
+    frames = {}
+    for line in path.read_text().splitlines():
+        w = line.split()
+        if not w or w[0].startswith("#"):
+            continue
+        frames[int(w[0])] = [(int(a), int(b, 16)) for a, b in (c.split(":") for c in w[4:])]
+    return frames
+
+
+def texture_events(frames, updates):
+    """{update: [0x8000 | id queued, or id gone]}: a queue in frame k belongs to the update running in it, a departure
+    to the update after; what is pending before the first update is queued at update 0."""
+    slots, pending = {}, {}
+
+    def owner(k):  # the update whose frames (its own and those without an update after it) hold frame k
+        lo, hi = 0, len(updates) - 1
+        if k < updates[0]:
+            return None
+        while lo < hi:
+            mid = (lo + hi + 1) // 2
+            if updates[mid] <= k:
+                lo = mid
+            else:
+                hi = mid - 1
+        return lo
+
+    events = {}
+    for k in sorted(frames):
+        u = owner(k)
+        if u is not None and u + 1 >= len(updates) and k > updates[-1] + 600:
+            break
+        for slot, v in frames[k]:
+            old = slots.get(slot, 0)
+            slots[slot] = v
+            was = old & 0x3FFF if old & 0xC000 else None
+            now = v & 0x3FFF if v & 0xC000 else None
+            if was is not None and was != now:
+                pending[was] = pending.get(was, 1) - 1
+                if pending[was] <= 0:
+                    del pending[was]
+                    if u is not None:
+                        events.setdefault(u + 1, []).append(was)
+            if now is not None and was != now:
+                first = now not in pending
+                pending[now] = pending.get(now, 0) + 1
+                if first and u is not None:
+                    events.setdefault(u, []).append(0x8000 | now)
+    start = {}
+    slots2 = {}
+    for k in sorted(frames):  # the pending set as the first update starts
+        if k >= updates[0]:
+            break
+        for slot, v in frames[k]:
+            slots2[slot] = v
+    for v in slots2.values():
+        if v & 0xC000:
+            start[v & 0x3FFF] = 1
+    events[0] = [0x8000 | i for i in sorted(start)] + events.get(0, [])
+    return events
+
+
 def read_gates(path: Path, frames: int):
     """Per frame, the residency checks made in it: [(type, ready)]; and the frames' (scene, tick, seed) checked."""
     calls, pending, entry = [[] for _ in range(frames)], [], None
@@ -167,7 +240,7 @@ def read_gates(path: Path, frames: int):
     return calls, states
 
 
-def convert(rows, template: bytes, limit=None, gate_calls=None):
+def convert(rows, template: bytes, limit=None, gate_calls=None, textures=None):
     blocks = pad_blocks(rows)
     first = next(i for i in range(1, len(rows)) if rows[i - 1]["scene"] == 2 and rows[i]["scene"] == 2
                  and rows[i]["tick"] != rows[i - 1]["tick"])
@@ -175,6 +248,7 @@ def convert(rows, template: bytes, limit=None, gate_calls=None):
     updates = [i for i in range(first, len(rows)) if rows[i]["tick"] != rows[i - 1]["tick"]]
     if limit:
         updates = updates[:limit]
+    tex_events = None if textures is None else texture_events(textures, updates)
     s = Stream()
     rank_prev, last = start["rank"], first - 1
     nxt = updates[1:] + [len(rows)]
@@ -186,6 +260,11 @@ def convert(rows, template: bytes, limit=None, gate_calls=None):
                 gates += [(t & 0x7FF) << 1 | r for t, r in gate_calls[k]]
             if len(gates) > 255:
                 raise ValueError(f"update {u}: {len(gates)} loader checks (the format holds 255)")
+        tex = []
+        if tex_events is not None:  # this update's frame and the frames without an update after it
+            tex = tex_events.get(u, [])
+            if len(tex) > 128:
+                raise ValueError(f"update {u}: {len(tex)} texture events (rpl.c holds 128)")
         gaps = gap_runs([(*blocks[k], 0, 0, 0) for k in range(last + 1, i)])
         check = None
         if u and u % CHECK_EVERY == 0:
@@ -195,7 +274,7 @@ def convert(rows, template: bytes, limit=None, gate_calls=None):
         delta = (before["rank"] - rank_prev) & 0xFFFFFFFF
         f += [delta & 0xFFFF, delta >> 16, 0]
         rank_prev = before["rank"]
-        s.emit(f, gaps, check, gates)
+        s.emit(f, gaps, check, gates, tex)
         last = i
     s.flush_run()
     end = rows[updates[-1] - 1]  # the state at the start of the last update
@@ -259,6 +338,7 @@ def main() -> int:
     ap.add_argument("--folder", default="", help="part of the template replay's folder name (default: the first)")
     ap.add_argument("--updates", type=int, help="only the first N updates")
     ap.add_argument("--gates", type=Path, help="research/phase56/mame_gates.lua's log of the run")
+    ap.add_argument("--textures", type=Path, help="research/phase56/mame_textures.lua's log of the run")
     a = ap.parse_args()
     rows = read_run(a.run)
     card = bytearray(a.template.read_bytes())
@@ -282,7 +362,8 @@ def main() -> int:
             print(f"the gate log follows the run to frame {split - 1}: loader answers up to there only")
             for f in range(split, len(rows)):
                 gate_calls[f] = []
-    data, info = convert(rows, c.read(cl, size), a.updates, gate_calls)
+    textures = read_textures(a.textures) if a.textures else None
+    data, info = convert(rows, c.read(cl, size), a.updates, gate_calls, textures)
     write_file(card, c, target[1], target[2], "REPLAY.DAT", data)
     a.out.write_bytes(bytes(card))
     check = Card(bytes(card))
