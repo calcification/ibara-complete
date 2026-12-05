@@ -86,6 +86,18 @@ ignored (a coin at frame 2000 is taken); with a folder in which the game has boo
   the r65 trace disc matches through update 6,168 (8,478 played). At 6,169 (Stage 2, its update 50) the PS2 still
   waits on FF08: the port's Stage 2 layer 0 list (0x001F1230) flags 32a..33b after 27c..27e, the arcade's
   (0x0C1F4A00, `827c 827d 827e 027f .. 0285 0000`) ends before them, so format 39 counts 24 images instead of 6.
+- Format 41: the arcade's counts per stage (`mame_stage_openings.lua`: the intro script's stage select, then the
+  uploads and the script cursor; the select leaves Stage 1's 25a and 30b queued first): Stages 1-6 have 4, 6, 8, 7,
+  10 and 6 background images (Stage 4's layers 1 and 2 share 279 and 27a, loaded once per slot), FF08 passes at
+  update 29, 43, 57, 50, 71 and 43. Run 1 on the r66 trace disc: every row matches through update 9,171 (12,796
+  played), apart from single-update rank blips every 7 updates in 6,356..6,685 (the arcade's upload updates; its
+  row is read mid-update there, the next row agrees).
+- At 9,172 (Stage 2) the PS2 spawns 20 type-2 enemies, the arcade at 9,187: the arcade's image ba was not loaded,
+  its miss queued it at 9,172 and it was resident 14 updates later; the PS2 had it already. The arcade's stage batch
+  is only the background layers' images (Stage 2: 65, 27c..296 and 192..1b7); its common sprites are resident from
+  boot, and enemy images load on demand (one every 8 updates with the loader idle: upload 6 updates after the
+  request, resident 8 later). They go into the stage columns (8..11) of the table, which the next stage's batch
+  overwrites. The PS2's script requests other groups (Stage 2: FF10 8, 24, 12, 13, 2f, 0, 28) and preloads.
 - Run 2 (all six stages and the ending, 83,611 frames): plays back to frame 9,657 (Stage 2) on this MAME; at 9,658
   the player's game skipped a refresh this one did not (an update that only just fit). The .inp's frame times are
   regular. `research/phase56/mame_follow.lua` sets the main loop's refresh wait (0x0C04A0A4) from the log, but it
