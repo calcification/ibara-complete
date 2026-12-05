@@ -1226,7 +1226,9 @@ u32 rpl_pad(u32 port, u32 buttons)
 			u32 *w = (u32 *)0x01A00000u + n++ * 4u;
 			w[0] = rpl_stat[0];
 			w[1] = EE_RAM(u32, RANK);
-#ifdef RPL_XTRACE_FRAMES_FC
+#if defined(RPL_XTRACE_FRAMES_ADDR) /* TEST: any word in place of the tick */
+			w[2] = EE_RAM(u32, RPL_XTRACE_FRAMES_ADDR);
+#elif defined(RPL_XTRACE_FRAMES_FC)
 			w[2] = EE_RAM(u32, FRAMES);
 #else
 			w[2] = EE_RAM(u32, TICK);
