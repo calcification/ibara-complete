@@ -161,6 +161,19 @@ class PatchTest(unittest.TestCase):
         self.assertEqual(mask[512 + 50], 0x22)
         self.assertEqual(sum(mask), 0x22)
 
+    def test_grid_residue_reads_enemy_counters_and_p2(self):
+        # enemy 7's +0x98 (arcade 0x0C26CD40 + 7 * 0xB4 + 0x98) and P2's +0x10 from the halfword-swapped ibara_u4;
+        # enemies 0..3 stay zero (the boot uses them)
+        prog = bytearray(0x200000)
+        prog[(apply_kuro_patch.ENEMY_FLASH + 7 * 0xB4 + 0x98) ^ 1] = 0x33
+        prog[(apply_kuro_patch.ENEMY_FLASH + 2 * 0xB4 + 0x98) ^ 1] = 0x44
+        prog[(apply_kuro_patch.P2_POS_FLASH + 1) ^ 1] = 0x55
+        mask = apply_kuro_patch.grid_residue(bytes(prog))
+        k = 512 + apply_kuro_patch.SHOTB_COUNT
+        self.assertEqual(mask[k + 7], 0x33)
+        self.assertEqual(mask[k + 192 + 1], 0x55)
+        self.assertEqual(sum(mask), 0x33 + 0x55)
+
     def test_base_patch_has_no_noir_row(self):
         """ibara_base.patch (no ROM set) carries no NOIR MODE label or header art and leaves the Mode Select
         dispatcher to retail."""

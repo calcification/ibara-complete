@@ -138,6 +138,15 @@ void game_start_reset(void)
 	}
 #endif
 	clear_pool(0x0045A840u, 0xB4u, 192u, 0u);   /* enemies: inactive slots */
+#ifndef REPLAY_BUILD
+	{ /* RNG ARCADE (format 40): the enemies' re-aim counters (+0x98) and the idle second player's position hold the
+	   * arcade's boot copy */
+		u32 rpl_game_opts(void), rpl_enemy_residue(void);
+		void rng_arcade_enemy_residue(void);
+		if ((rpl_game_opts() & 1u) && rpl_enemy_residue())
+			rng_arcade_enemy_residue();
+	}
+#endif
 	clear_pool(0x00468340u, 0x3Cu, 532u, 0u);   /* the pool after the bullets (effects): inactive slots */
 	for (i = 0; i < ITEMS_COUNT; i++) /* as 0x00132640: every item slot's flags word */
 		EE_RAM(u32, PS2_ITEMS_BASE + i * ITEMS_STRIDE) = 0;

@@ -77,6 +77,15 @@ ignored (a coin at frame 2000 is taken); with a folder in which the game has boo
   through update 1,619 (6,434 updates played). At 1,620 (tick 1,941) the arcade draws rand_n(256) twice from
   0x0C077BB0 (records 22 and 54, +0x8A): the type-10 re-aim of phase 49's "attract leftovers", free enemy slots whose
   +0x98 counters the attract demo left. The PS2 starts a game with them zeroed.
+- Those leftovers are the boot loader's program copy, not the attract: run 1 and MAME runs coined at frames 200 and
+  1,200 all start Stage 1 with the same 192 bytes, equal to ibara_u4's at flash 0x06CD40 + 0xB4 k + 0x98 except
+  slots 0..3 (zero), and the same P2 record (the boot copy apart from its flags, inputs, lives and score); run 2,
+  coined after an attract demo, has others. The turrets that switch to P2 (0x0C057430) aim at its +0x10/+0x14.
+  For a PCB run: coin before the attract's first demo.
+- Format 40: RNG ARCADE writes both at a game's start (the patcher reads them from the user's ibara_u4). Run 1 on
+  the r65 trace disc matches through update 6,168 (8,478 played). At 6,169 (Stage 2, its update 50) the PS2 still
+  waits on FF08: the port's Stage 2 layer 0 list (0x001F1230) flags 32a..33b after 27c..27e, the arcade's
+  (0x0C1F4A00, `827c 827d 827e 027f .. 0285 0000`) ends before them, so format 39 counts 24 images instead of 6.
 - Run 2 (all six stages and the ending, 83,611 frames): plays back to frame 9,657 (Stage 2) on this MAME; at 9,658
   the player's game skipped a refresh this one did not (an update that only just fit). The .inp's frame times are
   regular. `research/phase56/mame_follow.lua` sets the main loop's refresh wait (0x0C04A0A4) from the log, but it

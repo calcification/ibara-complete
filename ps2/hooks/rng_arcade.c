@@ -360,8 +360,10 @@ struct grid_slot {
 	u8 bits[256];
 	u8 bullet51[256]; /* the same boot copy's bullet bytes: each bullet's +0x51 (rng_arcade_bullet_residue) */
 	u8 shotb30[96];   /* and the list-B shots' +0x30, their spark counter (rng_arcade_shot_residue) */
+	u8 enemy98[192];  /* the enemies' +0x98, the re-aim counter (rng_arcade_enemy_residue) */
+	u8 p2pos[8];      /* the second player's record +0x10 / +0x14, its position (big-endian words) */
 };
-const struct grid_slot grid_residue __attribute__((aligned(16))) = {"IBARA-GRID-04", {0}, {0}, {0}};
+const struct grid_slot grid_residue __attribute__((aligned(16))) = {"IBARA-GRID-05", {0}, {0}, {0}, {0}, {0}};
 
 /* The arcade's bullets (0x0C27E0FC) lie in the boot loader's program copy too, and no spawn clears +0x51, the
  * emitter states' fire counter (0x00124FC4 here): a new emitter counts on from the byte the boot (or the slot's last
@@ -389,6 +391,26 @@ void rng_arcade_shot_residue(void)
 		return;
 	for (i = 0; i < 96u; i++)
 		EE_RAM(u8, 0x0044D6C0u + i * 0x34u + 0x30u) = grid_residue.shotb30[i];
+}
+/* The arcade's enemies (0x0C26CD40, 192 x 0xB4, flash 0x06CD40 on) and players (0x0C283794, 2 x 0x280) lie in the
+ * same boot copy. No spawn clears an enemy's +0x98, the counter after which the type-10 routine 0x0C077A20 (PS2
+ * 0x00192D94) re-aims with rand_n(256): a type-10 enemy in a slot with a high byte re-aims at once (research/phase49
+ * "Update 1868", phase56: the player's run 1, update 1,620). In a one-player game the second player's record keeps
+ * the boot's bytes, and the turrets that switch to it (0x0C057430, PS2 0x00136AD0) aim at its position. A run coined
+ * before the attract's first demo has exactly these (MAME 0.289: run 1 and coins at frames 200 and 1,200; the boot
+ * leaves slots 0..3 at zero); a later coin has the demo's. With RNG ARCADE (format 40) the game start writes them;
+ * zeros without the patcher's data, as the port. */
+void rng_arcade_enemy_residue(void)
+{
+	u32 i;
+	if (kuro_on || EE_RAM(u32, ARRANGE))
+		return;
+	for (i = 0; i < 192u; i++)
+		EE_RAM(u8, 0x0045A840u + i * 0xB4u + 0x98u) = grid_residue.enemy98[i];
+	for (i = 0; i < 2u; i++) {
+		const u8 *b = grid_residue.p2pos + 4u * i;
+		EE_RAM(u32, 0x0044C380u + 0x280u + 0x10u + 4u * i) = (u32)b[0] << 24 | (u32)b[1] << 16 | (u32)b[2] << 8 | b[3];
+	}
 }
 static unsigned long long cover_save[5] __attribute__((used, aligned(16)));
 
