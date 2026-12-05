@@ -970,7 +970,7 @@ void rng_arcade_frame(void)
 		}
 	}
 #endif
-#ifdef RNG_ARCADE_TRACE
+#if defined(RNG_ARCADE_TRACE) && !defined(RNG_ARCADE_TRACE_DRAWS_ONLY) /* DRAWS_ONLY: the draw log alone (room) */
 	{ /* TEST: the enemy table (192 x 0xB4 at 0x0045A840) at the start of ticks RNG_ARCADE_TRACE + 5 and + 6 */
 		static u32 seen;
 		const u32 t = EE_RAM(u32, 0x00338EA0u);
