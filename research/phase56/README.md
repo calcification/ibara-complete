@@ -73,6 +73,10 @@ ignored (a coin at frame 2000 is taken); with a folder in which the game has boo
   flag the same images (Stage 1: 25a 265 266 30b).
 - Format 39: under GAME LOGIC ARCADE the PS2's FF08 answers ready from the stage's update 7n + 1 (n counted from the
   layer lists at the scene's first FF08), and the game freezes if the PS2 has not loaded them by then.
+  Run 1 on the r64 trace disc: every row (seed, position, score, enemies, bullets, types, rank) matches the arcade
+  through update 1,619 (6,434 updates played). At 1,620 (tick 1,941) the arcade draws rand_n(256) twice from
+  0x0C077BB0 (records 22 and 54, +0x8A): the type-10 re-aim of phase 49's "attract leftovers", free enemy slots whose
+  +0x98 counters the attract demo left. The PS2 starts a game with them zeroed.
 - Run 2 (all six stages and the ending, 83,611 frames): plays back to frame 9,657 (Stage 2) on this MAME; at 9,658
   the player's game skipped a refresh this one did not (an update that only just fit). The .inp's frame times are
   regular. `research/phase56/mame_follow.lua` sets the main loop's refresh wait (0x0C04A0A4) from the log, but it
