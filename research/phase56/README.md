@@ -60,6 +60,19 @@ ignored (a coin at frame 2000 is taken); with a folder in which the game has boo
   308 draw-only frames but still spawns the opening wave at update 161 instead of 95: its stage script waits on the
   disc and texture queues (G_QUEUE / G_QUEUES, script FF27 / FF28) while the arcade's runs on. Phase 55 hid this by
   making MAME wait as the PS2 did (MATCH_STAGE_LOADER).
+- Format 38 (GAME LOGIC ARCADE freezes for the PS2's loads: a loader check that would fail answers ready and the
+  game holds draw-only until the queues are empty): run 1 on the r62 trace disc played 1,665 updates with 1,033
+  held frames, but now 22 updates early: type 54 at update 14 (arcade 36), the opening wave at 73 (arcade 95).
+- What the arcade's opening waits for (`q.lua`-style log of the arcade's residency table 0x0C38BC64 and the script
+  cursor 0x0C2859A0 each frame, no -debug): the stage start queues the stage's images (Stage 1: 83), the background
+  layers' first. The arcade's script (Stage 1 0x0C1EEFDC `0000 FF08`) waits on FF08 until those are resident; the
+  loader turns out one image every 7 updates (upload at the stage's update 6, 13, 20, ...). The wait ends at update
+  7n + 1: run 1 Stages 1-3, n = 4, 6, 8 images, updates 29, 43, 57; run 2 Stages 1-2 the same. The PS2's script
+  has five FF10 group requests, FF27 and FF2A before its FF08 (0x001EB04E); each stage script has one FF08, at its
+  opening. The PS2's layer lists (0x00470A40, 8 x 0x54, +0x30 the image list, 0x8000 = checked by FF08's 0x00135190)
+  flag the same images (Stage 1: 25a 265 266 30b).
+- Format 39: under GAME LOGIC ARCADE the PS2's FF08 answers ready from the stage's update 7n + 1 (n counted from the
+  layer lists at the scene's first FF08), and the game freezes if the PS2 has not loaded them by then.
 - Run 2 (all six stages and the ending, 83,611 frames): plays back to frame 9,657 (Stage 2) on this MAME; at 9,658
   the player's game skipped a refresh this one did not (an update that only just fit). The .inp's frame times are
   regular. `research/phase56/mame_follow.lua` sets the main loop's refresh wait (0x0C04A0A4) from the log, but it
