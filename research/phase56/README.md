@@ -49,6 +49,11 @@ ignored (a coin at frame 2000 is taken); with a folder in which the game has boo
 ## Status
 
 - `tools/mame_record.lua`, `tools/mame_playlog.lua`: done; run 1 checked (above).
+- `tools/mame_to_replay.py` (run -> REPLAY.DAT on a copy of a PS2 card holding an Arcade replay, whose header gives
+  the PS2's own Stage 1 records) and `tools/mame_rows.lua` (the run's per-update rows, arcade_sync.lua's format, from
+  `-playback`): run 1 converts to 29,927 updates (Stage 1 to its game over), the rows match that count. The pad
+  block's repeat word follows 0x0010DDF0 (press, +17, every 5 refreshes; N1: all 86,174 updates). Bomb and button 3's
+  pad bits (0x40, 0x80) are not yet checked against the PS2's CONFIG table.
 - Next: from a checked run, the per-update inputs (with presses between updates, as TAPS), the arcade's loader
   answers per update, its state at each stage entry, and its per-update rows; a converter to a PS2 REPLAY.DAT in a
   memory card image; a test playback that starts the PS2 from the arcade's Stage 1 state and follows the arcade's

@@ -1,0 +1,253 @@
+#!/usr/bin/env python3
+"""Make a PS2 replay (REPLAY.DAT, ps2/hooks/rpl.c) from an arcade run logged by tools/mame_record.lua.
+
+    python3 tools/mame_to_replay.py RUN.txt TEMPLATE.card OUT.card [--folder PART] [--updates N]
+
+RUN.txt is a checked run (research/phase56: it replays every frame). TEMPLATE.card is a PS2 memory card image that
+holds an Arcade-mode replay recorded on the PS2 (one player, side 1, the default CONFIG): its header supplies the PS2's
+own start state (the player, pod, background and camera records at Stage 1), which the arcade log does not have.
+OUT.card is the template with that replay's REPLAY.DAT replaced; it plays as GAME LOGIC and SLOWDOWN ARCADE.
+
+What comes from the arcade run:
+  - the updates: Stage 1 (scene 2) to the log's end; an update is a frame whose stage tick moved, the other frames
+    between two updates are the replay's frames without an update (format 9 runs);
+  - the start state: seed, stage tick and stored rank at the start of the first Stage 1 update;
+  - per update, P1's input words as the arcade computed them (+0x24C: held, pressed, held on, released; the PS2 adds
+    held again), bit 0x80 (Start) as the PS2's 0x200;
+  - per frame, the pad block (0x00341FA0: current, pressed, repeat) the PS2 would build from the arcade's raw ports:
+    directions as they are, button 1 0x20, button 2 0x40, button 3 0x80, Start 0x2000 (where the arcade took it); repeat per bit of the low
+    byte at the press, 17 frames later and every 5 after (0x0010DDF0, checked against a PS2 recording);
+  - per update, the stored rank's change, and every 512 updates a checkpoint (score, seed, scene << 24 | tick).
+No loader answers are written: the PS2 answers its own loader checks (rpl.c counts them as unmatched).
+"""
+import argparse
+import struct
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from mc_read import Card, ecc  # noqa: E402
+from replay_check import MAGIC, adler  # noqa: E402
+
+FORMAT = 37
+FIELDS = 19
+CHECK_EVERY = 512
+# struct rpl_head offsets
+H_VERSION, H_LENGTH, H_UPDATES, H_MODE, H_STAGE = 8, 16, 20, 24, 28
+H_END_SCORE, H_END_SEED, H_END_TICK = 32, 36, 40
+H_SEED0, H_RANK0 = 64, 80
+H_TICK0 = 1412
+H_START_SIDE, H_END_SCORE2, H_AUTO_BOMB, H_GAME_OPTS = 2400, 2404, 2408, 2412
+HEAD_SIZE = 2416
+REPEAT_DELAY, REPEAT_RATE = 17, 5
+PAD_BUTTONS = ((0x10, 0x20), (0x20, 0x40), (0x40, 0x80))  # arcade PORT_D button -> pad block bit
+
+
+def read_run(path: Path):
+    rows = []
+    for line in path.read_text().splitlines():
+        if line.startswith("#"):
+            continue
+        f = line.split()
+        rows.append(dict(frame=int(f[0]), scene=int(f[1]), tick=int(f[2]), seed=int(f[3], 16), score=int(f[4]),
+                         score2=int(f[5]), rank=int(f[6], 16), in1=bytes.fromhex(f[7]), in2=bytes.fromhex(f[8]),
+                         port_c=int(f[9], 16), port_d=int(f[10], 16), port_l=int(f[11], 16)))
+    for i, r in enumerate(rows):
+        if r["frame"] != i:
+            raise ValueError(f"frame {r['frame']} at line {i}: the log is not one line per frame")
+    return rows
+
+
+def pad_current(r) -> int:
+    raw = ~r["port_d"] & 0x7F
+    cur = raw & 0x0F
+    for arc, pad in PAD_BUTTONS:
+        if raw & arc:
+            cur |= pad
+    if r["in1"][0] & 0x80:  # Start, only where the arcade took it (the PS2 pauses on a Start the arcade ignores)
+        cur |= 0x2000
+    return cur
+
+
+def pad_blocks(rows):
+    """The pad block's (current, pressed, repeat) for port 0 at every frame."""
+    out, prev, count = [], 0, [-1] * 8
+    for r in rows:
+        cur = pad_current(r)
+        rep = 0
+        for b in range(8):
+            if cur >> b & 1:
+                count[b] += 1
+                c = count[b]
+                if c == 0 or (c >= REPEAT_DELAY and (c - REPEAT_DELAY) % REPEAT_RATE == 0):
+                    rep |= 1 << b
+            else:
+                count[b] = -1
+        out.append((cur, cur & ~prev & 0xFFFF, rep))
+        prev = cur
+    return out
+
+
+def word(b: int) -> int:
+    return (b & 0x7F) | (0x200 if b & 0x80 else 0)
+
+
+class Stream:
+    def __init__(self):
+        self.out, self.prev, self.run, self.emitted = bytearray(), [0] * FIELDS, 0, 0
+
+    def flush_run(self):
+        if self.run:
+            self.out.append(self.run - 1)
+            self.run = 0
+
+    def emit(self, f, gaps, check):
+        if check:
+            self.flush_run()
+            self.out.append(0x83)
+            self.out += struct.pack("<3I", *check)
+        if gaps:
+            self.flush_run()
+            self.out += bytes((0x82, len(gaps)))
+            for frames, pads in gaps:
+                self.out += struct.pack("<7H", frames, *pads)
+        mask = sum(1 << i for i in range(FIELDS) if f[i] != self.prev[i])
+        if not mask and self.emitted:
+            self.run += 1
+            if self.run == 128:
+                self.flush_run()
+        else:
+            self.flush_run()
+            self.out.append(0x80)
+            self.out += struct.pack("<I", mask)[:3]
+            for i in range(FIELDS):
+                if mask >> i & 1:
+                    self.out += struct.pack("<H", f[i] & 0xFFFF)
+                    self.prev[i] = f[i]
+        self.emitted += 1
+
+
+def gap_runs(pads):
+    """rpl.c gap_add: runs of equal pad blocks; past 255 runs the last one keeps counting."""
+    runs = []
+    for p in pads:
+        if runs and (runs[-1][1] == p or len(runs) == 255) and runs[-1][0] < 0xFFFF:
+            runs[-1][0] += 1
+        else:
+            runs.append([1, p])
+    return [(n, p) for n, p in runs]
+
+
+def convert(rows, template: bytes, limit=None):
+    blocks = pad_blocks(rows)
+    first = next(i for i in range(1, len(rows)) if rows[i - 1]["scene"] == 2 and rows[i]["scene"] == 2
+                 and rows[i]["tick"] != rows[i - 1]["tick"])
+    start = rows[first - 1]  # the state at the start of the first Stage 1 update
+    updates = [i for i in range(first, len(rows)) if rows[i]["tick"] != rows[i - 1]["tick"]]
+    if limit:
+        updates = updates[:limit]
+    s = Stream()
+    rank_prev, last = start["rank"], first - 1
+    for u, i in enumerate(updates):
+        before = rows[i - 1]
+        gaps = gap_runs([(*blocks[k], 0, 0, 0) for k in range(last + 1, i)])
+        check = None
+        if u and u % CHECK_EVERY == 0:
+            check = (before["score"], before["seed"], before["scene"] << 24 | (before["tick"] & 0xFFFFFF))
+        b = rows[i]["in1"]
+        f = [*blocks[i], 0, 0, 0, word(b[0]), word(b[1]), word(b[2]), word(b[3]), word(b[0]), 0, 0, 0, 0, 0]
+        delta = (before["rank"] - rank_prev) & 0xFFFFFFFF
+        f += [delta & 0xFFFF, delta >> 16, 0]
+        rank_prev = before["rank"]
+        s.emit(f, gaps, check)
+        last = i
+    s.flush_run()
+    end = rows[updates[-1] - 1]  # the state at the start of the last update
+    h = bytearray(template[:HEAD_SIZE])
+    if struct.unpack_from("<I", h, 0)[0] != MAGIC or struct.unpack_from("<I", h, 12)[0] != HEAD_SIZE:
+        raise ValueError("the template replay is not a format 12+ replay")
+    if struct.unpack_from("<I", h, H_MODE)[0] != 0 or struct.unpack_from("<I", h, H_START_SIDE)[0] != 0:
+        raise ValueError("the template must be an Arcade-mode replay started on side 1")
+    struct.pack_into("<I", h, H_VERSION, FORMAT)
+    struct.pack_into("<I", h, H_LENGTH, len(s.out))
+    struct.pack_into("<I", h, H_UPDATES, len(updates))
+    struct.pack_into("<I", h, H_STAGE, 2)
+    struct.pack_into("<3I", h, H_END_SCORE, end["score"], end["seed"], end["scene"] << 24 | (end["tick"] & 0xFFFFFF))
+    struct.pack_into("<I", h, H_SEED0, start["seed"])
+    struct.pack_into("<I", h, H_RANK0 + 8, start["rank"])
+    struct.pack_into("<I", h, H_TICK0, start["tick"])
+    struct.pack_into("<I", h, H_END_SCORE2, end["score2"])
+    struct.pack_into("<I", h, H_GAME_OPTS, 7)  # GAME LOGIC and SLOWDOWN: ARCADE
+    data = bytes(h) + bytes(s.out)
+    data = data[:4] + struct.pack("<I", adler(data[8:])) + data[8:]
+    info = dict(first_frame=first, updates=len(updates), bytes=len(data), tick0=start["tick"], rank0=start["rank"],
+                end=end, gap_frames=sum(1 for i in range(first, updates[-1] + 1)) - len(updates))
+    return data, info
+
+
+def write_file(card: bytearray, c: Card, folder_cl: int, folder_len: int, name: str, data: bytes):
+    """Replace a file on the card in place (no longer than its clusters); fixes the size and the page ECC."""
+    raw = c.read(folder_cl, folder_len * 512)
+    for k in range(folder_len):
+        e = raw[k * 512:(k + 1) * 512]
+        if e[0x40:0x60].split(b"\0")[0].decode("ascii", "replace") == name:
+            break
+    else:
+        raise ValueError(f"{name} not found")
+    file_cl = struct.unpack_from("<I", e, 0x10)[0]
+    chain = c.chain(file_cl)
+    if len(data) > len(chain) * c.csize:
+        raise ValueError("the new file is longer than the template's")
+
+    def put(rel_chain, offset, blob):
+        for k in range(0, len(blob), c.page_len):
+            pos = offset + k
+            cl, page = rel_chain[pos // c.csize], pos % c.csize // c.page_len
+            off = ((c.alloc_offset + cl) * c.ppc + page) * c.raw
+            chunk = blob[k:k + c.page_len].ljust(c.page_len, b"\0")
+            card[off:off + c.page_len] = chunk
+            if c.raw > c.page_len:
+                card[off + c.page_len:off + c.page_len + 12] = b"".join(ecc(chunk[j:j + 128]) for j in range(0, 512, 128))
+
+    put(chain, 0, data + bytes(-len(data) % c.page_len))
+    entry = bytearray(e)
+    struct.pack_into("<I", entry, 4, len(data))
+    put(c.chain(folder_cl), k * 512, bytes(entry))
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("run", type=Path)
+    ap.add_argument("template", type=Path)
+    ap.add_argument("out", type=Path)
+    ap.add_argument("--folder", default="", help="part of the template replay's folder name (default: the first)")
+    ap.add_argument("--updates", type=int, help="only the first N updates")
+    a = ap.parse_args()
+    rows = read_run(a.run)
+    card = bytearray(a.template.read_bytes())
+    c = Card(bytes(card))
+    target = None
+    for full, size, cl, length in c.walk():
+        parts = full.split("/")
+        if size is None and len(parts) == 1 and parts[0].startswith("BISLPM-66301R") and a.folder in parts[0]:
+            target = (parts[0], cl, length)
+            break
+    if not target:
+        raise SystemExit("no replay folder on the template card")
+    files = {full: (size, cl) for full, size, cl, _ in c.walk() if size is not None}
+    size, cl = files[target[0] + "/REPLAY.DAT"]
+    data, info = convert(rows, c.read(cl, size), a.updates)
+    write_file(card, c, target[1], target[2], "REPLAY.DAT", data)
+    a.out.write_bytes(bytes(card))
+    check = Card(bytes(card))
+    for full, size, cl, _ in check.walk():
+        if full == target[0] + "/REPLAY.DAT":
+            got = check.read(cl, size)
+            assert got == data, "card write did not read back"
+    print(f"{target[0]}: {info['updates']} updates from frame {info['first_frame']} (tick0 {info['tick0']}, rank0 "
+          f"{info['rank0']:#x}), {info['gap_frames']} frames without an update, {info['bytes']} bytes -> {a.out}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
