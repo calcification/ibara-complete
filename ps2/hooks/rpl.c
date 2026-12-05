@@ -62,7 +62,9 @@ _Static_assert(SLOW_TRACE + SLOW_ROWS * SLOW_WORDS * 4u <= 0x01CF0000u, "slowdow
 #endif
 /* Stage 1 detail for the first score and bullet differences. Lives past the replay
  * summary trace and below the pad-gap buffer. Export with arcade_trace_ps2.py. */
-#define COMBAT_START 600u
+#ifndef COMBAT_START
+#define COMBAT_START 600u /* TEST: -D COMBAT_START=n moves the window */
+#endif
 #define COMBAT_ROWS 200u
 #define COMBAT_SLOTS 32u
 struct combat_row {
