@@ -905,6 +905,21 @@ void rng_arcade_frame(void)
 		seen_pool = t;
 	}
 #endif
+#ifdef RNG_ARCADE_ENEMY_TRACE
+	{ /* TEST (research/phase56): enemy slot RNG_ARCADE_ENEMY_SLOT (0xB4 bytes at 0x0045A840) at the start of 512 ticks
+	   * from RNG_ARCADE_ENEMY_TRACE, 0xC0 bytes a tick at 0x01B00000, the tick at +0xBC */
+		const u32 t = EE_RAM(u32, 0x00338EA0u) & 0xFFFFFFu;
+		if (!EE_RAM(u8, 0x00338E7Cu) && t >= RNG_ARCADE_ENEMY_TRACE && t < RNG_ARCADE_ENEMY_TRACE + 512u) {
+			volatile u32 *const row = (volatile u32 *)(0x01B00000u + (t - RNG_ARCADE_ENEMY_TRACE) * 0xC0u);
+			if (row[47] != t) {
+				u32 i;
+				for (i = 0; i < 45u; i++)
+					row[i] = EE_RAM(u32, 0x0045A840u + RNG_ARCADE_ENEMY_SLOT * 0xB4u + i * 4u);
+				row[47] = t;
+			}
+		}
+	}
+#endif
 #ifdef RNG_ARCADE_SHOTB_TRACE
 	{ /* TEST (research/phase55): the second shot list (0x0044D6C0, 96 x 0x34) at the start of 1024 ticks from
 	   * RNG_ARCADE_SHOTB_TRACE: per shot +0, +0x10, +0x14, 0x490 bytes a tick at 0x01AB0000 (free through Stages 4
