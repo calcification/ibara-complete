@@ -11,7 +11,8 @@ OUT.card is the template with that replay's REPLAY.DAT replaced; it plays as GAM
 What comes from the arcade run:
   - the updates: Stage 1 (scene 2) to the log's end; an update is a frame whose stage tick moved, the other frames
     between two updates are the replay's frames without an update (format 9 runs);
-  - the start state: seed, stage tick and stored rank at the start of the first Stage 1 update;
+  - the start state: seed, stage tick and stored rank at the start of the first Stage 1 update, and the frame counter
+    (0x0C286298, logged since format 45; --frames0 for an older log) after it;
   - per update, P1's input words as the arcade computed them (+0x24C: held, pressed, held on, released; the PS2 adds
     held again), bit 0x80 (Start) as the PS2's 0x200;
   - per frame, the pad block (0x00341FA0: current, pressed, repeat) the PS2 would build from the arcade's raw ports:
@@ -38,13 +39,13 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from mc_read import Card, ecc  # noqa: E402
 from replay_check import MAGIC, adler  # noqa: E402
 
-FORMAT = 44
+FORMAT = 45
 FIELDS = 19
 CHECK_EVERY = 512
 # struct rpl_head offsets
 H_VERSION, H_LENGTH, H_UPDATES, H_MODE, H_STAGE = 8, 16, 20, 24, 28
 H_END_SCORE, H_END_SEED, H_END_TICK = 32, 36, 40
-H_SEED0, H_RANK0 = 64, 80
+H_SEED0, H_FRAMES0, H_RANK0 = 64, 68, 80
 H_TICK0 = 1412
 H_START_SIDE, H_END_SCORE2, H_AUTO_BOMB, H_GAME_OPTS = 2400, 2404, 2408, 2412
 HEAD_SIZE = 2416
@@ -62,7 +63,8 @@ def read_run(path: Path):
         f = line.split()
         rows.append(dict(frame=int(f[0]), scene=int(f[1]), tick=int(f[2]), seed=int(f[3], 16), score=int(f[4]),
                          score2=int(f[5]), rank=int(f[6], 16), in1=bytes.fromhex(f[7]), in2=bytes.fromhex(f[8]),
-                         port_c=int(f[9], 16), port_d=int(f[10], 16), port_l=int(f[11], 16)))
+                         port_c=int(f[9], 16), port_d=int(f[10], 16), port_l=int(f[11], 16),
+                         frames=int(f[12]) if len(f) > 12 else None))
     for i, r in enumerate(rows):
         if r["frame"] != i:
             raise ValueError(f"frame {r['frame']} at line {i}: the log is not one line per frame")
@@ -242,7 +244,7 @@ def read_gates(path: Path, frames: int):
     return calls, states
 
 
-def convert(rows, template: bytes, limit=None, gate_calls=None, textures=None, p2pos=None):
+def convert(rows, template: bytes, limit=None, gate_calls=None, textures=None, p2pos=None, frames0=None):
     blocks = pad_blocks(rows)
     first = next(i for i in range(1, len(rows)) if rows[i - 1]["scene"] == 2 and rows[i]["scene"] == 2
                  and rows[i]["tick"] != rows[i - 1]["tick"])
@@ -291,6 +293,10 @@ def convert(rows, template: bytes, limit=None, gate_calls=None, textures=None, p
     struct.pack_into("<I", h, H_STAGE, 2)
     struct.pack_into("<3I", h, H_END_SCORE, end["score"], end["seed"], end["scene"] << 24 | (end["tick"] & 0xFFFFFF))
     struct.pack_into("<I", h, H_SEED0, start["seed"])
+    if frames0 is None and start["frames"] is not None:
+        frames0 = start["frames"] + 1  # the counter after the first update, as the PS2's after its first
+    if frames0 is not None:  # the frame counter: a boss fires on its parity (format 45, research/phase56)
+        struct.pack_into("<I", h, H_FRAMES0, frames0)
     struct.pack_into("<I", h, H_RANK0 + 8, start["rank"])
     struct.pack_into("<I", h, H_TICK0, start["tick"])
     struct.pack_into("<I", h, H_END_SCORE2, end["score2"])
@@ -341,6 +347,8 @@ def main() -> int:
     ap.add_argument("out", type=Path)
     ap.add_argument("--folder", default="", help="part of the template replay's folder name (default: the first)")
     ap.add_argument("--updates", type=int, help="only the first N updates")
+    ap.add_argument("--frames0", type=int, help="the arcade frame counter (0x0C286298) after the first update, for a "
+                    "log from before mame_record.lua logged it (else the log's, else the template's)")
     ap.add_argument("--gates", type=Path, help="research/phase56/mame_gates.lua's log of the run")
     ap.add_argument("--textures", type=Path, help="research/phase56/mame_textures.lua's log of the run")
     ap.add_argument("--ibara-rom", type=Path, help="the ibara set: the start state takes P2's position from the boot "
@@ -376,7 +384,7 @@ def main() -> int:
         prog = read_ibara_program(a.ibara_rom)
         raw = bytes(prog[(P2_POS_FLASH + i) ^ 1] for i in range(8))  # ibara_u4 swaps each halfword's bytes
         p2pos = struct.unpack(">2I", raw)
-    data, info = convert(rows, c.read(cl, size), a.updates, gate_calls, textures, p2pos)
+    data, info = convert(rows, c.read(cl, size), a.updates, gate_calls, textures, p2pos, a.frames0)
     write_file(card, c, target[1], target[2], "REPLAY.DAT", data)
     a.out.write_bytes(bytes(card))
     check = Card(bytes(card))

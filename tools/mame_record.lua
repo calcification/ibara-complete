@@ -5,7 +5,7 @@
 -- Play as usual: insert a coin, start, play. Quit MAME when done (Esc); the log is closed then. Writes
 -- ibara_run_<date>_<time>.txt in MAME's working folder (IBARA_REC=path to choose another), one line per frame:
 --
---   frame scene tick seed score1 score2 rank in1 in2 portC portD portL
+--   frame scene tick seed score1 score2 rank in1 in2 portC portD portL frames
 --
 --   frame        refreshes since the machine started (the boot is frame 0)
 --   scene, tick  0x0C392B08 (2..7 Stages 1-6) and the gameplay tick 0x0C21F880
@@ -14,6 +14,8 @@
 --   in1, in2     each player's input bytes as the game computed them on its last pass, +0x24C..+0x24F (held, pressed,
 --                held on, released; hex, one byte each)
 --   portC/D/L    the raw input ports (coin and start, player 1, player 2; hex), what the cabinet sent
+--   frames       the game's frame counter 0x0C286298 (its main loop's passes since boot; a boss fires on its parity):
+--                the PS2 replay starts its own (0x00338CDC) there
 --
 -- The header lists MAME's version, the set, and every input port's value at the first frame (the DIP switches). Nothing
 -- is written into the game. Use fresh settings (an empty nvram and cfg folder, the default DIP switches) unless the
@@ -22,7 +24,7 @@ assert(emu.romname() == "ibara", "run the original Ibara arcade set (ibara)")
 local machine = manager.machine
 local sp = machine.devices[":maincpu"].spaces["program"]
 local ports = machine.ioport.ports
-local SEED, SCENE, TICK, RANK = 0x0C1F6178, 0x0C392B08, 0x0C21F880, 0x0C27DFF8
+local SEED, SCENE, TICK, RANK, FRAMES = 0x0C1F6178, 0x0C392B08, 0x0C21F880, 0x0C27DFF8, 0x0C286298
 local P1, STRIDE, SCORE, INPUT = 0x0C283794, 0x280, 0x270, 0x24C
 
 local path = os.getenv("IBARA_REC") or os.date("ibara_run_%Y%m%d_%H%M%S.txt")
@@ -42,12 +44,12 @@ end
 emu.register_frame_done(function()
   if not wrote_ports then
     for _, tag in ipairs(names) do out:write(string.format("# port %s %x\n", tag, port(tag))) end
-    out:write("# frame scene tick seed score1 score2 rank in1 in2 portC portD portL\n")
+    out:write("# frame scene tick seed score1 score2 rank in1 in2 portC portD portL frames\n")
     wrote_ports = true
   end
-  out:write(string.format("%d %d %d %08x %d %d %x %s %s %x %x %x\n", frame, sp:read_u8(SCENE), sp:read_u32(TICK),
+  out:write(string.format("%d %d %d %08x %d %d %x %s %s %x %x %x %d\n", frame, sp:read_u8(SCENE), sp:read_u32(TICK),
     sp:read_u32(SEED), sp:read_u32(P1 + SCORE), sp:read_u32(P1 + STRIDE + SCORE), sp:read_u32(RANK),
-    input_bytes(0), input_bytes(1), port(":PORT_C"), port(":PORT_D"), port(":PORT_L")))
+    input_bytes(0), input_bytes(1), port(":PORT_C"), port(":PORT_D"), port(":PORT_L"), sp:read_u32(FRAMES)))
   frame = frame + 1
   if frame % 600 == 0 then out:flush() end
 end)

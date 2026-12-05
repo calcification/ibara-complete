@@ -123,6 +123,21 @@ ignored (a coin at frame 2000 is taken); with a folder in which the game has boo
   Format 44 (RANK ARCADE): when the countdown has dropped to 0 since the last frame, the step that frame took is
   given back. Row 16,009 itself differs (x, score): the arcade's row is read before its continue frames. Run 1
   (card R1o) matches through 16,421; at 16,422 the PS2 fires a bullet an update early, with one more draw.
+- At 16,422 (Stage 2 boss) the PS2 fires a type-6 bullet a tick before the arcade. Every boss record (slots 0-19
+  and 53-57, `COMBAT_RAW` with `COMBAT_ENEMY_FROM`) matches; the bullet comes from slot 55 (kind 0x2C, at its
+  x - 80), whose handler fires on even frames only: `0x0C092750` tests bit 0 of the frame counter 0x0C286298 (the
+  PS2: `0x0019F72C`, `$gp-0x7014` = 0x00338CDC). The arcade's counter counts every pass of the main loop from
+  boot (867 at run 1's coin-start, then tick + 867, and the 60 frames of the continue screen); a replay starts the
+  PS2's at the header's frames0 and keeps it at updates (rpl.c), and a converted replay took the template's
+  (10,691: odd against the arcade's). Format 45 (GAME LOGIC ARCADE): a replay counts the continue screen's frames
+  as the arcade (those after the countdown's first, so not the frame that accepts the continue late: run 1's
+  continue is 60 on both). `mame_record.lua` now logs the counter (a last column, `frames`), and
+  `mame_to_replay.py` writes frames0 from it, or `--frames0` for an older log (run 1: 1,190, the counter after its
+  first update; measured with a frame callback in MAME). The test switch RPL_XTRACE_FRAMES_FC traces the PS2's
+  counter in place of the tick. Run 1 (card R1p, r91) matches through update 20,127 (22,976 played).
+- Arcade tools learnt on the way: a MAME save state does not resume on this build (`-state` or `machine:load`),
+  `-debug` with watchpoints is too slow to reach Stage 2, and `install_write_tap` needs `-nodrc` and ranges
+  aligned to the 64-bit bus; reading the code (`research/tools/arc_disasm.py`) found the fire test first.
 - Run 2 (all six stages and the ending, 83,611 frames): plays back to frame 9,657 (Stage 2) on this MAME; at 9,658
   the player's game skipped a refresh this one did not (an update that only just fit). The .inp's frame times are
   regular. `research/phase56/mame_follow.lua` sets the main loop's refresh wait (0x0C04A0A4) from the log, but it
