@@ -135,6 +135,16 @@ ignored (a coin at frame 2000 is taken); with a folder in which the game has boo
   `mame_to_replay.py` writes frames0 from it, or `--frames0` for an older log (run 1: 1,190, the counter after its
   first update; measured with a frame callback in MAME). The test switch RPL_XTRACE_FRAMES_FC traces the PS2's
   counter in place of the tick. Run 1 (card R1p, r91) matches through update 20,127 (22,976 played).
+- At 20,128 (Stage 3) the PS2 spawns the wave after the midboss 23 updates early (the arcade's screen stays empty
+  until 20,151, the same pair and the same draw). Both scripts run `0000 FF00` (spawn the midboss, kind 76, and set
+  the script timer to 120: arcade 0x0C0614D0 / 0x0C26C8BA, PS2 0x001155E0 / 0x00338E44), then `0000 FF18` (wait for
+  the timer to reach 0; the interpreter, PS2 0x00115620, takes one off a call). The arcade's timer ran 120 updates.
+  The PS2's spawn found the midboss's textures not resident, format 38 answered ready and held the game draw-only
+  for 450 frames, and the held frames called the interpreter (two trace rows a frame for the first 94, the timer one
+  less a frame from the 57th): 120 became 97 before the update. Format 46 (GAME LOGIC ARCADE): a loader hold gives
+  back the script's countdowns when it ends (the FF18 timer, and the wait 0x00338DFC the interpreter also counts
+  down), as the hold already gives back rank. Test switch RPL_XTRACE_FRAMES_ADDR=a traces any word in the per-frame
+  rows. Run 1 (card R1q, r93) matches through update 22,861 (23,976 played; rank alone differs from 22,699).
 - Arcade tools learnt on the way: a MAME save state does not resume on this build (`-state` or `machine:load`),
   `-debug` with watchpoints is too slow to reach Stage 2, and `install_write_tap` needs `-nodrc` and ranges
   aligned to the 64-bit bus; reading the code (`research/tools/arc_disasm.py`) found the fire test first.
