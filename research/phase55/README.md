@@ -169,17 +169,18 @@ The updates that differ:
 These are the first splits left. Each stage has much more after it (stage lengths: 11346, 11961, 19045, 14575 and
 22799 updates for Stages 2 to 6).
 
-- **Stage 1, update 5784 (tick 6295/6296):** the list-B shot draw-pair loop (PS2 0x00138794/0x001388C0, arcade
-  0x0C065288/0x0C0651E2) differs on its eighth iteration. The arcade skips the second draw and runs the effect
-  function instead (allocator 0x0C0AA550, draw at PR 0x0C0AB958). The PS2 draws at 0x001388C0 and makes one more
-  0x0011F6E8 call.
+- **Stage 1, update 5784 (fixed, format 37):** the PS2 makes 29 draws in the update, the arcade 28. By caller the
+  updates match up to the list-B shot hit handler (PS2 0x0012B970, arcade 0x0C05E980): a hit turns the shot with
+  rand_n(4), and a shot with flag 0x20000000 then draws its angle (rand & 0xFF) and its speed (rand_n) on the arcade
+  (0x0C05EA10). The port's branch (0x0012BA88) first calls rand and drops the value (both of its paths load their
+  own), then draws the angle (0x0012BAC0) and the speed. Format 37 (`rpl_hit_draw`, rng_arcade.c HIT_DRAW) makes that
+  call a nop. With it N1's Stage 1 matches on every field over all 6454 updates (game start to the Stage 2 entry).
 
-  The dumps at ticks 6292-6297 show:
-  - list-B shots differ only in the +0x30 flag bytes;
-  - the bullets differ from 6294 on (+0x1C, +0x44, +0x4C, +0x50), which may be a layout difference;
-  - item slot 0 differs at +0x48 to +0x50 (layout).
-
-  Not resolved.
+  On the way, format 36: the arcade's list-B shots (0x0C21F8A0) start each game with the boot copy's bytes (flash
+  0x01F8A0 on, the same mirror as format 32's bullets; MAME's game start holds exactly them), and no shot spawn
+  clears +0x30, the spark emitter's counter (0x0C065140). The port clears the list at a game's start. Format 36
+  (`rpl_shot_residue`) writes the boot bytes at the game start (patcher GRID_TAG IBARA-GRID-04 carries them after the
+  bullets' 256). It changes no draw on N1's Stage 1 (the shots there fire every update), so 5784 had another cause.
 - **Stage 2, update 671 (1581 with `BATCH_EFFECTS`):** an artifact of testing a format-28 recording under format-29
   rules. The recorded loader gates for type 38 (updates 668/669) carry the old double layer pass's timing. With the
   gates moved to 670/671 (type 38) and 672 (type 37), the stage matches to update 893. The split at 894 is the playback
@@ -291,13 +292,12 @@ These are the first splits left. Each stage has much more after it (stage length
 
   | Stage | Seed split | First split of the other fields |
   |---|---|---|
+  | 1 (formats 36, 37) | none to 6453 (the Stage 2 entry) | none |
   | 3 (format 33, TAPS) | none to 1835 (game over at 1836) | none |
   | 4 (format 33) | none to 4012 (game over at 4013) | 3954 (rank, transient) |
   | 5 (format 34, word50) | none to 7783 (the end of the playback) | none |
   | 6 (format 35, spawns) | none to 3298 (the end of the playback) | none |
 
-  The Stage 1 split at 5784 also shows an extra 0x0011F6E8 effect draw and bullet +0x50 differences; it may be the
-  same cause (format 32 applies from the game start).
 
 ## Replays and stages
 

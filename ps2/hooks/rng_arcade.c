@@ -84,6 +84,7 @@ u32 rpl_left_full(void);
 u32 rpl_part_window(void);
 u32 rpl_kill_range(void);
 u32 rpl_spark_args(void);
+u32 rpl_hit_draw(void);
 u32 rpl_burst_alloc(void);
 u32 rpl_bg_single(void);
 u32 rpl_script_arcade(void);
@@ -562,6 +563,15 @@ static const u32 part_arcade[3] = {0x00000000u, 0x0080802Du, 0x00000000u};
 #define SPARK_TYPE_ARCADE 0x820600B0u  /* lb a2,176(s0) */
 #define SPARK_COUNT_PORT 0x2407000Cu   /* li a3,12 (the jal's delay slot) */
 #define SPARK_COUNT_ARCADE 0x920700A9u /* lbu a3,169(s0) */
+
+/* A list-B shot's hit (0x0012B970, arcade 0x0C05E980) turns the shot: rand_n(4), then for a shot with flag 0x20000000
+ * the arcade (0x0C05EA10) draws its angle (rand & 0xFF) and its speed (rand_n). The port's branch (0x0012BA88) first
+ * calls rand and drops the value, then draws the angle (0x0012BAC0) and the speed: one draw more a hit. Route N1
+ * Stage 1 update 5784: 29 draws on the PS2, 28 on the arcade. With GAME LOGIC ARCADE the first call is a nop. Replay
+ * format 37 (rpl_hit_draw). */
+#define HIT_DRAW 0x0012BA88u
+#define HIT_DRAW_PORT 0x0C05708Au   /* jal 0x0015C228 (rand; the delay slot is a nop) */
+#define HIT_DRAW_ARCADE 0x00000000u /* nop */
 
 /* The stage opening's 30-update fade (0x0013BFA0, the loader's) calls the background-event interpreter 0x00115620
  * (0x0013C0A4) after the main update's call (0x0012E64C), so the port runs it twice an update there; the arcade runs
@@ -1146,6 +1156,13 @@ void rng_arcade_frame(void)
 				EE_RAM(u32, at[i]) = arc ? arcade[i] : port[i];
 				changed = 1;
 			}
+	}
+	{ /* a list-B shot's turn after a hit: no dropped draw */
+		const u32 arc = on && rpl_hit_draw();
+		if (EE_RAM(u32, HIT_DRAW) == (arc ? HIT_DRAW_PORT : HIT_DRAW_ARCADE)) {
+			EE_RAM(u32, HIT_DRAW) = arc ? HIT_DRAW_ARCADE : HIT_DRAW_PORT;
+			changed = 1;
+		}
 	}
 	{ /* kind 64's death sparks: type +0xB0, count +0xA9 */
 		const u32 arc = on && rpl_spark_args();
