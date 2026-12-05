@@ -358,8 +358,9 @@ struct grid_slot {
 	char tag[16];
 	u8 bits[256];
 	u8 bullet51[256]; /* the same boot copy's bullet bytes: each bullet's +0x51 (rng_arcade_bullet_residue) */
+	u8 shotb30[96];   /* and the list-B shots' +0x30, their spark counter (rng_arcade_shot_residue) */
 };
-const struct grid_slot grid_residue __attribute__((aligned(16))) = {"IBARA-GRID-03", {0}, {0}};
+const struct grid_slot grid_residue __attribute__((aligned(16))) = {"IBARA-GRID-04", {0}, {0}, {0}};
 
 /* The arcade's bullets (0x0C27E0FC) lie in the boot loader's program copy too, and no spawn clears +0x51, the
  * emitter states' fire counter (0x00124FC4 here): a new emitter counts on from the byte the boot (or the slot's last
@@ -373,6 +374,20 @@ void rng_arcade_bullet_residue(void)
 		return;
 	for (i = 0; i < 256u; i++)
 		EE_RAM(u8, 0x00462F40u + i * 0x54u + 0x51u) = grid_residue.bullet51[i];
+}
+
+/* The list-B shots (both players' 3 x 16, arcade 0x0C21F8A0, flash 0x01F8A0 on) lie in the same boot copy, and no
+ * shot spawn clears +0x30, the spark emitter's counter (0x0C065140, PS2 0x001386C0: it fires when the counter passes
+ * the shot type's period). The port clears the list at a game's start (game_start.c), so its shots spark on another
+ * phase: route N1 Stage 1 update 5784, the arcade's eighth shot skips a spark the PS2 makes. With RNG ARCADE (format
+ * 36) the game start writes the boot's bytes; zeros without the patcher's data, as the port. */
+void rng_arcade_shot_residue(void)
+{
+	u32 i;
+	if (kuro_on || EE_RAM(u32, ARRANGE))
+		return;
+	for (i = 0; i < 96u; i++)
+		EE_RAM(u8, 0x0044D6C0u + i * 0x34u + 0x30u) = grid_residue.shotb30[i];
 }
 static unsigned long long cover_save[5] __attribute__((used, aligned(16)));
 

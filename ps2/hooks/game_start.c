@@ -129,6 +129,14 @@ void game_start_reset(void)
 	}
 #endif
 	clear_pool(0x0044C9C0u, 0x34u, 160u, 1u);  /* the shots after the pod records: 0x0044C9C0.., pod shots from 0x0044D6C0 */
+#ifndef REPLAY_BUILD
+	{ /* RNG ARCADE (format 36): the list-B shots' spark counters (+0x30) hold the arcade's boot copy */
+		u32 rpl_game_opts(void), rpl_shot_residue(void);
+		void rng_arcade_shot_residue(void);
+		if ((rpl_game_opts() & 1u) && rpl_shot_residue())
+			rng_arcade_shot_residue();
+	}
+#endif
 	clear_pool(0x0045A840u, 0xB4u, 192u, 0u);   /* enemies: inactive slots */
 	clear_pool(0x00468340u, 0x3Cu, 532u, 0u);   /* the pool after the bullets (effects): inactive slots */
 	for (i = 0; i < ITEMS_COUNT; i++) /* as 0x00132640: every item slot's flags word */

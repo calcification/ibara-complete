@@ -158,10 +158,13 @@ IBARA_SET = (("ibara_u4", IBARA_U4_SIZE, IBARA_U4_CRC),  # program
 # hook holds which of those words are nonzero, a bit per row for each grid, layer and column (256 bytes), after
 # GRID_TAG; the patch carries zeros there. The same copy fills the arcade's bullets (0x0C27E0FC, 256 x 0x54, flash
 # 0x07E0FC on): the next 256 bytes hold each bullet's +0x51, the emitters' fire counter, which no spawn clears
-# (research/phase55 "Stage 4, update 914").
-GRID_TAG = b"IBARA-GRID-03\0\0\0"
+# (research/phase55 "Stage 4, update 914"). The last 96 bytes hold the list-B shots' +0x30 (0x0C21F8A0, 96 x 0x34,
+# flash 0x01F8A0 on), their spark counter, which no shot spawn clears (research/phase55 "Stage 1, update 5784").
+GRID_TAG = b"IBARA-GRID-04\0\0\0"
 GRID_FLASH = (0x021068, 0x193084)
 BULLET_FLASH, BULLET_STRIDE = 0x07E0FC, 0x54
+SHOTB_FLASH, SHOTB_STRIDE, SHOTB_COUNT = 0x01F8A0, 0x34, 96
+GRID_SIZE = 512 + SHOTB_COUNT
 
 
 def _rom_files(path, sizes):
@@ -212,9 +215,9 @@ def read_ibara_program(path):
 
 
 def grid_residue(program):
-    """GRID_TAG's 512 bytes from ibara_u4: the 256-byte nonzero mask of the two grids' rows 10-15, then the 256
-    bullets' +0x51 (ibara_u4 swaps the bytes of each halfword)."""
-    out = bytearray(512)
+    """GRID_TAG's GRID_SIZE bytes from ibara_u4: the 256-byte nonzero mask of the two grids' rows 10-15, the 256
+    bullets' +0x51, then the 96 list-B shots' +0x30 (ibara_u4 swaps the bytes of each halfword)."""
+    out = bytearray(GRID_SIZE)
     for g, base in enumerate(GRID_FLASH):
         for lc in range(128):
             for r in range(6):
@@ -223,6 +226,8 @@ def grid_residue(program):
                     out[g * 128 + lc] |= 1 << r
     for i in range(256):
         out[256 + i] = program[(BULLET_FLASH + i * BULLET_STRIDE + 0x51) ^ 1]
+    for i in range(SHOTB_COUNT):
+        out[512 + i] = program[(SHOTB_FLASH + i * SHOTB_STRIDE + 0x30) ^ 1]
     return bytes(out)
 
 
