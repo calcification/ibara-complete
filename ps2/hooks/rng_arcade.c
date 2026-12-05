@@ -399,8 +399,10 @@ void rng_arcade_shot_residue(void)
  * the boot's bytes, and the turrets that switch to it (0x0C057430, PS2 0x00136AD0) aim at its position. A run coined
  * before the attract's first demo has exactly these (MAME 0.289: run 1 and coins at frames 200 and 1,200; the boot
  * leaves slots 0..3 at zero); a later coin has the demo's. With RNG ARCADE (format 40) the game start writes them;
- * zeros without the patcher's data, as the port. */
-void rng_arcade_enemy_residue(void)
+ * zeros without the patcher's data, as the port. The PS2's player records are 0x290 apart: p2 is 0x290 (format 43; the
+ * arm of Stage 2's slot-73 enemy turns to P2 at run 1's update 14,400) or 0x280, where formats 40..42 wrote it, P2's
+ * +0x00 / +0x04. */
+void rng_arcade_enemy_residue(u32 p2)
 {
 	u32 i;
 	if (kuro_on || EE_RAM(u32, ARRANGE))
@@ -409,7 +411,7 @@ void rng_arcade_enemy_residue(void)
 		EE_RAM(u8, 0x0045A840u + i * 0xB4u + 0x98u) = grid_residue.enemy98[i];
 	for (i = 0; i < 2u; i++) {
 		const u8 *b = grid_residue.p2pos + 4u * i;
-		EE_RAM(u32, 0x0044C380u + 0x280u + 0x10u + 4u * i) = (u32)b[0] << 24 | (u32)b[1] << 16 | (u32)b[2] << 8 | b[3];
+		EE_RAM(u32, 0x0044C380u + p2 + 0x10u + 4u * i) = (u32)b[0] << 24 | (u32)b[1] << 16 | (u32)b[2] << 8 | b[3];
 	}
 }
 static unsigned long long cover_save[5] __attribute__((used, aligned(16)));

@@ -58,6 +58,9 @@ def decode(data: bytes, *, loader_gates=None):
             n = data[pos]
             pos += 1 + n * 14
             continue
+        if op == 0x84:  # format 42: the arcade's texture events (u16 each): skipped here
+            pos += 1 + data[pos] * 2
+            continue
         if op == 0x81:  # loader gate answers
             n = data[pos]
             if loader_gates is not None:

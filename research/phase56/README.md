@@ -105,7 +105,17 @@ ignored (a coin at frame 2000 is taken); with a folder in which the game has boo
   update 14,453 (15,734 played; the rank blips as above).
 - At 14,454 (Stage 2) the arcade removes bullets 1, 96 and 99, the PS2 two of three: 96 and 99 leave the left edge
   (99 at x = -8.02 after its move, 96 at -9.4; 96 stayed at -7.0 the update before), bullet 1 the bottom next to
-  the player (y 654 + 2.66). Next: the PS2's bullets at that update (RPL_XTRACE_COMBAT).
+  the player (y 654 + 2.66). Those are three type-2 bullets fired at update 14,422 from different places: the
+  arms of the enemy in slot 73 (slots 74, 76..79, 82, 83 turn about it) match to the pixel through 14,399 and turn
+  opposite ways from 14,400. Its angle (+0x86, 512 a turn, 0x80 down) is 0xBF on both; at 14,400 it switches its
+  target to the second player (+0x9E = 1, the turret helper 0x0C057430 / PS2 0x00136AD0: P1's flags lack
+  0x04000000). The arcade's P2 holds the boot's bytes (+0x10 0x71010009, +0x14 0x00090009, far right), so the arm
+  turns down; the PS2's P2 position was zero (up-left), so it turned up. Format 40 wrote those bytes 0x10 early: the
+  PS2's player records are 0x290 apart (the arcade's 0x280), so it filled P2's +0x00 / +0x04. Format 43 writes
+  +0x10 / +0x14. A playback restores both players from the replay's start state, so a converted replay needs them
+  there: `mame_to_replay.py --ibara-rom` reads them from the set as the patcher does. RPL_XTRACE_COMBAT takes
+  -D COMBAT_ENEMY_FROM=n (skip the first n enemy slots) and -D COMBAT_RAW (five whole enemy records and the start
+  of both player records). Run 1 (card R1n, r73 trace disc) matches through update 16,008 (18,541 played).
 - Run 2 (all six stages and the ending, 83,611 frames): plays back to frame 9,657 (Stage 2) on this MAME; at 9,658
   the player's game skipped a refresh this one did not (an update that only just fit). The .inp's frame times are
   regular. `research/phase56/mame_follow.lua` sets the main loop's refresh wait (0x0C04A0A4) from the log, but it

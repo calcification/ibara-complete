@@ -141,10 +141,10 @@ void game_start_reset(void)
 #ifndef REPLAY_BUILD
 	{ /* RNG ARCADE (format 40): the enemies' re-aim counters (+0x98) and the idle second player's position hold the
 	   * arcade's boot copy */
-		u32 rpl_game_opts(void), rpl_enemy_residue(void);
-		void rng_arcade_enemy_residue(void);
-		if ((rpl_game_opts() & 1u) && rpl_enemy_residue())
-			rng_arcade_enemy_residue();
+		u32 rpl_game_opts(void), rpl_enemy_residue(void), rpl_p2_residue(void);
+		void rng_arcade_enemy_residue(u32 p2);
+		if ((rpl_game_opts() & 1u) && rpl_enemy_residue()) /* format 43: P2's record is 0x290 on */
+			rng_arcade_enemy_residue(rpl_p2_residue() ? 0x290u : 0x280u);
 	}
 #endif
 	clear_pool(0x00468340u, 0x3Cu, 532u, 0u);   /* the pool after the bullets (effects): inactive slots */

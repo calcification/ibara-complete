@@ -38,7 +38,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from mc_read import Card, ecc  # noqa: E402
 from replay_check import MAGIC, adler  # noqa: E402
 
-FORMAT = 42
+FORMAT = 43
 FIELDS = 19
 CHECK_EVERY = 512
 # struct rpl_head offsets
@@ -48,6 +48,8 @@ H_SEED0, H_RANK0 = 64, 80
 H_TICK0 = 1412
 H_START_SIDE, H_END_SCORE2, H_AUTO_BOMB, H_GAME_OPTS = 2400, 2404, 2408, 2412
 HEAD_SIZE = 2416
+H_PLAYERS0 = 96  # 2 x 0x290: the start state a playback writes over both player records
+P2_POS = H_PLAYERS0 + 0x290 + 0x10  # P2's +0x10 / +0x14, its position
 REPEAT_DELAY, REPEAT_RATE = 17, 5
 PAD_BUTTONS = ((0x10, 0x20), (0x20, 0x40), (0x40, 0x80))  # arcade PORT_D button -> pad block bit
 
@@ -240,7 +242,7 @@ def read_gates(path: Path, frames: int):
     return calls, states
 
 
-def convert(rows, template: bytes, limit=None, gate_calls=None, textures=None):
+def convert(rows, template: bytes, limit=None, gate_calls=None, textures=None, p2pos=None):
     blocks = pad_blocks(rows)
     first = next(i for i in range(1, len(rows)) if rows[i - 1]["scene"] == 2 and rows[i]["scene"] == 2
                  and rows[i]["tick"] != rows[i - 1]["tick"])
@@ -293,6 +295,8 @@ def convert(rows, template: bytes, limit=None, gate_calls=None, textures=None):
     struct.pack_into("<I", h, H_TICK0, start["tick"])
     struct.pack_into("<I", h, H_END_SCORE2, end["score2"])
     struct.pack_into("<I", h, H_GAME_OPTS, 7)  # GAME LOGIC and SLOWDOWN: ARCADE
+    if p2pos is not None:  # format 43: the boot's P2 position, which turrets that switch to P2 aim at
+        struct.pack_into("<2I", h, P2_POS, *p2pos)
     data = bytes(h) + bytes(s.out)
     data = data[:4] + struct.pack("<I", adler(data[8:])) + data[8:]
     info = dict(first_frame=first, updates=len(updates), bytes=len(data), tick0=start["tick"], rank0=start["rank"],
@@ -339,6 +343,8 @@ def main() -> int:
     ap.add_argument("--updates", type=int, help="only the first N updates")
     ap.add_argument("--gates", type=Path, help="research/phase56/mame_gates.lua's log of the run")
     ap.add_argument("--textures", type=Path, help="research/phase56/mame_textures.lua's log of the run")
+    ap.add_argument("--ibara-rom", type=Path, help="the ibara set: the start state takes P2's position from the boot "
+                    "copy (a run coined before the attract's first demo; format 43)")
     a = ap.parse_args()
     rows = read_run(a.run)
     card = bytearray(a.template.read_bytes())
@@ -363,7 +369,14 @@ def main() -> int:
             for f in range(split, len(rows)):
                 gate_calls[f] = []
     textures = read_textures(a.textures) if a.textures else None
-    data, info = convert(rows, c.read(cl, size), a.updates, gate_calls, textures)
+    p2pos = None
+    if a.ibara_rom:
+        sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "patcher"))
+        from apply_kuro_patch import P2_POS_FLASH, read_ibara_program  # noqa: E402
+        prog = read_ibara_program(a.ibara_rom)
+        raw = bytes(prog[(P2_POS_FLASH + i) ^ 1] for i in range(8))  # ibara_u4 swaps each halfword's bytes
+        p2pos = struct.unpack(">2I", raw)
+    data, info = convert(rows, c.read(cl, size), a.updates, gate_calls, textures, p2pos)
     write_file(card, c, target[1], target[2], "REPLAY.DAT", data)
     a.out.write_bytes(bytes(card))
     check = Card(bytes(card))
