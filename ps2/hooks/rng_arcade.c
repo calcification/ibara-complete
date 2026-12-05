@@ -888,6 +888,23 @@ void rng_arcade_frame(void)
 		seen_dump = t;
 	}
 #endif
+#ifdef RNG_ARCADE_POOL_TRACE
+	{ /* TEST (research/phase56): the effect pool's occupancy every 4th tick from RNG_ARCADE_POOL_TRACE (1024 samples):
+	   * per slot 0x8000 | flags & 3 << 8 | kind (0 when free), 0x400 bytes a sample at 0x01B00000 */
+		const u32 t = EE_RAM(u32, 0x00338EA0u) & 0xFFFFFFu;
+		static u32 seen_pool;
+		if (t != seen_pool && !EE_RAM(u8, 0x00338E7Cu) && t >= RNG_ARCADE_POOL_TRACE && !(t & 3u) &&
+		    t < RNG_ARCADE_POOL_TRACE + 4096u) {
+			volatile u16 *const row = (volatile u16 *)(0x01B00000u + ((t - RNG_ARCADE_POOL_TRACE) >> 2) * 0x400u);
+			u32 i;
+			for (i = 0; i < 512u; i++) {
+				const u32 w = EE_RAM(u32, 0x00468340u + i * 0x3Cu);
+				row[i] = w ? (u16)(0x8000u | (w & 3u) << 8 | (EE_RAM(u32, 0x00468344u + i * 0x3Cu) & 0xFFu)) : 0;
+			}
+		}
+		seen_pool = t;
+	}
+#endif
 #ifdef RNG_ARCADE_SHOTB_TRACE
 	{ /* TEST (research/phase55): the second shot list (0x0044D6C0, 96 x 0x34) at the start of 1024 ticks from
 	   * RNG_ARCADE_SHOTB_TRACE: per shot +0, +0x10, +0x14, 0x490 bytes a tick at 0x01AB0000 (free through Stages 4
