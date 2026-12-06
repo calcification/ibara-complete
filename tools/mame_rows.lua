@@ -86,7 +86,7 @@ local function row(n)
   for k = 0, 255 do
     if sp:read_u32(BULLETS + k * 0x54) & 0x80000000 ~= 0 then bu = bu + 1 end
   end
-  local r = {n = n, row = string.format("%d %08x %d %d %d %d %d %d %d %d %x %d %08x %d %d\n", n, sp:read_u32(SEED),
+  local r = {n = n, seed = sp:read_u32(SEED), row = string.format("%d %08x %d %d %d %d %d %d %d %d %x %d %08x %d %d\n", n, sp:read_u32(SEED),
     sp:read_u8(SCENE), sp:read_u32(LOGIC), sp:read_u32(P1 + 0x10) >> 16, sp:read_u32(P1 + 0x14) >> 16,
     sp:read_u32(P1 + SCORE), en, bu, ty, sp:read_u32(RANK), sp:read_u8(P1 + LIVES), sp:read_u32(SCRIPT),
     sp:read_i16(CLOCK), refresh)}
@@ -101,8 +101,9 @@ local function put(r)
   if stop_at and r.n >= stop_at then manager.machine:exit() end
 end
 
--- ROWS_AT_END=1: row n is the state at the last frame before update n + 1 (after the update and the frames without
--- an update that follow it, as the PS2's rows: a death's freeze, a slowdown frame); else the frame update n ran in.
+-- ROWS_AT_END=1: row n is the state at the last frame before update n + 1 that has drawn nothing more (after the
+-- update and the frames without an update that follow it, as the PS2's rows: a death's freeze); else the frame update
+-- n ran in.
 local at_end = os.getenv("ROWS_AT_END") == "1"
 local pending
 
@@ -124,9 +125,9 @@ emu.register_frame_done(function()
     else
       put(row(tick - base))
     end
-  elseif at_end and pending then
-    pending = row(last - base)  -- a frame without an update: the row follows it
-  end
+  elseif at_end and pending and sp:read_u32(SEED) == pending.seed then
+    pending = row(last - base)  -- a frame without an update that draws nothing: the row follows it (a slowdown
+  end                           -- frame that has begun the next update's draws does not)
   prev_scene, prev_tick = scene, tick
   refresh = refresh + 1
   if refresh % 600 == 0 then
