@@ -28,3 +28,14 @@ Each split is a refresh one machine drops and the other does not (an update that
 recompiler's timing is not repeatable from run to run. With -nodrc the boot already differs at frame 1: a -nodrc
 recording would need -nodrc playback. The interpreter runs at about 3x real time here without taps. Next: record a
 short player 1 run with -nodrc and check that both machines play it back to the end.
+
+## Rank 0x10 after run 1's second continue (not fixed)
+
+The arcade's time creep (one step a main-loop pass) comes at the end of a pass: at a slowdown the update's frame
+takes no step and the next frame (no pass, `frames` unchanged in run 3's log) takes it. Run 1's death at update
+26,011 was such a long pass: its frame shows the reset (0xE00000) and the next frame its step (0xDFFFF0), so the
+continue screen ran 41 passes in the 42 frames before the accepting one. The PS2 (RPL_XTRACE_FRAMES=26010) steps in
+the death's frame and once in each of the 42 recorded frames: one step (0x10) more, kept until the death at 26,661
+resets rank. Run 3's 25 deaths all fit in their frame (0xDFFFF0 in the death's frame). A replay carries the recorded
+rank, so only RANK ARCADE's live rank (and RPL_TEST_FREE_RANK) sees this; it is one frame of creep and would need
+RANK ARCADE to know which updates the arcade ran long. Left as it is.
