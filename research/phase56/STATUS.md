@@ -39,3 +39,16 @@ the death's frame and once in each of the 42 recorded frames: one step (0x10) mo
 resets rank. Run 3's 25 deaths all fit in their frame (0xDFFFF0 in the death's frame). A replay carries the recorded
 rank, so only RANK ARCADE's live rank (and RPL_TEST_FREE_RANK) sees this; it is one frame of creep and would need
 RANK ARCADE to know which updates the arcade ran long. Left as it is.
+
+## Effects from update 12,854: the six-piece burst's angles (format 51)
+
+The first effect to differ is slot 204 at update 12,854 (tick 13,175): the same speed on both machines, aimed at
+-5 (of 512) on the PS2 and -9 on the arcade. The test-only allocation trace (RNG_ARCADE_TRACE, now recording the
+callers above the allocator) names its caller: 0x0019F50C, an enemy's six-piece burst (0x0019F454, arcade
+0x0C0900E0, when its counter +0x99 reaches 8). Piece i flies at table[i] + rand_n(15) - 8 with speed
+rand_n(0x8000) + 0x10000. Both tables hold two angles (448, 64), so pieces 2..5 read past them: the arcade
+(halfwords at 0x0C1C2B42 + 4i) reads its constant data, 4, 0, 0, -4 (nothing else in the program refers to it); the
+port (words at $gp-29968 + 4i) reads small-data variables, in run 1 0x002D005A, 0, 0x00080000, 0x00120000, whose
+low halves give 90, 0, 0, 0. Slot 204 is piece 5 and both drew 3: -4 + 3 - 8 = -9 on the arcade, 0 + 3 - 8 = -5 on
+the PS2. With GAME LOGIC ARCADE the load at 0x0019F498 calls burst_angle (rng_arcade.c), which reads the arcade's six
+angles. Replay format 51 (rpl_burst_angle).

@@ -638,6 +638,28 @@ static const u32 part_arcade[3] = {0x00000000u, 0x0080802Du, 0x00000000u};
 #define PART_BLAST_BEFORE 0x8C47A868u /* lw a3,-22424(v0): enemy 0's y */
 #define PART_BLAST_AFTER 0x24050004u /* li a1,4 */
 u32 rpl_part_blast(void);
+/* A six-piece burst (0x0019F454, arcade 0x0C0900E0, an enemy's counter +0x99 reaching 8) aims piece i at
+ * table[i] + rand_n(15) - 8. Both tables hold two angles (448, 64): pieces 2..5 read past them. The arcade's reads
+ * (halfwords, 0x0C1C2B42 + 4i) land on its constant data, 4, 0, 0, -4; the port's (words, $gp-29968 + 4i) on its
+ * small-data variables (run 1: 0x002D005A, 0, 0x00080000, 0x00120000, whose low halves give 90, 0, 0, 0). Run 1
+ * Stage 2 update 12,854: piece 5 drew 3 on both, so the arcade aimed at -9 and the PS2 at -5, and the effect pool parts
+ * there. With GAME LOGIC ARCADE the load (0x0019F498) calls burst_angle, which loads the arcade's angle (its delay slot,
+ * lui a2,0x21, stays). Replay format 51 (rpl_burst_angle). */
+#define BURST_ANGLE 0x0019F498u
+#define BURST_ANGLE_PORT 0x8EA40000u /* lw a0,0(s5) */
+#define BURST_ANGLE_AFTER 0x3C060021u /* lui a2,0x21 */
+u32 rpl_burst_angle(void);
+void burst_angle(void);
+__asm__(".set push\n.set noreorder\n"
+	".globl burst_angle\nburst_angle:\n"
+	"	addiu $1, $28, -29968\n" /* the port's table */
+	"	subu $1, $21, $1\n"      /* s5: 4 * the piece */
+	"	lui $4, %hi(burst_angles)\n"
+	"	addu $4, $4, $1\n"
+	"	jr $31\n"
+	"	lw $4, %lo(burst_angles)($4)\n"
+	".set pop\n");
+const s32 burst_angles[6] = {448, 64, 4, 0, 0, -4};
 #define SCRIPT_MAIN 0x001157F0u
 #define SCRIPT_MAIN_PORT0 0x93839154u /* lbu v1,-0x6eac(gp): the FF18 timer */
 #define SCRIPT_MAIN_PORT1 0x14600029u /* bnez v1,0x0011589C */
@@ -1329,6 +1351,15 @@ void rng_arcade_frame(void)
 		if (EE_RAM(u32, PART_BLAST - 4u) == PART_BLAST_BEFORE && EE_RAM(u32, PART_BLAST + 4u) == PART_BLAST_AFTER &&
 		    EE_RAM(u32, PART_BLAST) == (arc ? PART_BLAST_PORT : 0u)) {
 			EE_RAM(u32, PART_BLAST) = arc ? 0u : PART_BLAST_PORT;
+			changed = 1;
+		}
+	}
+	{ /* the six-piece burst's angles past its table: the arcade's */
+		const u32 arc = on && rpl_burst_angle();
+		const u32 call = 0x0C000000u | (((u32)burst_angle >> 2) & 0x03FFFFFFu);
+		if (EE_RAM(u32, BURST_ANGLE + 4u) == BURST_ANGLE_AFTER &&
+		    EE_RAM(u32, BURST_ANGLE) == (arc ? BURST_ANGLE_PORT : call)) {
+			EE_RAM(u32, BURST_ANGLE) = arc ? call : BURST_ANGLE_PORT;
 			changed = 1;
 		}
 	}
