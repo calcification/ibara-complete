@@ -757,9 +757,10 @@ static void trace_alloc(u32 ra, s32 n, u32 which, u32 ok)
 	e[1] = ra;
 	e[2] = ((u32)n & 0xFFFFu) | which << 16;
 	e[3] = ok << 31 | EE_RAM(u16, EFFECT_LIST);
-	for (e[4] = 0, k = 0; k < 256u && !e[4]; k++)
-		if (sp[k] != ra && (EE_RAM(u32, (sp[k] - 8u) & 0x001FFFFCu) >> 26) == 3u)
-			e[4] = sp[k];
+	for (e[4] = e[5] = 0, k = 0; k < 256u && !e[5]; k++)
+		if (sp[k] != ra && sp[k] != e[4] && sp[k] >= 0x00100008u && sp[k] < 0x00300000u && !(sp[k] & 3u) &&
+		    (EE_RAM(u32, sp[k] - 8u) >> 26) == 3u)
+			e[e[4] ? 5 : 4] = sp[k];
 	++*c;
 }
 #endif
