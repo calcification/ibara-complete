@@ -10,3 +10,10 @@ case 0x0C092DD0 takes the enemy index from r6, which nothing in it sets; from th
 the handler's own address, so it reads its position from 0x8298A424 and the screen test of 0x0C0AB240 drops it.
 Format 50: with GAME LOGIC ARCADE the jal at 0x0016DE64 is a nop. A MAME run logging r6 at that case over all of run 1
 (`r6.lua`, a read tap on its literal 0x0C092EA8) checks that no arcade call there passes the screen test.
+
+Result: run 1 at format 50 plays all 29,927 updates with no divergence (58 checks). The seed, scene, tick, y,
+enemies, bullets, types and scroll match the arcade at every update, and the final score is the same (203,593).
+What is left is known and does not feed back: the player row at 16,009, 19,119 and 26,011 (one update each), the
+rank blips at slowdown frames (743 updates), the item +0x40 from 26,018 to 26,960 (rank 0x10 lower after the second
+continue) and the effects' sub-pixel positions from 12,854 to 18,076. replay_check still counts the card as
+unmatched only for its 634 loader gates past frame 7708, where the arcade's gate log ends.
