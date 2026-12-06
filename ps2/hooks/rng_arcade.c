@@ -743,19 +743,23 @@ u32 script_ff2a_arcade(void)
 #define EFFECT_LIVE3  0x00338EF0u /* $gp-28160 (arcade 0x0C393082) */
 
 #ifdef RNG_ARCADE_TRACE
-/* TEST: each allocation in ticks RNG_ARCADE_TRACE .. +15 as (tick, caller, n | allocator << 16, ok << 31 | first slot)
- * at 0x01AD0010, the count at 0x01AD0000 */
+/* TEST: each allocation in ticks RNG_ARCADE_TRACE .. +15 as (tick, caller, n | allocator << 16, ok << 31 | first slot,
+ * the first return address up the stack after a jal (the spawner's caller), 3 unused) at 0x01AD0010, 8 words
+ * each, the count at 0x01AD0000 */
 static void trace_alloc(u32 ra, s32 n, u32 which, u32 ok)
 {
 	const u32 t = EE_RAM(u32, 0x00338EA0u) & 0xFFFFFFu;
-	u32 *c = (u32 *)0x01AD0000u, *e;
+	u32 *c = (u32 *)0x01AD0000u, *e, *sp = (u32 *)__builtin_frame_address(0), k;
 	if (t < RNG_ARCADE_TRACE || t > RNG_ARCADE_TRACE + 15u || *c >= 4000u)
 		return;
-	e = (u32 *)0x01AD0010u + *c * 4u;
+	e = (u32 *)0x01AD0010u + *c * 8u;
 	e[0] = t;
 	e[1] = ra;
 	e[2] = ((u32)n & 0xFFFFu) | which << 16;
 	e[3] = ok << 31 | EE_RAM(u16, EFFECT_LIST);
+	for (e[4] = 0, k = 0; k < 256u && !e[4]; k++)
+		if (sp[k] != ra && (EE_RAM(u32, (sp[k] - 8u) & 0x001FFFFCu) >> 26) == 3u)
+			e[4] = sp[k];
 	++*c;
 }
 #endif
