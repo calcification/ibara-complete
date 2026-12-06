@@ -52,3 +52,8 @@ port (words at $gp-29968 + 4i) reads small-data variables, in run 1 0x002D005A, 
 low halves give 90, 0, 0, 0. Slot 204 is piece 5 and both drew 3: -4 + 3 - 8 = -9 on the arcade, 0 + 3 - 8 = -5 on
 the PS2. With GAME LOGIC ARCADE the load at 0x0019F498 calls burst_angle (rng_arcade.c), which reads the arcade's six
 angles. Replay format 51 (rpl_burst_angle).
+
+Result: run 1 at format 51 plays all 29,927 updates (58 checks, score 203,593), and the effect pool matches the
+arcade's at every common update (pool_state.py diff, 24,825 updates); before it differed from 12,854 to 18,076.
+Shots, enemies, bullets and effects are the same throughout. What is left: the player row at 16,009, 19,119 and
+26,011 (one update each) and the items' +0x40 from 26,018 to 26,960 (the rank 0x10 above).
