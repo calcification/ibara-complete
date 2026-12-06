@@ -63,16 +63,17 @@ local function pools_row(n)
     end
     cols[#cols + 1] = string.format("%d %08x", live, h)
   end
-  pools_out:write(table.concat(cols, " "), "\n")
+  local text, dump = table.concat(cols, " ") .. "\n", nil
   if dump_out and dumping(n) then
-    local tick = sp:read_u32(LOGIC)
+    local tick, lines = sp:read_u32(LOGIC), {}
     for _, p in ipairs(POOL_DEF) do
       local w = {}
       for o = 0, p[3] * p[4] - 4, 4 do w[#w + 1] = string.format("%08x", sp:read_u32(p[2] + o)) end
-      dump_out:write(tick, " ", p[1], " ", table.concat(w, " "), "\n")
+      lines[#lines + 1] = tick .. " " .. p[1] .. " " .. table.concat(w, " ") .. "\n"
     end
-    dump_out:flush()
+    dump = table.concat(lines)
   end
+  return text, dump
 end
 local refresh, base, last, prev_scene, prev_tick = 0, nil, nil, nil, nil
 
@@ -85,12 +86,25 @@ local function row(n)
   for k = 0, 255 do
     if sp:read_u32(BULLETS + k * 0x54) & 0x80000000 ~= 0 then bu = bu + 1 end
   end
-  out:write(string.format("%d %08x %d %d %d %d %d %d %d %d %x %d %08x %d %d\n", n, sp:read_u32(SEED), sp:read_u8(SCENE),
-    sp:read_u32(LOGIC), sp:read_u32(P1 + 0x10) >> 16, sp:read_u32(P1 + 0x14) >> 16, sp:read_u32(P1 + SCORE),
-    en, bu, ty, sp:read_u32(RANK), sp:read_u8(P1 + LIVES), sp:read_u32(SCRIPT), sp:read_i16(CLOCK), refresh))
-  if pools_out then pools_row(n) end
-  if stop_at and n >= stop_at then manager.machine:exit() end
+  local r = {n = n, row = string.format("%d %08x %d %d %d %d %d %d %d %d %x %d %08x %d %d\n", n, sp:read_u32(SEED),
+    sp:read_u8(SCENE), sp:read_u32(LOGIC), sp:read_u32(P1 + 0x10) >> 16, sp:read_u32(P1 + 0x14) >> 16,
+    sp:read_u32(P1 + SCORE), en, bu, ty, sp:read_u32(RANK), sp:read_u8(P1 + LIVES), sp:read_u32(SCRIPT),
+    sp:read_i16(CLOCK), refresh)}
+  if pools_out then r.pools, r.dump = pools_row(n) end
+  return r
 end
+
+local function put(r)
+  out:write(r.row)
+  if r.pools then pools_out:write(r.pools) end
+  if r.dump then dump_out:write(r.dump); dump_out:flush() end
+  if stop_at and r.n >= stop_at then manager.machine:exit() end
+end
+
+-- ROWS_AT_END=1: row n is the state at the last frame before update n + 1 (after the update and the frames without
+-- an update that follow it, as the PS2's rows: a death's freeze, a slowdown frame); else the frame update n ran in.
+local at_end = os.getenv("ROWS_AT_END") == "1"
+local pending
 
 emu.register_frame_done(function()
   local scene, tick = sp:read_u8(SCENE), sp:read_u32(LOGIC)
@@ -98,13 +112,20 @@ emu.register_frame_done(function()
     -- the replay starts at the first update that begins in Stage 1 (rpl.c game_start): the previous frame's state
     if prev_scene == 2 and scene == 2 and tick ~= prev_tick then
       base = prev_tick
-      out:write(string.format("# start refresh %d tick %d\n", refresh - 1, base))
+      out:write(string.format("# start refresh %d tick %d%s\n", refresh - 1, base, at_end and " rows at end" or ""))
       last = tick
-      row(tick - base)
+      if at_end then pending = row(tick - base) else put(row(tick - base)) end
     end
   elseif tick ~= last then
     last = tick
-    row(tick - base)
+    if at_end then
+      if pending then put(pending) end
+      pending = row(tick - base)
+    else
+      put(row(tick - base))
+    end
+  elseif at_end and pending then
+    pending = row(last - base)  -- a frame without an update: the row follows it
   end
   prev_scene, prev_tick = scene, tick
   refresh = refresh + 1
@@ -115,6 +136,7 @@ emu.register_frame_done(function()
 end)
 
 ROWS_STOP = emu.add_machine_stop_notifier(function()
+  if pending then put(pending) end
   out:close()
   if pools_out then pools_out:close() end
   if dump_out then dump_out:close() end
