@@ -176,6 +176,13 @@ ignored (a coin at frame 2000 is taken); with a folder in which the game has boo
   held). Run 1 (card R1r): the rows match through 26,010; in the pools, effects differ from 12,854 (sub-pixel
   positions), the player record for one update at 16,009 and 19,119 (a death and a stage change), bullets from
   25,933, items from 25,986 (the 26,011 split follows these), and list-B shots and enemies from 26,468.
+- At 25,933 (Stage 3) bullet slot 1 leaves enemy 142 (kind 0x32, a turret: handler PS2 0x00186140, arcade
+  0x0C0880D0) at direction 0x12 on the PS2 and 0x11 on the arcade, from the same point. Its fire index is
+  ((+0x86 + 8) >> 4) & 31, and +0x86 is the aim angle that 0x00136AD0 (arcade 0x0C057430) turns 4 an update toward
+  the player. No spawn sets +0x86: on the arcade the slot still held the boot copy's 0x4019 and turned up from it
+  (0x4101, 0x4105, 0x4109 at 25,931..25,933), on the PS2 it turned down from 0 and had reached 0x11A. Format 48
+  (RNG ARCADE): the game start also writes the enemies' +0x86 from the boot copy (patcher IBARA-GRID-06; slots 0..3
+  stay 0, as for +0x98).
 - Arcade tools learnt on the way: a MAME save state does not resume on this build (`-state` or `machine:load`),
   `-debug` with watchpoints is too slow to reach Stage 2, and `install_write_tap` needs `-nodrc` and ranges
   aligned to the 64-bit bus; reading the code (`research/tools/arc_disasm.py`) found the fire test first.

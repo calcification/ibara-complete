@@ -363,8 +363,9 @@ struct grid_slot {
 	u8 shotb30[96];   /* and the list-B shots' +0x30, their spark counter (rng_arcade_shot_residue) */
 	u8 enemy98[192];  /* the enemies' +0x98, the re-aim counter (rng_arcade_enemy_residue) */
 	u8 p2pos[8];      /* the second player's record +0x10 / +0x14, its position (big-endian words) */
+	u8 enemy86[384];  /* the enemies' +0x86, the turrets' aim angle (big-endian halfwords; format 48) */
 };
-const struct grid_slot grid_residue __attribute__((aligned(16))) = {"IBARA-GRID-05", {0}, {0}, {0}, {0}, {0}};
+const struct grid_slot grid_residue __attribute__((aligned(16))) = {"IBARA-GRID-06", {0}, {0}, {0}, {0}, {0}, {0}};
 
 /* The arcade's bullets (0x0C27E0FC) lie in the boot loader's program copy too, and no spawn clears +0x51, the
  * emitter states' fire counter (0x00124FC4 here): a new emitter counts on from the byte the boot (or the slot's last
@@ -402,14 +403,19 @@ void rng_arcade_shot_residue(void)
  * leaves slots 0..3 at zero); a later coin has the demo's. With RNG ARCADE (format 40) the game start writes them;
  * zeros without the patcher's data, as the port. The PS2's player records are 0x290 apart: p2 is 0x290 (format 43; the
  * arm of Stage 2's slot-73 enemy turns to P2 at run 1's update 14,400) or 0x280, where formats 40..42 wrote it, P2's
- * +0x00 / +0x04. */
-void rng_arcade_enemy_residue(u32 p2)
+ * +0x00 / +0x04. With format 48 also the enemies' +0x86, the aim angle that 0x0C057430 (PS2 0x00136AD0) turns 4 an
+ * update toward the player: no spawn sets it, so a turret in a slot no turret held turns from the boot's angle (run 1,
+ * update 25,933: slot 142's kind 0x32 turns up from 0x4019 on the arcade and down from 0 on the PS2, and its bullet
+ * leaves at direction 0x11 against 0x12). */
+void rng_arcade_enemy_residue(u32 p2, u32 angle)
 {
 	u32 i;
 	if (kuro_on || EE_RAM(u32, ARRANGE))
 		return;
 	for (i = 0; i < 192u; i++)
 		EE_RAM(u8, 0x0045A840u + i * 0xB4u + 0x98u) = grid_residue.enemy98[i];
+	for (i = 0; angle && i < 192u; i++)
+		EE_RAM(u16, 0x0045A840u + i * 0xB4u + 0x86u) = (u16)(grid_residue.enemy86[2u * i] << 8 | grid_residue.enemy86[2u * i + 1u]);
 	for (i = 0; i < 2u; i++) {
 		const u8 *b = grid_residue.p2pos + 4u * i;
 		EE_RAM(u32, 0x0044C380u + p2 + 0x10u + 4u * i) = (u32)b[0] << 24 | (u32)b[1] << 16 | (u32)b[2] << 8 | b[3];

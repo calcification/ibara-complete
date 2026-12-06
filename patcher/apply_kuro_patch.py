@@ -162,14 +162,15 @@ IBARA_SET = (("ibara_u4", IBARA_U4_SIZE, IBARA_U4_CRC),  # program
 # flash 0x01F8A0 on), their spark counter, which no shot spawn clears (research/phase55 "Stage 1, update 5784").
 # Then the 192 enemies' +0x98 (0x0C26CD40, 192 x 0xB4, flash 0x06CD40 on), the type-10 re-aim counter, which no
 # spawn clears (the boot leaves slots 0..3 at zero), and the second player's position, +0x10 and +0x14 of its record
-# (0x0C283A14, flash 0x083A14 on), which an idle second player keeps (research/phase56, run 1 update 1,620).
-GRID_TAG = b"IBARA-GRID-05\0\0\0"
+# (0x0C283A14, flash 0x083A14 on), which an idle second player keeps (research/phase56, run 1 update 1,620). Last, the
+# enemies' +0x86 as big-endian halfwords, the turrets' aim angle, which no spawn sets (research/phase56, update 25,933).
+GRID_TAG = b"IBARA-GRID-06\0\0\0"
 GRID_FLASH = (0x021068, 0x193084)
 BULLET_FLASH, BULLET_STRIDE = 0x07E0FC, 0x54
 SHOTB_FLASH, SHOTB_STRIDE, SHOTB_COUNT = 0x01F8A0, 0x34, 96
 ENEMY_FLASH, ENEMY_STRIDE, ENEMY_COUNT, ENEMY_BOOT_USED = 0x06CD40, 0xB4, 192, 4
 P2_POS_FLASH = 0x083794 + 0x280 + 0x10
-GRID_SIZE = 512 + SHOTB_COUNT + ENEMY_COUNT + 8
+GRID_SIZE = 512 + SHOTB_COUNT + ENEMY_COUNT + 8 + 2 * ENEMY_COUNT
 
 
 def _rom_files(path, sizes):
@@ -221,7 +222,7 @@ def read_ibara_program(path):
 
 def grid_residue(program):
     """GRID_TAG's GRID_SIZE bytes from ibara_u4: the 256-byte nonzero mask of the two grids' rows 10-15, the 256
-    bullets' +0x51, the 96 list-B shots' +0x30, the 192 enemies' +0x98 and P2's position (ibara_u4 swaps the bytes of each halfword)."""
+    bullets' +0x51, the 96 list-B shots' +0x30, the 192 enemies' +0x98, P2's position and the enemies' +0x86 (ibara_u4 swaps the bytes of each halfword)."""
     out = bytearray(GRID_SIZE)
     for g, base in enumerate(GRID_FLASH):
         for lc in range(128):
@@ -238,6 +239,10 @@ def grid_residue(program):
         out[k + i] = program[(ENEMY_FLASH + i * ENEMY_STRIDE + 0x98) ^ 1]
     for i in range(8):
         out[k + ENEMY_COUNT + i] = program[(P2_POS_FLASH + i) ^ 1]
+    k += ENEMY_COUNT + 8
+    for i in range(ENEMY_BOOT_USED, ENEMY_COUNT):
+        for b in range(2):
+            out[k + 2 * i + b] = program[(ENEMY_FLASH + i * ENEMY_STRIDE + 0x86 + b) ^ 1]
     return bytes(out)
 
 
