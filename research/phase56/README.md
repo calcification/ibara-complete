@@ -161,7 +161,7 @@ ignored (a coin at frame 2000 is taken); with a folder in which the game has boo
   player continues a second time (43 arcade refreshes between 26,011 and 26,012); from there rank differs
   (0xDFFD40 on the PS2, 0xDFFD50 on the arcade) with seed and score equal.
 - Pool fingerprints (`tools/pool_state.py`): the lockstep rows carry a few globals, so a split showed there late and
-  far from its cause (22,862 came from an enemy that turned at 22,981... an update early, found by hand through
+  far from its cause (22,862 came from an enemy that turned an update early from 22,981, found by hand through
   four trace rounds). Each update, both machines now record for six pools (players, list-B shots, enemies, bullets,
   items, effects) the live count and a sum of per-record fingerprints over the fields both hold alike: rpl.c
   `RPL_XTRACE_POOLS` (a ring of 8,192 at 0x01A00000, read by run_export.py into `run/pools.txt`) and
@@ -172,10 +172,10 @@ ignored (a coin at frame 2000 is taken); with a folder in which the game has boo
   records field by field. A freed slot keeps its last values on the arcade and is cleared on the PS2, so fields a
   record's kind never writes differ from a slot's first reuse (enemy +0x40, +0x44, +0x50 and the velocity of kinds
   that do not use it, bullet +0x48, effect +0x34, item +0x44's low byte): the fingerprint leaves them out and
-  `detail` shows them marked `~`. Run 1 (card R1r): the rows match through 26,010, but the pools part well before:
-  effects from 377 (sub-pixel positions and velocities), enemies 549..4,151, 22,417..22,461 and from 25,822 to the
-  end, bullets 10,019..10,118 and from 25,933, items from 25,986 (the 26,011 split follows these), and the player
-  record for three updates at each death and stage change (+0x230..+0x240).
+  `detail` shows them marked `~`, as does kind 0x2C's +0xC (an animation step that counts on from what the slot
+  held). Run 1 (card R1r): the rows match through 26,010; in the pools, effects differ from 12,854 (sub-pixel
+  positions), the player record for one update at 16,009 and 19,119 (a death and a stage change), bullets from
+  25,933, items from 25,986 (the 26,011 split follows these), and list-B shots and enemies from 26,468.
 - Arcade tools learnt on the way: a MAME save state does not resume on this build (`-state` or `machine:load`),
   `-debug` with watchpoints is too slow to reach Stage 2, and `install_write_tap` needs `-nodrc` and ranges
   aligned to the 64-bit bus; reading the code (`research/tools/arc_disasm.py`) found the fire test first.

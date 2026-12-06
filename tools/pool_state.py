@@ -24,7 +24,10 @@ and the sum of its records' fingerprints (mod 2^32).
 Only the fields a record's own code writes are fingerprinted. A freed slot keeps its last values on the arcade and is
 cleared on the PS2, so a field its new kind never writes differs from the slot's first reuse without changing play
 (run 1: enemy +0x40, +0x44, +0x50, and +0x2C / +0x30 of kinds that do not move by velocity; bullet +0x48; effect
-+0x34's middle bytes; item +0x44's low byte). `detail` compares every field of the discovery (ALL_FIELDS).
++0x34's middle bytes; item +0x44's low byte; enemy and bullet +0x0C, which some kinds count up without setting:
+run 1 enemy 103 from 25,822, 0 + n on the PS2 and 4 + n on the arcade). The player's +0x230..+0x248 differ for
+three updates at each death and stage change and are left out as well, and so are an effect's velocity and +0x2C
+(+0x1C, +0x20: types that do not move keep the arcade's boot bytes there, run 1 slot 77 at update 377). `detail` compares every field of the discovery (ALL_FIELDS).
 
 Writers (the tables there must match FIELDS; tests/test_pool_state.py checks them):
   PS2:    rpl.c RPL_XTRACE_POOLS (with RPL_XTRACE_LOADER): 16 words an update at 0x01A00000, a ring of 8192 (update
@@ -55,21 +58,22 @@ POOLS = [  # name, PS2 base, PS2 stride, arcade base, arcade stride, records
 ]
 KINDS = "wbh"
 FIELDS = {  # PS2 offset:arcade offset:layout
-    "players": "8:8:w 10:10:w 14:14:w 22c:22c:w 230:230:w 234:234:w 238:238:w 23c:23c:w 240:240:w 244:244:w 248:248:w 268:260:h 26c:264:b 280:270:w",
+    "players": "8:8:w 10:10:w 14:14:w 22c:22c:w 268:260:h 26c:264:b 280:270:w",
     "shotsb": "0:0:w 4:4:w 8:8:w c:c:w 10:10:w 14:14:w 18:18:w 1c:1c:w 20:20:w 2c:2c:h",
-    "enemies": "4:4:w 8:8:w c:c:w 24:24:w 28:28:w 98:98:b 9c:9c:b",
-    "bullets": "0:0:w 4:4:w 8:8:w c:c:w 10:10:w 28:28:w 2c:2c:w 30:30:w 34:34:w",
+    "enemies": "4:4:w 8:8:w 24:24:w 28:28:w 98:98:b 9c:9c:b",
+    "bullets": "0:0:w 4:4:w 8:8:w 10:10:w 28:28:w 2c:2c:w 30:30:w 34:34:w",
     "items": "0:0:w 4:4:w 8:8:w c:c:w 28:28:w 2c:2c:w 30:30:w 34:34:w 38:38:w 3c:3c:w 40:40:w",
-    "effects": "0:0:w 4:4:w 8:8:w c:c:w 14:10:w 18:14:w 1c:18:w 20:1c:w 2c:28:w",
+    "effects": "0:0:w 4:4:w 8:8:w c:c:w 14:10:w 18:14:w",
 }
 ALL_FIELDS = {  # every field that held the same value on both machines in the discovery samples
-    "players": FIELDS["players"],
+    "players": "8:8:w 10:10:w 14:14:w 22c:22c:w 230:230:w 234:234:w 238:238:w 23c:23c:w 240:240:w 244:244:w "
+               "248:248:w 268:260:h 26c:264:b 280:270:w",
     "shotsb": FIELDS["shotsb"],
     "enemies": "4:4:w 8:8:w c:c:w 24:24:w 28:28:w 2c:2c:w 30:30:w 38:38:w 40:40:w 44:44:w 48:48:w 50:50:w "
                "98:98:b 9c:9c:b",
-    "bullets": FIELDS["bullets"] + " 48:48:w",
+    "bullets": "0:0:w 4:4:w 8:8:w c:c:w 10:10:w 28:28:w 2c:2c:w 30:30:w 34:34:w 48:48:w",
     "items": FIELDS["items"] + " 44:44:b",
-    "effects": FIELDS["effects"] + " 34:30:b",
+    "effects": "0:0:w 4:4:w 8:8:w c:c:w 14:10:w 18:14:w 1c:18:w 20:1c:w 2c:28:w 34:30:b",
 }
 NAMES = [p[0] for p in POOLS]
 
