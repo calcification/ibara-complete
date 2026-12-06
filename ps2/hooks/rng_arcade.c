@@ -178,6 +178,7 @@ __asm__(
 #ifndef RNG_ARCADE_TRACE_SCENE
 #define RNG_ARCADE_TRACE_SCENE 2u /* the hit and rank logs' stage scene (2: Stage 1) */
 #endif
+#ifndef RNG_ARCADE_TRACE_NO_HITS /* TEST: _NO_HITS leaves out the rank and hit logs (a smaller image) */
 /* TEST: each rank event (0x00129DF0 harder, 0x00129DC0 easier) in ticks RNG_ARCADE_TRACE - 16 .. + 200 as (tick, caller,
  * amount | easier << 31, rank before) at 0x01BC0010, the count at 0x01BC0000 */
 void rank_trace(u32 ra, u32 amount)
@@ -351,6 +352,7 @@ __asm__(
 	"	lw	$3, -28228($28)\n"
 	".set pop\n"
 );
+#endif
 #endif
 
 /* rows 10..15 of the arcade's two background grids: bit r set when row 10 + r of [grid * 128 + layer * 16 + column]
@@ -1153,6 +1155,7 @@ void rng_arcade_frame(void)
 			b[k * 23u] = 0xFFFFFFFFu;
 		}
 		seen = t;
+#ifndef RNG_ARCADE_TRACE_NO_HITS
 		if (EE_RAM(u32, 0x00129DFCu) == 0x8F8591C4u) { /* lw a1,-28220(gp) -> j rank_trace_harder */
 			EE_RAM(u32, 0x00129DFCu) = 0x08000000u | (((u32)rank_trace_harder >> 2) & 0x03FFFFFFu);
 			EE_RAM(u32, 0x00129DCCu) = 0x08000000u | (((u32)rank_trace_easier >> 2) & 0x03FFFFFFu);
@@ -1160,6 +1163,7 @@ void rng_arcade_frame(void)
 			EE_RAM(u32, 0x0012B53Cu) = 0x0C000000u | (((u32)hit_trace_stub2 >> 2) & 0x03FFFFFFu);
 			flush_caches();
 		}
+#endif
 	}
 #endif
 	const u32 on = !kuro_on && !EE_RAM(u32, ARRANGE) && !EE_RAM(u8, ATTRACT) && scene >= 2u && scene <= 7u &&
