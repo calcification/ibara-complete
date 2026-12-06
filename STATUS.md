@@ -89,6 +89,7 @@ attract demo's leftovers, research/phase49 "Update 1900"). Both are only settled
 | 12-05 | Claude | next commit after `5fbf940` | Format 46: GAME LOGIC ARCADE's loader holds give back the stage script's countdowns (FF18 timer 0x00338E44, wait 0x00338DFC) that the held frames ran down; Stage 3's post-midboss wave no longer comes 23 updates early. Run 1 matches through update 22,861 (20,127 before) |
 | 12-05 | Claude | next commit after `d460d58` | Format 47: under GAME LOGIC ARCADE enemy kind 0x31 turns on (frame counter + slot) & 3 as the arcade (0x0C07B914); the port divided the slot by 180 twice and turned on the counter alone, slot 11 an update early. Run 1 matches through update 26,010 (22,861 before) |
 | 12-06 | Claude | next commit after `02f907b` | Format 48: RNG ARCADE starts each game with the enemies' aim angles (+0x86) as the arcade's boot copy left them (patcher IBARA-GRID-06); run 1's turret at slot 142 fired at update 25,933 in another direction |
+| 12-06 | Claude | next commit after `9f3d857` | Format 49: under GAME LOGIC ARCADE a loader hold's frames run no stage script (format 46's give-back had undone a wait FF04 set in the hold), and the loader routine's second main-script pass runs only in a stage's first 512 updates; run 1's Stage 4 boss comes on the arcade's update. Run 1 matches through update 29,426 of 29,927 (27,177 before) |
 
 Route M1 is the user's Dyne P2 Arcade replay (format 24, 20,508 updates).
 

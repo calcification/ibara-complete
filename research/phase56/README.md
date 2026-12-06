@@ -183,6 +183,24 @@ ignored (a coin at frame 2000 is taken); with a folder in which the game has boo
   (0x4101, 0x4105, 0x4109 at 25,931..25,933), on the PS2 it turned down from 0 and had reached 0x11A. Format 48
   (RNG ARCADE): the game start also writes the enemies' +0x86 from the boot copy (patcher IBARA-GRID-06; slots 0..3
   stay 0, as for +0x98).
+- Format 48 on run 1 (card R1s): bullets match through 27,388 (25,932 before) and the rows (seed, counts) through
+  27,177. The items' pool differs from 26,018 only in +0x40, a draw depth set at spawn from rank (0x001302D8:
+  rank >> 5 + 0xFFF70000): after the second continue the PS2's rank runs 0x10 below the arcade's until the death at
+  26,661 resets it (one creep step more around the continue; not yet looked at).
+- At 27,178 (Stage 4 boss) the PS2 spawns the boss (46 records) 241 updates before the arcade. The script there is
+  `0000 FF16` (boss textures), the port's `0000 FF2A 0005`, `0000 FF04 00F0` (wait 240), `0000 FF0F` (music). FF16
+  at 27,177 starts a format-38 loader hold of 77 frames; the loaders' own calls of the interpreter (0x0013C0A4 and
+  others) run its main script in held frames, so FF2A and then FF04 ran there, and the hold's end gave back the wait
+  it began with (format 46: 0), so FF0F and the boss came in the next update. A per-frame trace (RPL_XTRACE_FRAMES with
+  `_ADDR` the wait, 0x00338DFC) shows the wait at 240 in the last held frame and 0 after. Format 49 (GAME LOGIC
+  ARCADE): while rpl_may_update holds for the loaders, the interpreter's main part (0x001157F0) returns at once, so
+  no command or countdown runs in a held frame and FF2A and FF04 run in the next update, as the arcade's FF04. (Holds
+  that a script command's own gate begins still run the script: their end is that command's check.) That put FF04 at
+  27,178 on both, but the boss still came at 27,391 against the arcade's 27,420: the loader routine 0x0013BFA0 that
+  calls the main script a second time an update in a stage's opening (format 29 keeps that pass, which the port's
+  opening needs) runs on while the boss's images load, and the wait ran down twice an update for 28 updates. Format 49
+  also limits that second pass to a stage's first 512 updates. Run 1 (card R1t) matches through update 29,426 of
+  29,927 (seed; enemies through 29,860), the Stage 4 boss fight included.
 - Arcade tools learnt on the way: a MAME save state does not resume on this build (`-state` or `machine:load`),
   `-debug` with watchpoints is too slow to reach Stage 2, and `install_write_tap` needs `-nodrc` and ranges
   aligned to the 64-bit bus; reading the code (`research/tools/arc_disasm.py`) found the fire test first.

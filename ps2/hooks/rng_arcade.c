@@ -86,6 +86,7 @@ u32 rpl_kill_range(void);
 u32 rpl_spark_args(void);
 u32 rpl_hit_draw(void);
 u32 rpl_turn_slot(void);
+u32 rpl_held_script(void);
 u32 rpl_burst_alloc(void);
 u32 rpl_bg_single(void);
 u32 rpl_script_arcade(void);
@@ -616,6 +617,35 @@ static const u32 part_arcade[3] = {0x00000000u, 0x0080802Du, 0x00000000u};
 #define TURN_SLOT_ARCADE0 0x00641821u /* addu v1,v1,a0: the frame counter + the slot */
 #define TURN_SLOT_ARCADE1 0x00000000u /* nop */
 
+/* A loader hold (format 38: rpl_may_update holds the game draw-only until the disc and texture queues are empty) does
+ * not stop the stage script: the loaders' own calls (0x0013C0A4 and others) run its main part in the held frames. The
+ * arcade never holds. Run 1's Stage 4 boss: FF16 at update 27,177 held 77 frames, in which the PS2's FF2A, then FF04
+ * (wait 240) ran; the hold's end gave back the wait it began with (0, format 46), and FF0F and the boss came at
+ * 27,178, 241 updates before the arcade's. With GAME LOGIC ARCADE the main script's entry (0x001157F0) returns at once
+ * while rpl.c's rpl_script_held is set (a loader hold): no command and no countdown runs in a held frame, and FF2A and
+ * FF04 run in the next update, as the arcade's FF04. Replay format 49 (rpl_held_script). */
+#define SCRIPT_MAIN 0x001157F0u
+#define SCRIPT_MAIN_PORT0 0x93839154u /* lbu v1,-0x6eac(gp): the FF18 timer */
+#define SCRIPT_MAIN_PORT1 0x14600029u /* bnez v1,0x0011589C */
+extern u32 rpl_script_held;
+void script_main_entry(void);
+__asm__(".set push\n.set noreorder\n"
+	".globl script_main_entry\nscript_main_entry:\n"
+	"	lui $3, %hi(rpl_script_held)\n"
+	"	lw $3, %lo(rpl_script_held)($3)\n"
+	"	bnez $3, 2f\n"
+	"	nop\n"
+	"	lbu $3, -0x6eac($28)\n"
+	"	bnez $3, 1f\n"
+	"	nop\n"
+	"	j 0x001157FC\n"
+	"	nop\n"
+	"1:	j 0x0011589C\n"
+	"	nop\n"
+	"2:	j 0x00115944\n" /* the function's epilogue */
+	"	nop\n"
+	".set pop\n");
+
 /* The stage opening's 30-update fade (0x0013BFA0, the loader's) calls the background-event interpreter 0x00115620
  * (0x0013C0A4) after the main update's call (0x0012E64C), so the port runs it twice an update there; the arcade runs
  * its interpreter (0x0C060D90) once. The second pass is what lets the port's opening script, which has more commands
@@ -633,6 +663,17 @@ __asm__(".set push\n.set noreorder\n"
 	"	addiu $sp,$sp,-0x30\n	sd $ra,0x20($sp)\n	sq $s1,0x10($sp)\n	j 0x001157F0\n	sq $s0,0x00($sp)\n"
 	".set pop\n");
 static u32 fade_bg_word; /* the call it replaced (a trace disc's jal to its counter), 0 while in place */
+/* Format 49: the same routine runs outside the openings too (run 1's Stage 4 boss, from update 27,178: the boss's
+ * loads keep it going for 28 updates), where the second main-script pass runs the script's countdowns twice an update
+ * (FF04's 240 ran out 28 updates early). With GAME LOGIC ARCADE the second pass runs only in a stage's first
+ * FADE_OPENING updates. */
+#define FADE_OPENING 512u
+u32 rpl_fade_opening(void), rpl_scene_updates(void);
+void fade_bg_call(void)
+{
+	if (!rpl_fade_opening() || rpl_scene_updates() <= FADE_OPENING)
+		fade_bg_main();
+}
 
 /* The stage scripts (resident at 0x001EA800-0x001F0000; the arcade's at 0x0C1EE000-0x0C1F4000) run one command an
  * update on both machines (0x001157F0, the arcade's 0x0C060E50), and differ where the port changed them:
@@ -1250,6 +1291,18 @@ void rng_arcade_frame(void)
 				changed = 1;
 			}
 	}
+	{ /* a loader hold runs no stage script */
+		const u32 arc = on && rpl_held_script();
+		const u32 at[2] = {SCRIPT_MAIN, SCRIPT_MAIN + 4u};
+		const u32 port[2] = {SCRIPT_MAIN_PORT0, SCRIPT_MAIN_PORT1};
+		const u32 arcade[2] = {0x08000000u | (((u32)script_main_entry >> 2) & 0x03FFFFFFu), 0x00000000u};
+		u32 i;
+		for (i = 0; i < 2u; i++)
+			if (EE_RAM(u32, at[i]) == (arc ? port[i] : arcade[i])) {
+				EE_RAM(u32, at[i]) = arc ? arcade[i] : port[i];
+				changed = 1;
+			}
+	}
 	{ /* kind 64's death sparks: type +0xB0, count +0xA9 */
 		const u32 arc = on && rpl_spark_args();
 		const u32 at[2] = {SPARK_TYPE, SPARK_COUNT};
@@ -1263,7 +1316,7 @@ void rng_arcade_frame(void)
 	}
 	{ /* the stage opening fade runs only the main script */
 		const u32 w = EE_RAM(u32, FADE_BG_CALL);
-		const u32 main_only = 0x0C000000u | (((u32)fade_bg_main >> 2) & 0x03FFFFFFu);
+		const u32 main_only = 0x0C000000u | (((u32)fade_bg_call >> 2) & 0x03FFFFFFu);
 		if (on && rpl_bg_single()) {
 			if (w != main_only && (w == FADE_BG_PORT || (w >> 26) == 3u) && !fade_bg_word) {
 				fade_bg_word = w;
