@@ -17,3 +17,14 @@ What is left is known and does not feed back: the player row at 16,009, 19,119 a
 rank blips at slowdown frames (743 updates), the item +0x40 from 26,018 to 26,960 (rank 0x10 lower after the second
 continue) and the effects' sub-pixel positions from 12,854 to 18,076. replay_check still counts the card as
 unmatched only for its 634 loader gates past frame 7708, where the arcade's gate log ends.
+
+## Run 3 and recording with the recompiler
+
+Run 3 (91,597 frames, to the ending) was played on the player 2 side; mame_to_replay.py makes player 1 replays only
+(the template card's start state is a player 1 recording), so its PS2 replay ran without inputs and split at the
+first checkpoint. Its playback leaves the recording on every machine tried: this MAME from the log's ports at frame
+26,364 and from the .inp at 30,233, the recording machine's own MAME (Homebrew 0.289, macOS) from the log at 30,370.
+Each split is a refresh one machine drops and the other does not (an update that only just fits), so the SH-3
+recompiler's timing is not repeatable from run to run. With -nodrc the boot already differs at frame 1: a -nodrc
+recording would need -nodrc playback. The interpreter runs at about 3x real time here without taps. Next: record a
+short player 1 run with -nodrc and check that both machines play it back to the end.
