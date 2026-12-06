@@ -73,6 +73,11 @@ python3 research/phase56/run_pipeline.py WORK --run run.txt --inp run.inp --mame
   --bl-rom ibarablk.zip --iso "Ibara (Japan).iso" --template N1.card [--frames0 N]
 ```
 
+Checked on run 1: the arcade stage, from a freshly booted NVRAM, rebuilt run 1's rows, pools, gate and texture logs
+byte for byte (with the old sampler; it now samples with ROWS_AT_END=1), and the card / disc / ps2 / compare stages
+played all 29,927 updates and gave the comparison above. About 75 minutes for the arcade stage (the -debug gate pass
+is the slowest) and 20 for the rest.
+
 Stages (each skipped when its output exists; `--stage` picks some): arcade (MAME rows + pools, gate log, texture log,
 in parallel; the gate pass runs under -debug and is the slowest), card, disc (a trace disc, never a release image),
 ps2 (PCSX2 replay and export, ~15 minutes), compare (tools/arcade_sync.py and tools/pool_state.py diff into
