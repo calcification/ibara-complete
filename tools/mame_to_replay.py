@@ -340,6 +340,29 @@ def write_file(card: bytearray, c: Card, folder_cl: int, folder_len: int, name: 
     put(c.chain(folder_cl), k * 512, bytes(entry))
 
 
+def browser_title(icon_sys: bytes, end_scene: int, score: int) -> bytes:
+    """icon.sys with the title the game's own save writes (ps2/hooks/endrun.c): "イバラ　リプレイ" and, on the
+    second line, "ARCADE ST<n> <score>" in full-width Shift-JIS; the stage is the end scene - 1, as rpl_offer_info."""
+    def fw(text):
+        out = b""
+        for ch in text:
+            if ch.isdigit():
+                out += bytes((0x82, 0x4F + int(ch)))
+            elif "A" <= ch <= "Z":
+                out += bytes((0x82, 0x60 + ord(ch) - ord("A")))
+            else:
+                out += b"\x81\x40"
+        return out
+    stage = end_scene - 1 if end_scene >= 2 else 1
+    title = "イバラ　リプレイ".encode("shift_jis") + fw(f"ARCADE ST{stage} {score}")
+    if len(title) > 67:
+        raise ValueError("the browser title is longer than icon.sys holds")
+    out = bytearray(icon_sys)
+    out[0xC0:0xC0 + 68] = title.ljust(68, b"\0")
+    out[6], out[7] = 16, 0  # the second line starts after "イバラ　リプレイ"
+    return bytes(out)
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("run", type=Path)
@@ -386,6 +409,10 @@ def main() -> int:
         p2pos = struct.unpack(">2I", raw)
     data, info = convert(rows, c.read(cl, size), a.updates, gate_calls, textures, p2pos, a.frames0)
     write_file(card, c, target[1], target[2], "REPLAY.DAT", data)
+    icon = files.get(target[0] + "/icon.sys")
+    if icon:  # the browser title: the template's would name its own run
+        write_file(card, c, target[1], target[2], "icon.sys",
+                   browser_title(c.read(icon[1], icon[0]), info["end"]["scene"], info["end"]["score"]))
     a.out.write_bytes(bytes(card))
     check = Card(bytes(card))
     for full, size, cl, _ in check.walk():
