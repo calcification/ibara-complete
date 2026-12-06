@@ -626,6 +626,18 @@ static const u32 part_arcade[3] = {0x00000000u, 0x0080802Du, 0x00000000u};
  * 27,178, 241 updates before the arcade's. With GAME LOGIC ARCADE the main script's entry (0x001157F0) returns at once
  * while rpl.c's rpl_script_held is set (a loader hold): no command and no countdown runs in a held frame, and FF2A and
  * FF04 run in the next update, as the arcade's FF04. Replay format 49 (rpl_held_script). */
+/* The death routine 0x0016DB00 (arcade 0x0C092A70) explodes enemy types 0x13..0x16 (size 4) at enemy 0's position
+ * (0x0045A864 / 0x0045A868). The arcade's case (0x0C092DD0) reads its position from enemy[r6], r6 a register no path
+ * sets for it: from the kind dispatch (0x0C0A0836) it holds the handler's own address, so it reads 0x8298A424 and
+ * the explosion falls outside the screen test (0x0C0AB240) and none spawns. Run 1's Stage 6 boss: at update 29,427
+ * its three type 0x14..0x16 parts died with it; the PS2 exploded each at (242, 500) with a burst of 21, 18 and 15
+ * (54 effects, 280 draws). With GAME LOGIC ARCADE that jal is a nop (its delay slot li a1,4 stays). Replay format 50
+ * (rpl_part_blast). */
+#define PART_BLAST 0x0016DE64u
+#define PART_BLAST_PORT 0x0C047DD8u /* jal 0x0011F760 */
+#define PART_BLAST_BEFORE 0x8C47A868u /* lw a3,-22424(v0): enemy 0's y */
+#define PART_BLAST_AFTER 0x24050004u /* li a1,4 */
+u32 rpl_part_blast(void);
 #define SCRIPT_MAIN 0x001157F0u
 #define SCRIPT_MAIN_PORT0 0x93839154u /* lbu v1,-0x6eac(gp): the FF18 timer */
 #define SCRIPT_MAIN_PORT1 0x14600029u /* bnez v1,0x0011589C */
@@ -1306,6 +1318,14 @@ void rng_arcade_frame(void)
 				EE_RAM(u32, at[i]) = arc ? arcade[i] : port[i];
 				changed = 1;
 			}
+	}
+	{ /* types 0x13..0x16 die without the explosion at enemy 0 */
+		const u32 arc = on && rpl_part_blast();
+		if (EE_RAM(u32, PART_BLAST - 4u) == PART_BLAST_BEFORE && EE_RAM(u32, PART_BLAST + 4u) == PART_BLAST_AFTER &&
+		    EE_RAM(u32, PART_BLAST) == (arc ? PART_BLAST_PORT : 0u)) {
+			EE_RAM(u32, PART_BLAST) = arc ? 0u : PART_BLAST_PORT;
+			changed = 1;
+		}
 	}
 	{ /* kind 64's death sparks: type +0xB0, count +0xA9 */
 		const u32 arc = on && rpl_spark_args();
