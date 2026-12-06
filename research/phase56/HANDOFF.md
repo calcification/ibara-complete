@@ -14,8 +14,9 @@ move the split later.
 
 State (format 51): run 1 (29,927 updates, Stage 1 to Stage 3, score 203,593) plays to the end with every checkpoint;
 shots, enemies, bullets and effects match the arcade at every update. Left: the items' +0x40 from 26,018 to 26,960
-(rank 0x10, documented, not fixed). The player rows at 16,009, 19,119 and 26,011 are the arcade sampler catching a
-long death pass half done (STATUS.md), not a game difference: tools/pool_state.py still reports them.
+(rank 0x10, documented, not fixed). The player rows at 16,009, 19,119 and 26,011 were the arcade sampler's timing
+(STATUS.md); with mame_rows.lua ROWS_AT_END=1 (run_pipeline.py's default) their row columns match, and only the
+player pool fingerprint still differs at those three deaths (a field the rows do not show; next to look at).
 
 ## Standing rules (from the user)
 
@@ -116,4 +117,5 @@ recompiler may not play back (below).
 1. A new player 1 run from the user (ideally also a -nodrc one), through run_pipeline.py.
 2. Player 2 support in mame_to_replay.py (run 3).
 3. The rank 0x10 creep (only if RANK ARCADE's live rank matters).
-4. Optional: mame_rows.lua writes a long pass's row before the update has finished (the three death rows above).
+4. The player record's fingerprint at run 1's three deaths (16,009, 19,119, 26,011): dump them (POOLS_DUMP with
+   ROWS_AT_END=1, and RPL_XTRACE_POOLS_AT on the PS2) and compare with tools/pool_state.py detail.

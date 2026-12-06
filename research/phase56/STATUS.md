@@ -65,6 +65,13 @@ it (pool count 0, the old x and score, rank one creep step on), and the next upd
 The arcade's death update is a long main-loop pass: its refresh count (the rows' last column) moves by 61, 37 and 43
 across it where an update usually takes one. mame_rows.lua writes a row on the frame the stage tick moves, which in a
 long pass comes before the update has finished; the PS2 writes its row at the update's end. So run 1 at format 51
-differs from the arcade only in the rank 0x10 above (and the items' +0x40 it gives). A sampler fix would write the
-arcade's row at the end of the main-loop pass (the frame before the next tick move, keeping frames without an update
-apart); not done.
+differs from the arcade only in the rank 0x10 above (and the items' +0x40 it gives).
+
+Correction and fix: they are not long passes but frames without an update after the death's update (61, 37 and 43:
+the freeze; the rank creeps each frame, the stage tick stands), at whose end the player is reset. The PS2's row for an
+update follows its trailing frames. mame_rows.lua ROWS_AT_END=1 now samples the arcade the same way: row n is the last
+frame before update n + 1 whose seed has not moved (a slowdown frame can begin the next update's draws before its tick
+moves: that frame belongs to the next row). Run 1 to update 26,100 with it: seed, x, y, score, counts and types match
+throughout and rank first differs at 26,011 (the 0x10; the old sampler's rank blips from 6,356 at slowdown frames are
+gone); the pools match except items from 26,018 (the rank) and the player record at the three deaths, whose row
+columns match (a field the rows do not show; not looked at). run_pipeline.py uses ROWS_AT_END=1.

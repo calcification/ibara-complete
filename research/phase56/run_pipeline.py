@@ -8,7 +8,8 @@
 RUN.txt is tools/mame_record.lua's log, RUN.inp the same run's MAME input file. Each stage writes into WORK and is
 skipped when its outputs are already there (delete them to redo a stage):
 
-  arcade   three MAME playbacks of RUN.inp, in parallel: tools/mame_rows.lua (arc_rows.txt, arc_pools.txt; with
+  arcade   three MAME playbacks of RUN.inp, in parallel: tools/mame_rows.lua with ROWS_AT_END=1 (arc_rows.txt,
+           arc_pools.txt, sampled as the PS2's rows; with
            --pools-dump also arc_pools.txt.dump), research/phase56/mame_gates.lua (gates.txt, under -debug) and
            mame_textures.lua (textures.txt). A fresh NVRAM is made once (nv0, 60 seconds of boot) unless --nvram.
   card     tools/mame_to_replay.py: run.card (the template card with REPLAY.DAT and icon.sys replaced).
@@ -65,7 +66,7 @@ def stage_arcade(a):
     jobs = []
     for name, script, env, extra in (
             ("rows", ROOT / "tools/mame_rows.lua",
-             {"ROWS": str(w / "arc_rows.txt"), "POOLS": str(w / "arc_pools.txt"),
+             {"ROWS": str(w / "arc_rows.txt"), "POOLS": str(w / "arc_pools.txt"), "ROWS_AT_END": "1",
               **({"POOLS_DUMP": a.pools_dump} if a.pools_dump else {})}, []),
             ("gates", ROOT / "research/phase56/mame_gates.lua", {"GATES": str(w / "gates.txt")},
              ["-debug", "-debugger", "none"]),
