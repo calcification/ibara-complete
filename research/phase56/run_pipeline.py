@@ -1,0 +1,182 @@
+#!/usr/bin/env python3
+"""One command from a recorded arcade run to the PS2-vs-arcade comparison (research/phase56).
+
+    python3 research/phase56/run_pipeline.py WORK --run RUN.txt --inp RUN.inp \\
+        --mame MAME --ibara-rom DIR_OR_ZIP --bl-rom IBARABLK.zip --iso "Ibara (Japan).iso" --template N1.card \\
+        [--frames0 N] [--stage arcade,card,disc,ps2,compare] [--pools-dump "n0 n1, n2 n3"]
+
+RUN.txt is tools/mame_record.lua's log, RUN.inp the same run's MAME input file. Each stage writes into WORK and is
+skipped when its outputs are already there (delete them to redo a stage):
+
+  arcade   three MAME playbacks of RUN.inp, in parallel: tools/mame_rows.lua (arc_rows.txt, arc_pools.txt; with
+           --pools-dump also arc_pools.txt.dump), research/phase56/mame_gates.lua (gates.txt, under -debug) and
+           mame_textures.lua (textures.txt). A fresh NVRAM is made once (nv0, 60 seconds of boot) unless --nvram.
+  card     tools/mame_to_replay.py: run.card (the template card with REPLAY.DAT and icon.sys replaced).
+  disc     research/phase55/build_trace_disc.py with RPL_TEST_FREE_RANK, RPL_XTRACE_LOADER, RPL_XTRACE_POOLS
+           (the ring rows and the pool fingerprints): trace.iso, trace.json. Never a release image.
+  ps2      tools/replay_check.py (PCSX2 from --pcsx2-work or $WORK; one at a time) and research/phase55/run_export.py: play/, x/run/ps2.txt and
+           x/run/pools.txt.
+  compare  tools/arcade_sync.py and tools/pool_state.py diff: compare.txt, printed.
+
+Only player 1 runs (mame_to_replay.py's template is a player 1 recording). MAME's recompiler (DRC) timing is not
+repeatable: a run recorded with it may leave its own playback (research/phase56/STATUS.md, "Run 3"); check with
+tools/mame_playlog.lua first. A 15-minute PS2 replay and a 10-to-40-minute MAME pass are normal.
+"""
+import argparse
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+PY = sys.executable
+
+
+def run(cmd, log=None, env=None, cwd=None):
+    print("+", " ".join(str(c) for c in cmd), flush=True)
+    with open(log, "w") if log else open(os.devnull, "w") as out:
+        return subprocess.run([str(c) for c in cmd], stdout=out if log else None, stderr=subprocess.STDOUT if log else None,
+                              env={**os.environ, **(env or {})}, cwd=cwd)
+
+
+def mame_base(a, nv):
+    rompath = a.ibara_rom if a.ibara_rom.is_dir() else a.ibara_rom.parent
+    return [a.mame, "ibara", "-rompath", rompath, "-nvram_directory", nv, "-cfg_directory", a.work / "cfg",
+            "-input_directory", a.inp.parent, "-playback", a.inp.name, "-exit_after_playback", "-noreadconfig",
+            "-noplugins", "-video", "none", "-sound", "none", "-nothrottle", "-skip_gameinfo", "-autoboot_delay", "0",
+            "-snapshot_directory", a.work / "snap"]
+
+
+def stage_arcade(a):
+    w = a.work
+    outs = [w / "arc_rows.txt", w / "gates.txt", w / "textures.txt"]
+    if all(p.exists() and p.stat().st_size for p in outs):
+        print("arcade: done already")
+        return
+    (w / "cfg").mkdir(exist_ok=True)
+    nv0 = a.nvram or w / "nv0"
+    if not a.nvram and not nv0.exists():
+        nv0.mkdir()
+        rompath = a.ibara_rom if a.ibara_rom.is_dir() else a.ibara_rom.parent
+        run([a.mame, "ibara", "-rompath", rompath, "-nvram_directory", nv0, "-cfg_directory", w / "cfg", "-noreadconfig",
+             "-noplugins", "-video", "none", "-sound", "none", "-nothrottle", "-skip_gameinfo", "-seconds_to_run", "60",
+             "-snapshot_directory", w / "snap"], log=w / "nv0.log", cwd=w)  # -seconds_to_run saves a snapshot
+    jobs = []
+    for name, script, env, extra in (
+            ("rows", ROOT / "tools/mame_rows.lua",
+             {"ROWS": str(w / "arc_rows.txt"), "POOLS": str(w / "arc_pools.txt"),
+              **({"POOLS_DUMP": a.pools_dump} if a.pools_dump else {})}, []),
+            ("gates", ROOT / "research/phase56/mame_gates.lua", {"GATES": str(w / "gates.txt")},
+             ["-debug", "-debugger", "none"]),
+            ("textures", ROOT / "research/phase56/mame_textures.lua", {"QOUT": str(w / "textures.txt")}, [])):
+        nv = w / f"nv_{name}"  # each playback starts from its own copy: MAME writes the NVRAM back at exit
+        shutil.rmtree(nv, ignore_errors=True)
+        shutil.copytree(nv0, nv)
+        cmd = mame_base(a, nv) + extra + ["-autoboot_script", script]
+        print("+", " ".join(str(c) for c in cmd), flush=True)
+        jobs.append((name, subprocess.Popen([str(c) for c in cmd], stdout=open(w / f"{name}.log", "w"),
+                                            stderr=subprocess.STDOUT, env={**os.environ, **env}, cwd=w)))
+    for name, p in jobs:
+        print(f"arcade {name}: exit {p.wait()}")
+    for p in outs:
+        if not (p.exists() and p.stat().st_size):
+            raise SystemExit(f"arcade: {p} is missing or empty (see the .log beside it)")
+
+
+def stage_card(a):
+    out = a.work / "run.card"
+    if out.exists():
+        print("card: done already")
+        return
+    cmd = [PY, ROOT / "tools/mame_to_replay.py", a.run, a.template, out, "--gates", a.work / "gates.txt",
+           "--textures", a.work / "textures.txt", "--ibara-rom", a.ibara_rom]
+    if a.frames0 is not None:
+        cmd += ["--frames0", a.frames0]
+    if run(cmd).returncode:
+        raise SystemExit("card: mame_to_replay.py failed")
+
+
+def stage_disc(a):
+    iso, syms = a.work / "trace.iso", a.work / "trace.json"
+    if iso.exists() and syms.exists():
+        print("disc: done already")
+        return
+    r = run([PY, ROOT / "research/phase55/build_trace_disc.py", a.iso, iso, syms, "--bl-rom", a.bl_rom,
+             "--ibara-rom", a.ibara_rom, "--define", "RPL_TEST_FREE_RANK", "--define", "RPL_XTRACE_LOADER",
+             "--define", "RPL_XTRACE_POOLS"], log=a.work / "disc.log", cwd=ROOT)
+    # the build refreshes the committed release image's symbols: put them back
+    subprocess.run(["git", "checkout", "ps2/prebuilt/kuro.json"], cwd=ROOT)
+    if r.returncode or not iso.exists():
+        raise SystemExit(f"disc: build failed (see {a.work / 'disc.log'})")
+
+
+def stage_ps2(a):
+    w = a.work
+    if (w / "x/run/pools.txt").exists():
+        print("ps2: done already")
+        return
+    shutil.rmtree(w / "play", ignore_errors=True)
+    shutil.rmtree(w / "x", ignore_errors=True)
+    if not a.pcsx2_work or not (a.pcsx2_work / "ext/pcsx2/build/bin").is_dir():
+        raise SystemExit("ps2: give --pcsx2-work (or set WORK): the folder with ext/pcsx2/build/bin")
+    run([PY, ROOT / "tools/replay_check.py", w / "run.card", w / "trace.iso", "--syms", w / "trace.json",
+         "--out", w / "play", "--keep", "--poll", "60", "--limit", str(a.limit)], log=w / "ps2.log",
+        env={"WORK": str(a.pcsx2_work)}, cwd=ROOT)
+    print("\n".join((w / "ps2.log").read_text().strip().splitlines()[-3:]))
+    if not (w / "play/A0.p2s").exists():
+        raise SystemExit(f"ps2: the replay left no savestate (see {w / 'ps2.log'})")
+    states = sorted((w / "play").glob("A0_*.p2s")) + [w / "play/A0.p2s"]
+    version = int(next(l for l in (ROOT / "tools/mame_to_replay.py").read_text().splitlines()
+                       if l.startswith("FORMAT = ")).split("=")[1])
+    if run([PY, ROOT / "research/phase55/run_export.py", w / "x", *states, "--recorded-version", version],
+           log=w / "export.log").returncode or not (w / "x/run/ps2.txt").stat().st_size:
+        raise SystemExit(f"ps2: the export is empty (a disc without RPL_XTRACE_LOADER?): see {w / 'export.log'}")
+
+
+def stage_compare(a):
+    w = a.work
+    with open(w / "compare.txt", "w") as out:
+        for cmd in ([PY, ROOT / "tools/arcade_sync.py", w / "x/run/ps2.txt", w / "arc_rows.txt"],
+                    [PY, ROOT / "tools/pool_state.py", "diff", w / "x/run/pools.txt", w / "arc_pools.txt"]):
+            r = subprocess.run([str(c) for c in cmd], capture_output=True, text=True, cwd=ROOT)
+            out.write(r.stdout + r.stderr)
+    text = (w / "compare.txt").read_text()
+    print("\n".join(text.strip().splitlines()[-16:]))
+
+
+STAGES = {"arcade": stage_arcade, "card": stage_card, "disc": stage_disc, "ps2": stage_ps2, "compare": stage_compare}
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("work", type=Path)
+    ap.add_argument("--run", type=Path, required=True, help="tools/mame_record.lua's log of the run")
+    ap.add_argument("--inp", type=Path, required=True, help="the run's MAME input file")
+    ap.add_argument("--mame", type=Path, help="MAME 0.289 binary (stage arcade)")
+    ap.add_argument("--ibara-rom", type=Path, required=True, help="the ibara set (zip, or its folder)")
+    ap.add_argument("--bl-rom", type=Path, help="the ibarablk set (stage disc)")
+    ap.add_argument("--iso", type=Path, help="the original disc image (stage disc)")
+    ap.add_argument("--template", type=Path, help="a card with a player 1 Arcade replay (stage card)")
+    ap.add_argument("--pcsx2-work", type=Path, default=Path(os.environ["WORK"]) if os.environ.get("WORK") else None,
+                    help="the PCSX2 work folder for tools/replay_check.py (default: $WORK)")
+    ap.add_argument("--nvram", type=Path, help="an NVRAM folder to start the playbacks from (default: a fresh one)")
+    ap.add_argument("--frames0", type=int, help="for a log from before mame_record.lua logged the frame counter")
+    ap.add_argument("--pools-dump", help='mame_rows.lua POOLS_DUMP: update ranges "n0 n1, n2 n3" to dump whole')
+    ap.add_argument("--limit", type=int, default=900, help="replay_check.py --limit (seconds)")
+    ap.add_argument("--stage", default=",".join(STAGES), help="comma-separated stages to run, in order")
+    a = ap.parse_args()
+    a.work = a.work.resolve()
+    a.work.mkdir(parents=True, exist_ok=True)
+    a.inp = a.inp.resolve()
+    for s in a.stage.split(","):
+        need = {"arcade": ["mame"], "card": ["template"], "disc": ["bl_rom", "iso"]}.get(s, [])
+        missing = [n for n in need if getattr(a, n) is None]
+        if missing:
+            raise SystemExit(f"stage {s} needs --{', --'.join(m.replace('_', '-') for m in missing)}")
+        STAGES[s](a)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,5 +1,5 @@
 
-## Update 29,427: the Stage 6 boss's parts (format 50)
+## Update 29,427: the Stage 3 boss's parts (format 50)
 
 The split at 29,427 was in the effect pool: the PS2 made 765 draws, the arcade 486. The effect dumps of both
 machines (`pool_state.py`, the age byte at +0x30) show the same new effects except 54 burst effects (slots 374..443)
@@ -57,3 +57,14 @@ Result: run 1 at format 51 plays all 29,927 updates (58 checks, score 203,593), 
 arcade's at every common update (pool_state.py diff, 24,825 updates); before it differed from 12,854 to 18,076.
 Shots, enemies, bullets and effects are the same throughout. What is left: the player row at 16,009, 19,119 and
 26,011 (one update each) and the items' +0x40 from 26,018 to 26,960 (the rank 0x10 above).
+
+## The player rows at 16,009, 19,119 and 26,011: the arcade's sample, not the game
+
+All three are deaths. In each the PS2's row shows the death (x 0xFFD0, rank reset) and the arcade's the player before
+it (pool count 0, the old x and score, rank one creep step on), and the next update matches in every column and pool.
+The arcade's death update is a long main-loop pass: its refresh count (the rows' last column) moves by 61, 37 and 43
+across it where an update usually takes one. mame_rows.lua writes a row on the frame the stage tick moves, which in a
+long pass comes before the update has finished; the PS2 writes its row at the update's end. So run 1 at format 51
+differs from the arcade only in the rank 0x10 above (and the items' +0x40 it gives). A sampler fix would write the
+arcade's row at the end of the main-loop pass (the frame before the next tick move, keeping frames without an update
+apart); not done.

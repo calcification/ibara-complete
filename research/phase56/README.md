@@ -187,7 +187,7 @@ ignored (a coin at frame 2000 is taken); with a folder in which the game has boo
   27,177. The items' pool differs from 26,018 only in +0x40, a draw depth set at spawn from rank (0x001302D8:
   rank >> 5 + 0xFFF70000): after the second continue the PS2's rank runs 0x10 below the arcade's until the death at
   26,661 resets it (one creep step more around the continue; not yet looked at).
-- At 27,178 (Stage 4 boss) the PS2 spawns the boss (46 records) 241 updates before the arcade. The script there is
+- At 27,178 (Stage 3 boss) the PS2 spawns the boss (46 records) 241 updates before the arcade. The script there is
   `0000 FF16` (boss textures), the port's `0000 FF2A 0005`, `0000 FF04 00F0` (wait 240), `0000 FF0F` (music). FF16
   at 27,177 starts a format-38 loader hold of 77 frames; the loaders' own calls of the interpreter (0x0013C0A4 and
   others) run its main script in held frames, so FF2A and then FF04 ran there, and the hold's end gave back the wait
@@ -200,7 +200,7 @@ ignored (a coin at frame 2000 is taken); with a folder in which the game has boo
   calls the main script a second time an update in a stage's opening (format 29 keeps that pass, which the port's
   opening needs) runs on while the boss's images load, and the wait ran down twice an update for 28 updates. Format 49
   also limits that second pass to a stage's first 512 updates. Run 1 (card R1t) matches through update 29,426 of
-  29,927 (seed; enemies through 29,860), the Stage 4 boss fight included.
+  29,927 (seed; enemies through 29,860), the Stage 3 boss fight included.
 - Arcade tools learnt on the way: a MAME save state does not resume on this build (`-state` or `machine:load`),
   `-debug` with watchpoints is too slow to reach Stage 2, and `install_write_tap` needs `-nodrc` and ranges
   aligned to the 64-bit bus; reading the code (`research/tools/arc_disasm.py`) found the fire test first.

@@ -621,7 +621,7 @@ static const u32 part_arcade[3] = {0x00000000u, 0x0080802Du, 0x00000000u};
 
 /* A loader hold (format 38: rpl_may_update holds the game draw-only until the disc and texture queues are empty) does
  * not stop the stage script: the loaders' own calls (0x0013C0A4 and others) run its main part in the held frames. The
- * arcade never holds. Run 1's Stage 4 boss: FF16 at update 27,177 held 77 frames, in which the PS2's FF2A, then FF04
+ * arcade never holds. Run 1's Stage 3 boss: FF16 at update 27,177 held 77 frames, in which the PS2's FF2A, then FF04
  * (wait 240) ran; the hold's end gave back the wait it began with (0, format 46), and FF0F and the boss came at
  * 27,178, 241 updates before the arcade's. With GAME LOGIC ARCADE the main script's entry (0x001157F0) returns at once
  * while rpl.c's rpl_script_held is set (a loader hold): no command and no countdown runs in a held frame, and FF2A and
@@ -629,7 +629,7 @@ static const u32 part_arcade[3] = {0x00000000u, 0x0080802Du, 0x00000000u};
 /* The death routine 0x0016DB00 (arcade 0x0C092A70) explodes enemy types 0x13..0x16 (size 4) at enemy 0's position
  * (0x0045A864 / 0x0045A868). The arcade's case (0x0C092DD0) reads its position from enemy[r6], r6 a register no path
  * sets for it: from the kind dispatch (0x0C0A0836) it holds the handler's own address, so it reads 0x8298A424 and
- * the explosion falls outside the screen test (0x0C0AB240) and none spawns. Run 1's Stage 6 boss: at update 29,427
+ * the explosion falls outside the screen test (0x0C0AB240) and none spawns. Run 1's Stage 3 boss: at update 29,427
  * its three type 0x14..0x16 parts died with it; the PS2 exploded each at (242, 500) with a burst of 21, 18 and 15
  * (54 effects, 280 draws). With GAME LOGIC ARCADE that jal is a nop (its delay slot li a1,4 stays). Replay format 50
  * (rpl_part_blast). */
@@ -699,7 +699,7 @@ __asm__(".set push\n.set noreorder\n"
 	"	addiu $sp,$sp,-0x30\n	sd $ra,0x20($sp)\n	sq $s1,0x10($sp)\n	j 0x001157F0\n	sq $s0,0x00($sp)\n"
 	".set pop\n");
 static u32 fade_bg_word; /* the call it replaced (a trace disc's jal to its counter), 0 while in place */
-/* Format 49: the same routine runs outside the openings too (run 1's Stage 4 boss, from update 27,178: the boss's
+/* Format 49: the same routine runs outside the openings too (run 1's Stage 3 boss, from update 27,178: the boss's
  * loads keep it going for 28 updates), where the second main-script pass runs the script's countdowns twice an update
  * (FF04's 240 ran out 28 updates early). With GAME LOGIC ARCADE the second pass runs only in a stage's first
  * FADE_OPENING updates. */
