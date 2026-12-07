@@ -111,7 +111,7 @@ def stage_disc(a):
     if iso.exists() and syms.exists():
         print("disc: done already")
         return
-    r = run([PY, ROOT / "research/phase55/build_trace_disc.py", a.iso, iso, syms, "--bl-rom", a.bl_rom,
+    r = run([PY, ROOT / "research/phase55/build_trace_disc.py", a.iso, iso, syms, "--small", "--bl-rom", a.bl_rom,
              "--ibara-rom", a.ibara_rom, "--define", "RPL_TEST_FREE_RANK", "--define", "RPL_XTRACE_LOADER",
              "--define", "RPL_XTRACE_POOLS"], log=a.work / "disc.log", cwd=ROOT)
     # the build refreshes the committed release image's symbols: put them back
