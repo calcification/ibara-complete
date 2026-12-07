@@ -173,3 +173,27 @@ no list-A shots (0x0044C9C0, the main shot), the first thing to compare for it.
 Trace discs: the kuro image no longer fits with the trace options (ship select took the room).
 research/phase53/build_trace_disc.py `--small` compiles the hooks at -O1 for a trace disc (125,268 bytes with
 RPL_XTRACE_POOLS_AT..AT3); `--no-even-trace` leaves out RPL_EVEN_STAGE_TRACE. The release keeps -O2.
+
+## Run 4, update 2,093: no bomb pieces at a game's start (formats 54, 55)
+
+The kill at 2,095 followed a type-9 flash at 2,093 that only the PS2 made (a seventh pool, `shotsc`, the 0x50 shots
+at 0x0044EA40 / arcade 0x0C217A04, is now in RPL_XTRACE_POOLS, mame_rows.lua and pool_state.py): the PS2 player's
+20th bomb piece made a bomb there. Every PS2 recording starts with 20 pieces (+0x25E), run 4's arcade with 0. The
+port's player set-up 0x0012D840 clears the shot level, bomb stock and pieces and its spawn 0x0012D520 adds the Arcade
+BOMB STOCK setting's (1, the default: 20 pieces), also after each death (0x00138FEC). The arcade's join 0x0C05AFF0
+clears the same bytes (+0x254..+0x257) and adds 20 only with 0x0C21CA15 set (the attract demo); its 20 come with the
+respawn after a death (0x0C05B260, called from 0x0C0663D8 after the lives byte goes down). A MAME breakpoint log over
+run 4 (JOIN at 0x0C05AFF0) shows the join at the game's start (from 0x0C058D58) and at the continue (from
+0x0C05E0C4, update 15,877): the continue joins inside the last death, whose respawn then adds the 20, so a continue
+ends with 20 pieces on both machines.
+
+Format 54 sent the set-up's spawn call (0x0012D88C) through rng_arcade.c join_pieces, which with GAME LOGIC ARCADE
+and BOMB STOCK 1 took the 20 back; that also emptied the continue at 15,877 (the arcade kept 20, so its 20th piece
+made a bomb at 16,335 and the PS2's did not). Format 55 takes them back only at a player's first spawn of the game
+(+0x27C, the spawn count, still 0: the port lets a player join only then, 0x0012C5A0). The PS2-only settings 0 and
+2..5 are left alone. mame_to_replay.py starts player 1 with the arcade's zeros. The format gates now share one
+routine (rpl.c rpl_at), which made room for this in the release image.
+
+Result: run 4 at format 55 plays 30,493 of its 35,611 updates with no checkpoint divergence (59 checks; the
+playback hit replay_check's 420-second limit there). Pools match the arcade through 15,876 and from 15,878 (the
+continue's one-update history difference, as at run 1's deaths).

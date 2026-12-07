@@ -125,12 +125,11 @@ recompiler may not play back (below).
 
 ## Open items, roughly in order
 
-0. Run 4 (Stage 1 to 4, type D, -nodrc): matches through update 2,094 at format 53. Update 95 (enemies) was the
-   start camera, 1..7 (player) its entry counters, 549 and 1,747 the attract demo's residue (STATUS.md "the start
-   residue"). Next: 2,095, a PS2-only kill of enemy 39 (+2,010 score); compare the list-A shots (0x0044C9C0, not in
-   the pools yet). Its files: the user's log and .inp, a TYPE D card for --players-from (FIGHTER TYPE is gone from
-   Arcade CONFIG: hold the type D buttons as Stage 1 loads, play to game over, save the replay), and the pipeline
-   with --nodrc --empty-nvram --players-from. Trace discs need `--small` now (the image is full).
+0. Run 4 (Stage 1 to 4, type D, -nodrc): no divergence through update 30,493 at format 55 (STATUS.md "no bomb
+   pieces at a game's start"); play it to the end with a longer --limit (over 420 s) and find the next split. Its
+   files: the user's log and .inp, a TYPE D card for --players-from (FIGHTER TYPE is gone from Arcade CONFIG: hold
+   the type D buttons as Stage 1 loads, play to game over, save the replay), and the pipeline with --nodrc
+   --empty-nvram --players-from. Trace discs need `--small` (the image is full).
 1. A new player 1 run from the user (ideally also a -nodrc one), through run_pipeline.py.
    Run 4 (recorded with -nodrc from an empty NVRAM folder) plays back here exactly (STATUS.md, "Run 4"):
    run_pipeline.py --nodrc --empty-nvram.

@@ -942,13 +942,16 @@ void spawn_stage(s32 player)
 		EE_RAM(u8, count) = before;
 }
 
-/* The player set-up 0x0012D840 (a game's start, a continue or join) clears the shot level and the bomb stock and pieces
+/* The player set-up 0x0012D840 (a game's start, a join, a continue) clears the shot level and the bomb stock and pieces
  * (+0x25B..+0x25E), then its spawn 0x0012D520 adds the Arcade BOMB STOCK setting's bombs (0x00338C04; 1, the default:
  * 20 pieces, half a bomb), as it does after a death (0x00138FEC). The arcade's join (0x0C05AFF0) clears the same bytes
- * (+0x254..+0x257) and adds its 20 pieces only on the respawn after a death (0x0C05B2E0 from 0x0C0663DC) and in the
- * attract demo (0x0C21CA15 set), so a game starts with none: run 4's 20th piece (update 2,093) made a bomb on the PS2
- * and none on the arcade. The set-up's call (0x0012D88C) goes through join_pieces, which with GAME LOGIC ARCADE
- * (format 54) and BOMB STOCK 1 takes the 20 back; the PS2-only settings 0 and 2..5 stay as they were. */
+ * (+0x254..+0x257) and adds nothing outside the attract demo (0x0C21CA15 set); its 20 come with the respawn after a
+ * death (0x0C05B260 from 0x0C0663D8). A continue (0x0C05E0C4) joins inside the last death, whose respawn then adds the
+ * 20, as the PS2's set-up does; a game's start and a new player's join get none: run 4's 20th piece (update 2,093) made
+ * a bomb on the PS2 and none on the arcade. The set-up's call (0x0012D88C) goes through join_pieces, which with GAME
+ * LOGIC ARCADE and BOMB STOCK 1 takes the 20 back from a player's first spawn of the game (format 55; format 54 took them
+ * from every set-up, a continue's too) (the spawn count
+ * +0x27C still 0; the set-up raises it after). The PS2-only settings 0 and 2..5 stay as they were. */
 #define JOIN_SPAWN_AT  0x0012D88Cu
 #define JOIN_SPAWN_JAL 0x0C04B548u /* jal 0x0012D520 */
 #define BOMB_STOCK_SET 0x00338C04u
@@ -957,8 +960,11 @@ u32 rpl_join_pieces(void);
 void join_pieces(s32 player)
 {
 	const u32 rec = PLAYERS + (u32)(player & 1) * PLAYER_SIZE;
+	const u8 first = !EE_RAM(u8, rec + 0x27Cu);
+	u32 rule;
 	((void (*)(s32))0x0012D520u)(player);
-	if (!kuro_on && !EE_RAM(u32, ARRANGE) && (rpl_game_opts() & 1u) && rpl_rng_calls() && rpl_join_pieces() &&
+	rule = !kuro_on && !EE_RAM(u32, ARRANGE) && (rpl_game_opts() & 1u) && rpl_rng_calls() ? rpl_join_pieces() : 0u;
+	if ((rule == 2u ? first : rule) &&
 	    EE_RAM(u8, BOMB_STOCK_SET) == 1u && !EE_RAM(u8, rec + 0x25Du) && EE_RAM(u8, rec + 0x25Eu) == 20u)
 		EE_RAM(u8, rec + 0x25Eu) = 0;
 }
