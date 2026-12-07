@@ -101,3 +101,14 @@ template's ship. Next: map the arcade record (0x280) onto the PS2's (0x290) for 
 template card per ship with the arcade's record), and have the converter write them from the run (a MAME pass dumping
 the player record at the start, or the ship read from the select screen). A template card made with the other ship
 on the PS2 would also do for a first check.
+
+Fighter type and start position (fixed in the tools): run 4 used FIGHTER TYPE D (+0x04 = 3, speed 0x38000; run 1
+and the N1 template use type A). A short PS2 game with player 1 set to TYPE D (Arcade > CONFIG > FIGHTER TYPE; made
+here in PCSX2) gives the start state's player records: mame_to_replay.py --players-from CARD. The player had also
+moved before Stage 1's first update (the arcade's start (78.86, 526.60), the template's (66, 480)): mame_rows.lua now
+writes player 1's start record ("# p1start") and --arcade-start copies the position and its history (+0x10, +0x14,
++0x22C..+0x248, the same offsets on the PS2). With both, run 4's rows match the arcade's (seed, score, position,
+counts) through update 2,094 of Stage 1, and the replay passes 4 checkpoints (to 2,560). Before 2,095 the pools
+already differ without moving the seed: the player record at updates 1..7, enemies from 95, effects from 361 (fields
+the rows do not show). Next for run 4: those fingerprints (POOLS_DUMP / RPL_XTRACE_POOLS_AT, pool_state.py detail),
+then the seed split at 2,095.

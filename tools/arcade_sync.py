@@ -17,7 +17,7 @@ def load(path, cols):
     rows = {}
     for line in open(path):
         w = line.split()
-        if len(w) < cols:
+        if len(w) < cols or w[0].startswith("#"):  # header lines (mame_rows.lua: # start, # p1start)
             continue
         n = int(w[0])
         if n in rows:  # the arcade log runs on after the game ends; keep the replay's rows

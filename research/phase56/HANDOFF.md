@@ -121,9 +121,10 @@ recompiler may not play back (below).
 
 ## Open items, roughly in order
 
-0. Ship choice in mame_to_replay.py (STATUS.md, "Run 4 through the pipeline"): run 4 used the other ship and its
-   replay parts at update 1. Quick check: a template card recorded on the PS2 with that ship. Proper fix: write the
-   ship's fields of the player record from the run.
+0. Run 4 (Stage 1 to 4, type D, -nodrc): matches through update 2,094; first the pool fingerprints at 1..7 (player),
+   95 (enemies), 361 (effects), then the seed split at 2,095. Its files: the user's log and .inp, a TYPE D card for
+   --players-from (make one in PCSX2: Arcade > CONFIG > FIGHTER TYPE, play to game over, save the replay), and the
+   pipeline with --nodrc --empty-nvram --players-from.
 1. A new player 1 run from the user (ideally also a -nodrc one), through run_pipeline.py.
    Run 4 (recorded with -nodrc from an empty NVRAM folder) plays back here exactly (STATUS.md, "Run 4"):
    run_pipeline.py --nodrc --empty-nvram.
