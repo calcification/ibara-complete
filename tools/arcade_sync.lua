@@ -285,10 +285,15 @@ local function continue_presses()
   if not seen[key] then seen[key] = refresh end
   for _, p in ipairs(presses) do
     local at = seen[p.key]
-    if at then
-      local on = refresh >= at + p.off and refresh < at + p.off + p.len
+    -- from the tick's first refresh to the press's end: the replay's own inputs can hold Start (the game takes a
+    -- continue on a new press only), so it reads released until the press
+    if at and refresh < at + p.off + p.len then
       local f = p.what == "coin" and COIN or START[start_side]
-      if on then f:set_value(1); p.was = true elseif p.was then f:clear_value(); p.was = false end
+      if refresh >= at + p.off then f:set_value(1) else f:clear_value() end
+      p.was = true
+    elseif p.was then
+      (p.what == "coin" and COIN or START[start_side]):clear_value()
+      p.was = false
     end
   end
 end
