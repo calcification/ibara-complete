@@ -189,6 +189,16 @@ u32 rpl_game_opts(void);
 #define SLOWDOWN_TRACE_BASE 0x01C80000u
 #define SLOWDOWN_TRACE_CHANGES 0x01CEFE00u
 #define SLOWDOWN_TRACE_ROWS ((SLOWDOWN_TRACE_CHANGES - SLOWDOWN_TRACE_BASE - 16u) / 8u)
+#ifdef SLOWDOWN_TRACE_COUNTS
+/* TEST: the counts of each prediction, one row of COST_WORDS halfwords (saturated at 0xFFFF; the uploads word in
+ * units of 16 bytes) from 0x01A00000 to the bullet hashes at 0x01C00000: past the whole-run ring (0x01900000 to
+ * 0x019F6180), not with RPL_XTRACE_POOLS or RPL_XTRACE_COMBAT (also at 0x01A00000) */
+#if defined(RPL_XTRACE_POOLS) || defined(RPL_XTRACE_COMBAT) || defined(RPL_XTRACE_SLOW)
+#error SLOWDOWN_TRACE_COUNTS overlaps another trace
+#endif
+#define SLOWDOWN_COUNTS_BASE 0x01A00000u
+#define SLOWDOWN_COUNTS_ROWS (0x00200000u / (COST_WORDS * 2u))
+#endif
 #endif
 static u32 cost_now[COST_WORDS], cost_prev[COST_WORDS];
 static u32 scene_tick; /* the gameplay tick at the first update of the current scene */
@@ -564,6 +574,13 @@ u32 arcade_slowdown_step(u32 native_update)
 #endif
 			row[0] = (u32)scene << 24 | (EE_RAM(u32, TICK) & 0x00FFFFFFu);
 			row[1] = hold << 31 | (arcade_slowdown.cost_us & 0x7FFFFFFFu);
+#ifdef SLOWDOWN_TRACE_COUNTS /* TEST: the counts of each prediction (arcade_cost.h order), for refitting the model */
+			if (*n < SLOWDOWN_COUNTS_ROWS)
+				for (u32 i = 0; i < COST_WORDS; i++) {
+					const u32 v = i == COST_UPLOADS ? cost_now[i] >> 4 : cost_now[i];
+					((volatile u16 *)SLOWDOWN_COUNTS_BASE)[*n * COST_WORDS + i] = v < 0xFFFFu ? v : 0xFFFFu;
+				}
+#endif
 			*n += 1u;
 		}
 	}
