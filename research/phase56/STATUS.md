@@ -197,3 +197,9 @@ routine (rpl.c rpl_at), which made room for this in the release image.
 Result: run 4 at format 55 plays 30,493 of its 35,611 updates with no checkpoint divergence (59 checks; the
 playback hit replay_check's 420-second limit there). Pools match the arcade through 15,876 and from 15,878 (the
 continue's one-update history difference, as at run 1's deaths).
+
+Played to the end (`--limit 700`), run 4 at format 55 plays all 35,611 updates to a matching end (69 checks). The
+seed, scene, tick, x, y, score, enemies, bullets, types, rank and scroll match the arcade at every update, and all
+seven pools match except the player record for one update each at 15,877, 18,847, 22,123 and 24,827 (the player
+history at a death or continue, as at run 1's deaths, which does not feed back) and at update 0, before the first
+update. replay_check counts 172 loader gates as unmatched, as with run 1.
