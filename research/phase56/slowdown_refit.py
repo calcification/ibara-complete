@@ -64,6 +64,8 @@ def main() -> int:
     ap.add_argument("--lam", type=float, default=30.0)
     ap.add_argument("--blocks", type=int, default=8)
     ap.add_argument("--out")
+    ap.add_argument("--only", default="", help="comma-separated term name prefixes (e.g. COST_H4,COST_HITBOXES): "
+                    "refit only these and the constant; the rest keep their weights")
     ap.add_argument("--routes", default="", help="added to the header's list of training routes")
     args = ap.parse_args()
 
@@ -79,8 +81,9 @@ def main() -> int:
         w0, w1 = struct.unpack_from("<2I", ram, sc.TRACE + 16 + 8 * i)
         recs.append(((w0 >> 24, w0 & 0xFFFFFF), w1 >> 31, (w1 & 0x7FFFFFFF) / 1000.0, i))
     rows = (0x00200000 // (nw * 2))
-    if n > rows:
-        sys.exit(f"{n} predictions, the count trace holds {rows}")
+    if n > rows:  # the trace keeps the first rows; later predictions are left out
+        print(f"{n} predictions; using the first {rows}, which have counts")
+        recs, n = recs[:rows], rows
     cnt = np.frombuffer(bytes(ram[COUNTS:COUNTS + n * nw * 2]), dtype="<u2").reshape(n, nw).astype(np.float64)
     cnt[:, words.index("COST_UPLOADS")] *= 16
     if (cnt == 0xFFFF).any():
@@ -103,20 +106,27 @@ def main() -> int:
         return np.stack(cols, 1)
 
     X = feats(idx)
+    only = [o for o in args.only.split(",") if o]
+    free = np.array([not only or any(t[0].startswith(o) for o in only) for t in terms])
     w_old = np.array([w for _, _, w in terms], float) / 1e6  # ms per count
     p_old = base / 1e6 + X @ w_old
     traced = np.array([ps2[u][1] for u in us])
-    print(f"{len(us)} updates; current model from the counts vs its trace: max diff "
-          f"{np.max(np.abs(p_old - traced)):.3f} ms (uploads are traced in 16-byte units)")
+    # a row whose counts do not give back its traced prediction was overwritten (or saturated): leave it out
+    ok = np.abs(p_old - traced) < 0.05
+    print(f"{len(us)} updates; {int((~ok).sum())} left out (their counts do not give the traced prediction)")
+    us = [u for u, k in zip(us, ok) if k]
+    X, y, y_hold, p_old = X[ok], y[ok], y_hold[ok], p_old[ok]
 
     def fit(Xt, yt):
         sd = Xt.std(0) + 1e-9
         r = yt - Xt @ w_old  # fit the change from the current weights
-        A = np.c_[np.ones(len(Xt)), Xt / sd]
+        A = np.c_[np.ones(len(Xt)), (Xt / sd)[:, free]]
         reg = args.lam * len(Xt) / 1000.0 * np.eye(A.shape[1])
         reg[0, 0] = 0
         c = np.linalg.solve(A.T @ A + reg, A.T @ r)
-        return c[0], w_old + c[1:] / sd
+        w = w_old.copy()
+        w[free] += c[1:] / sd[free]
+        return c[0], w
 
     def score(label, p, sel):
         e = p[sel] - y[sel]

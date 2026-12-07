@@ -216,3 +216,52 @@ when it was coined, in the demo), run 4's none. Converted with no pieces, run 1 
 template's 20 it plays to the end. mame_to_replay.py now copies the arcade's own start bytes (+0x254..+0x257) from
 the '# p1start' line and keeps the template's when a log has none. The PS2's live rule (format 55: none at a
 game's start) is the arcade's for a coin outside the demo.
+
+## Run 4: SLOWDOWN ARCADE against the arcade (no model change)
+
+The arcade side: the probed MAME (research/phase51 + phase54 patches) under `-drc`, playing run 4 from its start rows
+(`tools/arcade_sync.lua` `START_ROWS`: P1 record, camera and the attract residue written after `CLEAR_P2`, since the
+probed build cannot play the 0.289 `.inp`), to the continue at update 15,877; `probe_costs.py`, then
+`research/phase54/slowdown_compare.py` against the PS2 playback's `SLOWDOWN_TRACE` (format 55):
+
+| Scene | Updates | Agreement | Held refreshes PS2 / arcade / both | Cost error | Bias |
+| --- | ---: | ---: | --- | ---: | ---: |
+| 2 (Stage 1) | 8,163 | 99.84% | 55 / 42 / 42 | 0.665 ms | −0.118 ms |
+| 3 (Stage 2) | 7,700 | 99.84% | 24 / 28 / 20 | 0.608 ms | −0.316 ms |
+
+Hold events: 5 of the arcade's 7 matched, none extra. The differences:
+
+- **6839–6862 (Stage 1), PS2 over:** 19.6 ms predicted against the arcade's 16.6 (the PS2 holds every other
+  update, the arcade 9 of 24). 50 shot hitboxes appear in a quiet stretch; the excess is all in the hitbox terms, the
+  type-4 rectangle group (`COST_H4*`) above all, whose weights are large and cancel (+8.8, −7.6, +4.3 ms...): the
+  original fit pinned them down poorly.
+- **8390–8462 (Stage 2's start), PS2 under** by 1.5–2.3 ms on every update, upload spikes aligned.
+
+### Refit on run 4 (`slowdown_refit.py`): no gain, model unchanged
+
+`SLOWDOWN_TRACE_COUNTS` (test define, with `SLOWDOWN_TRACE`) stores the counts behind each prediction (halfwords at
+0x01A00000, 18,724 rows); 663 rows there are overwritten during the run and are left out (a row is kept only when its
+counts give back its traced prediction; the rest match to 0.5 µs). `slowdown_refit.py` refits the model's terms
+toward the current weights (the phase 51 training data is no longer kept) and scores it leave-one-stretch-out
+(8 stretches):
+
+| Refit | Cost error | Held PS2 / arcade / both | Agreement |
+| --- | ---: | --- | ---: |
+| current model | 0.640 ms | 58 / 70 / 42 | 99.71% |
+| all terms, lambda 30 | 0.666 ms | 48 / 70 / 45 | 99.82% |
+| all terms, lambda 3,000 | 0.635 ms | 46 / 70 / 40 | 99.76% |
+| hitbox and H4 terms only | 0.629–0.640 ms | 26–33 / 70 / 26–33 | 99.71–99.76% |
+
+(Scored on the kept rows, holds recomputed one at most in a row; hence 58 rather than 79.) Held out, no refit
+lowers the cost error by more than 0.01 ms; the best gains 0.1% per-update agreement. Taming the H4 terms removes the
+6839–6862 over-prediction but halves the held refreshes elsewhere. A model change would need a new replay format and
+new run cards, for no measurable gain, so the model stays as it is. Refit again when a run covers Stages 3–6
+(the new run): the counts are what is left of the error, not one stage's bias.
+
+```sh
+python3 research/phase55/build_trace_disc.py "$I" $S/r150.iso $S/r150.json --small --bl-rom $S/blk/ibarablk.zip \
+  --ibara-rom $S/ibara_rom/ibara.zip --define RPL_TEST_FREE_RANK --define SLOWDOWN_TRACE --define SLOWDOWN_TRACE_COUNTS
+WORK=$S python3 tools/replay_check.py $R/run55.card $S/r150.iso --syms $S/r150.json --out $R/x150 --keep --limit 420
+python3 research/phase56/slowdown_refit.py $R/x144/run/ps2.txt $R/x150/A0.p2s $R/arcd4.txt $R/costs4.csv --lam 30 \
+  [--only COST_H4,COST_HITBOXES] [--out ps2/hooks/arcade_cost_model.h --routes run4]
+```
