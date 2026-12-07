@@ -63,7 +63,7 @@ FACTS = {
 }
 
 # Sources behind HOOK_AFTER_LEAF stubs (no callee-saved register preservation): keep the compiler off s0-s7/fp.
-LEAF_SOURCES = {"video.c", "options.c", "game_options.c", "rank_arcade.c", "rng_arcade.c", "kuro.c", "bl_rankbar.c", "bl_tex.c", "bl_select.c", "arcade_slowdown.c",
+LEAF_SOURCES = {"arcade_ship.c", "video.c", "options.c", "game_options.c", "rank_arcade.c", "rng_arcade.c", "kuro.c", "bl_rankbar.c", "bl_tex.c", "bl_select.c", "arcade_slowdown.c",
                 "arcade_cost.c"}
 LEAF_CFLAGS = [f"-ffixed-s{i}" for i in range(8)] + ["-ffixed-fp"]
 
@@ -644,7 +644,7 @@ HOOKS["kuro"] = {
     "description": "Baked into the launcher's frontend executable; see ps2/hooks/kuro.c.",
     "sources": ["video.c", "options.c", "kuro.c", "xtc.c", "spawnlog.c", "bl_enemy.c", "bl_boss_roses.c", "bl_player.c",
                 "bl_ship.c", "bl_tex.c", "bl_rankbar.c", "bl_select.c", "bl_select_data.c", "bl_glow_data.c", "game_start.c", "rpl.c", "mcfile.c", "endrun.c", "replaymenu.c", "auto_bomb.c", "boss_health.c", "settings.c", "practice_loadout.c", "game_options.c", "rank_arcade.c", "rng_arcade.c",
-                "arcade_slowdown.c", "arcade_cost.c"],
+                "arcade_slowdown.c", "arcade_cost.c", "arcade_ship.c"],
     # SLOWDOWN_ARCADE: OPTION > GAME SETTING > SLOWDOWN ARCADE holds updates as the original arcade does (research/phase51)
     "defines": ["KURO_PRESENTATION", "CONFIG_ROWS", "AUTO_BOMB_CONFIG", "HEALTH_BARS_CONFIG", "SLOWDOWN_ARCADE"],
     "stubs": [("video_entry", 0x0010E480, "frame_hook", "leaf"), ("xtc_entry", 0x0012AC60, "xtc_frame"),
@@ -664,6 +664,10 @@ HOOKS["kuro"] = {
         (0x00128AE4, 0x8F828E80, "j", "arrange_health_gate"),
         (0x00128AE8, 0x04410003, "raw", 0),
         (0x00139A4C, 0x0C04EBF0, "jal", "rpl_bomb_entry"),
+        # Arcade's ship by the buttons held at Start (arcade_ship.c): the player-start code's FIGHTER TYPE load, and
+        # the join's (a continue or a join; its FIGHTER TYPE load runs in the delay slot, unused)
+        (0x001CE70C, 0x8CA50000, "jal", "arcade_ship_start_entry"),
+        (0x0012C5FC, 0x02E21021, "jal", "arcade_ship_join_entry"),
         (0x0012A8E4, 0x0C04E5D4, "jal", "auto_bomb_entry"),
         (0x0012AB7C, 0x0C04E5D4, "jal", "auto_bomb_entry"),
     ],

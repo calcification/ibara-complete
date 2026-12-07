@@ -112,3 +112,32 @@ counts) through update 2,094 of Stage 1, and the replay passes 4 checkpoints (to
 already differ without moving the seed: the player record at updates 1..7, enemies from 95, effects from 361 (fields
 the rows do not show). Next for run 4: those fingerprints (POOLS_DUMP / RPL_XTRACE_POOLS_AT, pool_state.py detail),
 then the seed split at 2,095.
+
+## Run 4: the start camera and the player's entry counters
+
+The enemy fingerprint parted at update 95: five kind-0x4C enemies, spawned that update, sat 0x1AE77 (1.68 px) apart
+in +0x28 on the two machines. A debugger watchpoint on the arcade (HANDOFF.md, "Dead ends": `wpset` with
+`-debugger none`) found the write at 0x0C09F8B4: +0x28 = the spawn table's offset + the camera scroll (0x0C3929E0,
+PS2 0x00338DD4), which follows the player with a lag. The arcade's player had moved before Stage 1's first update,
+so its camera started at 0x01908D24 where the replay's start state held the template's 0x01880000. mame_rows.lua now
+writes the camera at the start ("# camera0") and mame_to_replay.py --arcade-start writes it into the header
+(camera0, format 4). The enemy stretch 95..219 and the effect stretches (361, 371..707) are gone. The player record's
+updates 1..7 were its entry counters (+0x08 / +0x0C: 9 / 0 on the arcade, 5 / 2 in a PS2 recording), now also
+copied from "# p1start". Still open: enemies from 549, and the PS2-only kill at 2,095 (+2,010 score).
+
+## Ship select at Start (format 52)
+
+The arcade has no select screen: 0x0C05AFF0 picks a side's type from its mapped input byte (+0x24C: Up 0x01,
+Down 0x02, Left 0x04, Right 0x08, button 1 = shot 0x10, button 2 = bomb 0x20) on the frame Start is pressed, called
+for each side at a game's start (0x0C058D50 P1, 0x0C058D30 P2), in the attract demo (0x0C058D78, from 0x0C22486E) and
+at a continue (0x0C05E0C0). With (byte & 0x3C): shot B, bomb C, shot + bomb D, Left or Right alone rand_n(100)
+(0 D, 1-2 C, 3-6 B, else the type it had), anything else A. Run 4 held buttons 1 and 2 with Start (type D).
+
+The PS2 took the type from CONFIG > FIGHTER TYPE in the player-start code (0x001CE6C0, at the end of the menu's
+fade, about 28 frames after the press) and in the join code (0x0012C5C8: a side without a ship pressing Start,
+which is also PS2's continue). ps2/hooks/arcade_ship.c gives Arcade (not Arrange, KURO or the demo) the arcade's
+rule with the player's KEY CONFIG (the mapper 0x00112A80 writes shot 0x10 and bomb 0x20 whichever pad buttons they
+are on; its history is at 0x003459B0 + port * 0x400). Game start: the buttons held at the last Start press, or at
+the last Circle press without Circle's own action (held the frame before too). Continue or join: the record's +0x24C
+on that frame, as the arcade. Replays: format 52 headers carry KEY CONFIG (0x004E4FD0, 128 bytes), swapped in for a
+playback; a playback's start state already has the ships.

@@ -219,6 +219,10 @@ void kuro_frame(void)
 	}
 #endif
 	game_start_frame();
+	{
+		void arcade_ship_frame(void);
+		arcade_ship_frame(); /* the buttons held at each Start or Circle press (arcade_ship.c) */
+	}
 	rank_arcade_frame(); /* RANK ARCADE's code words (rank_arcade.c) */
 	{
 		void rng_arcade_frame(void);

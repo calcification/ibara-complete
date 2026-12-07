@@ -39,7 +39,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from mc_read import Card, ecc  # noqa: E402
 from replay_check import MAGIC, adler  # noqa: E402
 
-FORMAT = 51
+FORMAT = 52
 FIELDS = 19
 CHECK_EVERY = 512
 # struct rpl_head offsets
@@ -48,7 +48,12 @@ H_END_SCORE, H_END_SEED, H_END_TICK = 32, 36, 40
 H_SEED0, H_FRAMES0, H_RANK0 = 64, 68, 80
 H_TICK0 = 1412
 H_START_SIDE, H_END_SCORE2, H_AUTO_BOMB, H_GAME_OPTS = 2400, 2404, 2408, 2412
-HEAD_SIZE = 2416
+HEAD_SIZE51 = 2416  # formats 12..51
+H_KEYS0 = 2416  # format 52: KEY CONFIG (0x004E4FD0, 32 words: P1 Arcade, P1 Arrange, P2 Arcade, P2 Arrange)
+HEAD_SIZE = H_KEYS0 + 128
+# KEY CONFIG as a fresh PS2 save has it (read from a savestate): the mapping the pad words below assume, for a
+# template from before format 52
+DEFAULT_KEYS = (0, 0, 2, 1, 0, 0, 0, 0, 3, 4, 2, 1, 0, 0, 0, 4, 0, 0, 2, 1, 0, 0, 0, 0, 3, 4, 2, 1, 0, 0, 0, 0)
 H_CAMERA0 = 2392  # format 4: the camera scroll at the start (rpl.c camera0)
 H_PLAYERS0 = 96  # 2 x 0x290: the start state a playback writes over both player records
 P2_POS = H_PLAYERS0 + 0x290 + 0x10  # P2's +0x10 / +0x14, its position
@@ -284,9 +289,13 @@ def convert(rows, template: bytes, limit=None, gate_calls=None, textures=None, p
         last = i
     s.flush_run()
     end = rows[updates[-1] - 1]  # the state at the start of the last update
-    h = bytearray(template[:HEAD_SIZE])
-    if struct.unpack_from("<I", h, 0)[0] != MAGIC or struct.unpack_from("<I", h, 12)[0] != HEAD_SIZE:
+    size = struct.unpack_from("<I", template, 12)[0]
+    if struct.unpack_from("<I", template, 0)[0] != MAGIC or size not in (HEAD_SIZE51, HEAD_SIZE):
         raise ValueError("the template replay is not a format 12+ replay")
+    h = bytearray(template[:size])
+    if size == HEAD_SIZE51:  # an older template: the default KEY CONFIG
+        h += struct.pack("<32I", *DEFAULT_KEYS)
+        struct.pack_into("<I", h, 12, HEAD_SIZE)
     if struct.unpack_from("<I", h, H_MODE)[0] != 0 or struct.unpack_from("<I", h, H_START_SIDE)[0] != 0:
         raise ValueError("the template must be an Arcade-mode replay started on side 1")
     struct.pack_into("<I", h, H_VERSION, FORMAT)
