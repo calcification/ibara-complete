@@ -237,7 +237,7 @@ end
 local function row(n)
   local en, ty, bu = 0, 0, 0
   local ek, bk = {}, {}
-  local detail = combat and n >= 600 and n < 800
+  local detail = combat and n >= tonumber(os.getenv("COMBAT_FROM") or "600") and n < tonumber(os.getenv("COMBAT_TO") or "800")
   for k = 0, 191 do
     local a = ENEMIES + k * 0xB4
     local flags = sp:read_u32(a)
