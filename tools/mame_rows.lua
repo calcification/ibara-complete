@@ -9,6 +9,9 @@
 -- game_start); row 0, the start, is not written (that update has already run when it is found).
 -- Columns: update seed scene tick x y score enemies bullets enemy_type_sum rank(hex) lives script(hex) clock refresh
 --
+-- The header's "# p1start" line is player 1's record (0x280 bytes, words) at the start of the first update: the
+-- position and its history that tools/mame_to_replay.py --arcade-start writes into the replay's start state.
+--
 -- POOLS=FILE also writes each row's pool fingerprints (tools/pool_state.py: update, then per pool the live count
 -- and the fingerprint sum in hex; players shotsb enemies bullets items effects), as rpl.c RPL_XTRACE_POOLS does.
 -- POOLS_DUMP="n0 n1[,n0 n1...]" also writes those pools whole for updates n0..n1 to FILE.dump ("tick pool words..."
@@ -107,6 +110,7 @@ end
 local at_end = os.getenv("ROWS_AT_END") == "1"
 local pending
 
+local p1_prev  -- player 1's record (0x280 bytes as words) at the end of the frame before: the start state
 emu.register_frame_done(function()
   local scene, tick = sp:read_u8(SCENE), sp:read_u32(LOGIC)
   if not base then
@@ -114,6 +118,7 @@ emu.register_frame_done(function()
     if prev_scene == 2 and scene == 2 and tick ~= prev_tick then
       base = prev_tick
       out:write(string.format("# start refresh %d tick %d%s\n", refresh - 1, base, at_end and " rows at end" or ""))
+      if p1_prev then out:write("# p1start ", p1_prev, "\n") end
       last = tick
       if at_end then pending = row(tick - base) else put(row(tick - base)) end
     end
@@ -128,6 +133,11 @@ emu.register_frame_done(function()
   elseif at_end and pending and sp:read_u32(SEED) == pending.seed then
     pending = row(last - base)  -- a frame without an update that draws nothing: the row follows it (a slowdown
   end                           -- frame that has begun the next update's draws does not)
+  if not base and scene == 2 then
+    local w = {}
+    for o = 0, 0x27C, 4 do w[#w + 1] = string.format("%08x", sp:read_u32(P1 + o)) end
+    p1_prev = table.concat(w, " ")
+  end
   prev_scene, prev_tick = scene, tick
   refresh = refresh + 1
   if refresh % 600 == 0 then

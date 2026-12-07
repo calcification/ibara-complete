@@ -100,6 +100,8 @@ def stage_card(a):
         cmd += ["--frames0", a.frames0]
     if a.players_from:
         cmd += ["--players-from", a.players_from]
+    if any(l.startswith("# p1start ") for l in open(a.work / "arc_rows.txt")):
+        cmd += ["--arcade-start", a.work / "arc_rows.txt"]
     if run(cmd).returncode:
         raise SystemExit("card: mame_to_replay.py failed")
 
