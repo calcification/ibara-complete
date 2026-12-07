@@ -39,7 +39,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from mc_read import Card, ecc  # noqa: E402
 from replay_check import MAGIC, adler  # noqa: E402
 
-FORMAT = 52
+FORMAT = 53
 FIELDS = 19
 CHECK_EVERY = 512
 # struct rpl_head offsets
@@ -50,7 +50,11 @@ H_TICK0 = 1412
 H_START_SIDE, H_END_SCORE2, H_AUTO_BOMB, H_GAME_OPTS = 2400, 2404, 2408, 2412
 HEAD_SIZE51 = 2416  # formats 12..51
 H_KEYS0 = 2416  # format 52: KEY CONFIG (0x004E4FD0, 32 words: P1 Arcade, P1 Arrange, P2 Arcade, P2 Arrange)
-HEAD_SIZE = H_KEYS0 + 128
+HEAD_SIZE52 = H_KEYS0 + 128
+H_RESIDUE_SET = HEAD_SIZE52  # format 53: 1 when the next 936 bytes hold the run's start residue (rpl.c residue0)
+H_RESIDUE0 = H_RESIDUE_SET + 4
+RESIDUE_SIZE = 936  # apply_kuro_patch.py grid_residue's bytes after its grid masks: mame_rows.lua's '# residue' line
+HEAD_SIZE = H_RESIDUE0 + RESIDUE_SIZE
 # KEY CONFIG as a fresh PS2 save has it (read from a savestate): the mapping the pad words below assume, for a
 # template from before format 52
 DEFAULT_KEYS = (0, 0, 2, 1, 0, 0, 0, 0, 3, 4, 2, 1, 0, 0, 0, 4, 0, 0, 2, 1, 0, 0, 0, 0, 3, 4, 2, 1, 0, 0, 0, 0)
@@ -251,7 +255,7 @@ def read_gates(path: Path, frames: int):
 
 
 def convert(rows, template: bytes, limit=None, gate_calls=None, textures=None, p2pos=None, frames0=None, players=None,
-            p1start=None, camera0=None):
+            p1start=None, camera0=None, residue=None):
     blocks = pad_blocks(rows)
     first = next(i for i in range(1, len(rows)) if rows[i - 1]["scene"] == 2 and rows[i]["scene"] == 2
                  and rows[i]["tick"] != rows[i - 1]["tick"])
@@ -290,12 +294,14 @@ def convert(rows, template: bytes, limit=None, gate_calls=None, textures=None, p
     s.flush_run()
     end = rows[updates[-1] - 1]  # the state at the start of the last update
     size = struct.unpack_from("<I", template, 12)[0]
-    if struct.unpack_from("<I", template, 0)[0] != MAGIC or size not in (HEAD_SIZE51, HEAD_SIZE):
+    if struct.unpack_from("<I", template, 0)[0] != MAGIC or size not in (HEAD_SIZE51, HEAD_SIZE52, HEAD_SIZE):
         raise ValueError("the template replay is not a format 12+ replay")
     h = bytearray(template[:size])
     if size == HEAD_SIZE51:  # an older template: the default KEY CONFIG
         h += struct.pack("<32I", *DEFAULT_KEYS)
-        struct.pack_into("<I", h, 12, HEAD_SIZE)
+    if len(h) == HEAD_SIZE52:  # no start residue: the boot copy's (residue_set 0)
+        h += bytes(4 + RESIDUE_SIZE)
+    struct.pack_into("<I", h, 12, HEAD_SIZE)
     if struct.unpack_from("<I", h, H_MODE)[0] != 0 or struct.unpack_from("<I", h, H_START_SIDE)[0] != 0:
         raise ValueError("the template must be an Arcade-mode replay started on side 1")
     struct.pack_into("<I", h, H_VERSION, FORMAT)
@@ -321,6 +327,13 @@ def convert(rows, template: bytes, limit=None, gate_calls=None, textures=None, p
             struct.pack_into("<I", h, H_PLAYERS0 + off, p1start[off // 4])
     if camera0 is not None:  # the arcade's camera at the start (mame_rows.lua camera0): ground enemies sit against it
         struct.pack_into("<I", h, H_CAMERA0, camera0)
+    if residue is not None:  # format 53: the run's own start residue (a coin after the attract demo leaves the
+        # demo's): the slot bytes no spawn clears and P2's position, which RNG ARCADE writes at the game's start
+        if len(residue) != RESIDUE_SIZE:
+            raise ValueError(f"the start residue holds {len(residue)} bytes, not {RESIDUE_SIZE}")
+        struct.pack_into("<I", h, H_RESIDUE_SET, 1)
+        h[H_RESIDUE0:H_RESIDUE0 + RESIDUE_SIZE] = residue
+        p2pos = struct.unpack_from(">2I", residue, 544)
     if p2pos is not None:  # format 43: the boot's P2 position, which turrets that switch to P2 aim at
         struct.pack_into("<2I", h, P2_POS, *p2pos)
     data = bytes(h) + bytes(s.out)
@@ -398,7 +411,8 @@ def main() -> int:
                     "fighter type (OPTION > CONFIG > FIGHTER TYPE): the start state's player records come from it "
                     "(the template's are its own type's)")
     ap.add_argument("--arcade-start", type=Path, help="tools/mame_rows.lua's rows of the run: player 1's start position "
-                    "and history come from its '# p1start' line (the player can move before Stage 1's first update)")
+                    "and history come from its '# p1start' line (the player can move before Stage 1's first update), the camera from "
+                    "'# camera0', the slot bytes no spawn clears from '# residue'")
     ap.add_argument("--ibara-rom", type=Path, help="the ibara set: the start state takes P2's position from the boot "
                     "copy (a run coined before the attract's first demo; format 43)")
     a = ap.parse_args()
@@ -442,7 +456,7 @@ def main() -> int:
         full, sz, pcl = reps[-1]  # the newest (the folder name ends in its date)
         players = pc.read(pcl, sz)[H_PLAYERS0:H_PLAYERS0 + 2 * 0x290]
         print(f"player records from {full} (fighter type {struct.unpack_from('<I', players, 4)[0]})")
-    p1start = camera0 = None
+    p1start = camera0 = residue = None
     if a.arcade_start:
         line = next((l for l in open(a.arcade_start) if l.startswith("# p1start ")), None)
         if line is None:
@@ -455,7 +469,14 @@ def main() -> int:
             print("--arcade-start: no '# camera0' line; the template's camera stays")
         else:
             print(f"camera starts at {camera0 / 65536:.2f} (arcade)")
-    data, info = convert(rows, c.read(cl, size), a.updates, gate_calls, textures, p2pos, a.frames0, players, p1start, camera0)
+        line = next((l for l in open(a.arcade_start) if l.startswith("# residue ")), None)
+        residue = bytes.fromhex(line.split()[2]) if line else None
+        if residue is None:
+            print("--arcade-start: no '# residue' line; the start residue is the boot copy's")
+        else:
+            print("start residue: the run's own")
+    data, info = convert(rows, c.read(cl, size), a.updates, gate_calls, textures, p2pos, a.frames0, players, p1start,
+                         camera0, residue)
     write_file(card, c, target[1], target[2], "REPLAY.DAT", data)
     icon = files.get(target[0] + "/icon.sys")
     if icon:  # the browser title: the template's would name its own run

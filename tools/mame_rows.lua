@@ -10,7 +10,10 @@
 -- Columns: update seed scene tick x y score enemies bullets enemy_type_sum rank(hex) lives script(hex) clock refresh
 --
 -- The header's "# p1start" line is player 1's record (0x280 bytes, words) at the start of the first update: the
--- position and its history that tools/mame_to_replay.py --arcade-start writes into the replay's start state.
+-- position and its history that tools/mame_to_replay.py --arcade-start writes into the replay's start state. "# camera0"
+-- is the camera then; "# residue" the slot bytes no spawn clears (bullets +0x51, list-B shots +0x30, enemies +0x98,
+-- P2's position, enemies +0x86 as halfwords; hex, in apply_kuro_patch.py grid_residue's order), which a coin after the
+-- attract demo has from the demo, not the boot (run 4).
 --
 -- POOLS=FILE also writes each row's pool fingerprints (tools/pool_state.py: update, then per pool the live count
 -- and the fingerprint sum in hex; players shotsb enemies bullets items effects), as rpl.c RPL_XTRACE_POOLS does.
@@ -112,6 +115,16 @@ local pending
 
 local p1_prev  -- player 1's record (0x280 bytes as words) at the end of the frame before: the start state
 local camera_prev  -- the camera scroll (0x0C3929E0, PS2 0x00338DD4) then: ground enemies are placed against it
+local residue_prev  -- the slot bytes no spawn clears, in apply_kuro_patch.py grid_residue's order (after its grid masks)
+local function residue()
+  local b = {}
+  for i = 0, 255 do b[#b + 1] = string.format("%02x", sp:read_u8(BULLETS + i * 0x54 + 0x51)) end
+  for i = 0, 95 do b[#b + 1] = string.format("%02x", sp:read_u8(0x0C21F8A0 + i * 0x34 + 0x30)) end
+  for i = 0, 191 do b[#b + 1] = string.format("%02x", sp:read_u8(ENEMIES + i * 0xB4 + 0x98)) end
+  b[#b + 1] = string.format("%08x%08x", sp:read_u32(P1 + 0x290), sp:read_u32(P1 + 0x294))
+  for i = 0, 191 do b[#b + 1] = string.format("%04x", sp:read_u16(ENEMIES + i * 0xB4 + 0x86)) end
+  return table.concat(b)
+end
 emu.register_frame_done(function()
   local scene, tick = sp:read_u8(SCENE), sp:read_u32(LOGIC)
   if not base then
@@ -121,6 +134,7 @@ emu.register_frame_done(function()
       out:write(string.format("# start refresh %d tick %d%s\n", refresh - 1, base, at_end and " rows at end" or ""))
       if p1_prev then out:write("# p1start ", p1_prev, "\n") end
       if camera_prev then out:write(string.format("# camera0 %08x\n", camera_prev)) end
+      if residue_prev then out:write("# residue ", residue_prev, "\n") end
       last = tick
       if at_end then pending = row(tick - base) else put(row(tick - base)) end
     end
@@ -140,6 +154,7 @@ emu.register_frame_done(function()
     for o = 0, 0x27C, 4 do w[#w + 1] = string.format("%08x", sp:read_u32(P1 + o)) end
     p1_prev = table.concat(w, " ")
     camera_prev = sp:read_u32(0x0C3929E0)
+    residue_prev = residue()
   end
   prev_scene, prev_tick = scene, tick
   refresh = refresh + 1

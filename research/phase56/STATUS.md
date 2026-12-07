@@ -151,3 +151,25 @@ shot 0x10 and bomb 0x20 whichever pad buttons they are on; its history is at 0x0
   at each KURO switch; Noir keeps the row, its later joins start on it).
 - Replays: format 52 headers carry KEY CONFIG (0x004E4FD0, 128 bytes), swapped in for a playback; a playback's start
   state already has the ships. mame_to_replay.py writes format 52 (a template from before carries the default keys).
+
+## Run 4: the start residue after the attract demo (format 53)
+
+Run 4's enemies parted at update 549 and again from 1,747 to 2,088 in one field: slot 13's +0x98, the type-10
+re-aim counter (PS2 0x28, arcade 0x3e). RNG ARCADE writes the boot copy's bytes there at a game's start (format 40,
+rng_arcade.c grid_residue, from the user's ibara_u4), which is what a coin before the attract's first demo finds.
+Run 4 was coined later: mame_rows.lua now writes a `# residue` line, the slot bytes no spawn clears as they are on
+the frame before Stage 1's first update, in grid_residue's order (bullets +0x51, list-B shots +0x30, enemies +0x98,
+P2's position, enemies +0x86). Against the boot copy run 4 has the same bullets and shots, enemy 13's +0x98, P2's
+position and 184 of the 192 enemies' +0x86 from the demo.
+
+Format 53: the replay header carries that block (`residue_set`, `residue0`, 936 bytes) and RNG ARCADE writes it at the
+game's start in place of the boot copy's (rpl.c rpl_residue). A PS2 recording leaves `residue_set` 0 and plays as
+before. `mame_to_replay.py --arcade-start` takes it from the `# residue` line.
+
+Result: run 4 at format 53 matches the arcade's pools through update 2,094 (before: 548). Next split: 2,095, a kill
+of enemy 39 (type 0x0C) on the PS2 only (+2,010 score, the extra effects are its explosion). The pools compared hold
+no list-A shots (0x0044C9C0, the main shot), the first thing to compare for it.
+
+Trace discs: the kuro image no longer fits with the trace options (ship select took the room).
+research/phase53/build_trace_disc.py `--small` compiles the hooks at -O1 for a trace disc (125,268 bytes with
+RPL_XTRACE_POOLS_AT..AT3); `--no-even-trace` leaves out RPL_EVEN_STAGE_TRACE. The release keeps -O2.
