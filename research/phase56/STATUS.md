@@ -305,3 +305,55 @@ fitted on run 4 and the next whole run; a new model is a new replay format.
 python3 research/phase56/slowdown_refit.py $R/x144/run/ps2.txt "$R/x150/A0.p2s@0,$R/x151/A0.p2s@18200" \
   $R/arcd4b.txt $R/costs4b.csv --lam 300 --blocks 10      # x151: --define SLOWDOWN_TRACE_COUNTS_FROM=18200u
 ```
+
+## A new slowdown model? Ten arcade sources, held out one at a time (no change yet)
+
+The phase 51 training data was lost with an old scratch folder; it is rebuilt here, and run 1 is measured too:
+
+| Source | What | Updates | Held refreshes |
+| --- | --- | ---: | ---: |
+| run4 | run 4, whole (continues replayed) | 35,611 | 629 |
+| run1 | run 1 to 22,751 (rank drift splits the games there), continues replayed (`run1/continues.txt`) | 22,751 | 156 |
+| wlong | the N1 replay (86,180 updates, Stages 1–5), `INVINCIBLE=1` (the arcade drifts; its costs stay real) | 86,180 | 1,411 |
+| bond0 … bond30, dyne0, dyne10 | phase 51's Stage 6 fixture routes (Hadou release, 600 updates each) | 7 × 600 | 157–510 each |
+
+Each is the probed `-drc` arcade under `research/phase51/features2.lua` (`FIXTURE=tools/arcade_sync.lua` or the
+Stage 6 fixture; every table's counts and flag bits, and the draw list's statistics). `cost_study.py` fits each
+update's cost (ridge, this update's and the previous update's counts) on all sources but one and tests on that one;
+"current" is ps2/hooks/arcade_cost_model.h applied to the same arcade counts (it was trained on wlong and the
+Stage 6 routes, so it has seen those two). Per-update hold agreement (an update is held when its cost passes
+16.57 ms; consecutive updates can each be held):
+
+| Held out | Current | Refit on the PS2's counts | + flag bits of every table | + the arcade's draw counts |
+| --- | ---: | ---: | ---: | ---: |
+| run4 | **98.88%** (0.68 ms) | 98.54% (0.66) | 98.27% (0.59) | 98.81% (0.45) |
+| run1 | 99.51% (0.63 ms) | 99.78% (0.58) | 99.70% (0.52) | **99.83%** (0.43) |
+| dyne0 | **87.83%** (0.66 ms) | 77.83% (0.93) | 86.67% (0.52) | 85.83% (0.51) |
+
+(Cost error in brackets.) On the two runs neither model has seen, the refit wins one and loses one; pulled toward
+the current weights (`--toward`) it does the same. Counts by enemy kind or flag bit fitted on top of the current
+model (`kind_costs.py`) lose on held-out stretches. Even the arcade's own draw counts, which the PS2 cannot read
+(its sprite counter is no stand-in, phase 51), lower the cost error by a third but not the hold agreement: what is
+left near the deadline behaves as noise. **The model stays.**
+
+One constant helps nearly everywhere: holding above 16.57 + 0.1 to 0.2 ms instead of 16.57 (the current model on the
+arcade counts):
+
+| Shift | run4 | run1 | wlong | bond0 | bond08 | bond10 | bond20 | bond30 | dyne0 | dyne10 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 0 | 98.88 | 99.51 | 99.05 | 98.00 | 94.33 | 95.33 | 96.99 | 93.50 | 87.83 | 87.33 |
+| +0.1 ms | 98.87 | 99.52 | 99.01 | 98.50 | 94.67 | 96.17 | 97.66 | 94.00 | 88.33 | 88.83 |
+| +0.2 ms | 98.89 | 99.53 | 98.98 | 98.50 | 95.00 | 96.00 | 97.66 | 94.50 | 87.00 | 90.33 |
+
+Too small alone for a new replay format; fold it in with the next refit.
+
+**Next:** the user's next whole run (to the end) measured the same way (`CONTINUES` from its log), then the same
+leave-one-out over eleven sources with the deadline shift; a change only if it wins on the runs it has not seen.
+
+```sh
+F=$S/fit   # features2.lua over arcade_sync.lua (FEATURES=$F/qNAME_feat.csv AREA=$F/pNAME.csv IBARA_PROBE=$F/pNAME_probe.txt)
+python3 research/phase51/probe_costs.py $F/pNAME_probe.txt $F/pNAME_costs.csv
+python3 research/phase56/cost_study.py $F --train run1,wlong,bond0,... --test run4 --sets ps2,bits,draws --lam 300 \
+  --window bond0:12814:13414,...
+research/phase56/stage6_route.sh NAME SIDE RANK   # a Stage 6 fixture route (research/phase22/cv1000_stage6.lua, IBARA_POST_RELEASE=600)
+```
