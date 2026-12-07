@@ -124,7 +124,8 @@ end
 local combat_path = os.getenv("COMBAT_OUT")
 local combat = combat_path and assert(io.open(combat_path, "w"))
 -- KINDS_OUT=path (the slowdown model's per-kind costs, research/phase56): per update, the live enemies and enemy
--- bullets counted by kind (+4): "n E kind:count ... B kind:count ..."
+-- bullets counted by kind (+4), and the live enemies counted by each set bit of their flags word (+0):
+-- "n E kind:count ... B kind:count ... F bit:count ..."
 local kinds = os.getenv("KINDS_OUT") and assert(io.open(os.getenv("KINDS_OUT"), "w"))
 local lane_path = os.getenv("TYPE13_LANE_TRACE")
 local lane_update, lane_x, lane_y
@@ -236,7 +237,7 @@ end
 
 local function row(n)
   local en, ty, bu = 0, 0, 0
-  local ek, bk = {}, {}
+  local ek, bk, fb = {}, {}, {}
   local detail = combat and n >= tonumber(os.getenv("COMBAT_FROM") or "600") and n < tonumber(os.getenv("COMBAT_TO") or "800")
   for k = 0, 191 do
     local a = ENEMIES + k * 0xB4
@@ -245,6 +246,7 @@ local function row(n)
       local kind = sp:read_u32(a + 4)
       en = en + 1; ty = ty + kind
       ek[kind] = (ek[kind] or 0) + 1
+      if kinds then for bit = 0, 30 do if flags & (1 << bit) ~= 0 then fb[bit] = (fb[bit] or 0) + 1 end end end
       if detail then
         combat:write(string.format("%d E %d %d %d %d %d %d %d %d\n", n, k, flags, kind,
           sp:read_u32(a + 8), sp:read_u16(a + 0x3C), sp:read_i32(a + 0x24), sp:read_i32(a + 0x28),
@@ -270,6 +272,8 @@ local function row(n)
     for k, c in pairs(ek) do parts[#parts + 1] = k .. ":" .. c end
     parts[#parts + 1] = "B"
     for k, c in pairs(bk) do parts[#parts + 1] = k .. ":" .. c end
+    parts[#parts + 1] = "F"
+    for k, c in pairs(fb) do parts[#parts + 1] = k .. ":" .. c end
     kinds:write(table.concat(parts, " "), "\n")
   end
   out:write(string.format("%d %08x %d %d %d %d %d %d %d %d %x %d %08x %d %d\n", n, sp:read_u32(SEED), sp:read_u8(SCENE),

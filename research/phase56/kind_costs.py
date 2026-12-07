@@ -30,14 +30,14 @@ def load(spec, lag):
     hist = {}
     for line in open(kinds):
         w = line.split()
-        n, e, b, part = int(w[0]), {}, {}, None
+        n, e, b, f, part = int(w[0]), {}, {}, {}, None
         for t in w[1:]:
-            if t in ("E", "B"):
-                part = e if t == "E" else b
+            if t in ("E", "B", "F"):
+                part = {"E": e, "B": b, "F": f}[t]
             else:
                 k, c = t.split(":")
                 part[int(k)] = int(c)
-        hist[n] = (e, b)
+        hist[n] = (e, b, f)
     us = [u for u in sorted(rows) if u + lag in hist]
     return name, us, rows, hist
 
@@ -56,39 +56,38 @@ def main() -> int:
     ap.add_argument("runs", nargs="+")
     ap.add_argument("--test", nargs="*", default=[])
     ap.add_argument("--lam", type=float, default=3.0)
+    ap.add_argument("--no-constant", action="store_true", help="fit no constant (only the counts move the cost)")
     ap.add_argument("--min", type=int, default=200)
     ap.add_argument("--blocks", type=int, default=10)
     ap.add_argument("--lag", type=int, default=0, help="kinds of update u + LAG against update u's cost")
+    ap.add_argument("--use", default="E,B", help="which counts: E (enemy kinds), B (bullet kinds), F (enemy flag "
+                    "bits; KINDS_OUT logs from this version on)")
     ap.add_argument("--out")
     args = ap.parse_args()
 
     train = [load(s, args.lag) for s in args.runs]
     test = [load(s, args.lag) for s in args.test]
-    seen_e, seen_b = {}, {}
+    use = args.use.split(",")
+    seen = {}
     for _, us, _, hist in train:
         for u in us:
-            e, b = hist[u + args.lag]
-            for k in e:
-                seen_e[k] = seen_e.get(k, 0) + 1
-            for k in b:
-                seen_b[k] = seen_b.get(k, 0) + 1
-    ek = sorted(k for k, c in seen_e.items() if c >= args.min)
-    bk = sorted(k for k, c in seen_b.items() if c >= args.min)
-    cols = [("E", k) for k in ek] + [("B", k) for k in bk]
-    print(f"{len(ek)} enemy kinds, {len(bk)} bullet kinds on at least {args.min} updates")
+            for t, part in zip("EBF", hist[u + args.lag]):
+                if t in use:
+                    for k in part:
+                        seen[(t, k)] = seen.get((t, k), 0) + 1
+    cols = sorted(c for c, n in seen.items() if n >= args.min)
+    print(f"{len(cols)} counts ({', '.join(f'{t} {sum(c[0] == t for c in cols)}' for t in use)}) on at least "
+          f"{args.min} updates")
 
     def matrix(run):
         _, us, rows, hist = run
         X = np.zeros((len(us), len(cols)))
         index = {c: i for i, c in enumerate(cols)}
         for j, u in enumerate(us):
-            e, b = hist[u + args.lag]
-            for k, c in e.items():
-                if ("E", k) in index:
-                    X[j, index[("E", k)]] = c
-            for k, c in b.items():
-                if ("B", k) in index:
-                    X[j, index[("B", k)]] = c
+            for t, part in zip("EBF", hist[u + args.lag]):
+                for k, c in part.items():
+                    if (t, k) in index:
+                        X[j, index[(t, k)]] = c
         p = np.array([float(rows[u]["ps2_ms"]) for u in us])
         y = np.array([float(rows[u]["arcade_ms"]) for u in us])
         h = np.array([rows[u]["arcade_hold"] == "1" for u in us])
@@ -97,7 +96,7 @@ def main() -> int:
     def fit(X, r):
         A = np.c_[np.ones(len(X)), X]
         reg = args.lam * len(X) / 1000.0 * np.eye(A.shape[1])
-        reg[0, 0] = 0
+        reg[0, 0] = 1e12 if args.no_constant else 0
         c = np.linalg.solve(A.T @ A + reg, A.T @ r)
         return c[0], c[1:]
 
