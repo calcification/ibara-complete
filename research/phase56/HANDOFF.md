@@ -113,16 +113,21 @@ recompiler may not play back (below).
 - Rank 0x10 after run 1's second continue: the arcade's time creep step comes at the end of a main-loop pass, so on a
   long pass (the death at 26,011) it lands in the next frame; the PS2 steps once more. Only live RANK ARCADE sees it
   (a replay carries the recorded rank). Left as it is.
-- A MAME save state does not resume on this build; `-debug` with watchpoints is too slow to reach Stage 2;
-  `install_write_tap` needs `-nodrc`.
+- A MAME save state does not resume on this build. `install_write_tap` throws on this 64-bit bus ("integer value
+  will be misrepresented"). What works for "who writes this word": a debugger watchpoint with no window, from a
+  wrapper script that dofile()s tools/mame_rows.lua (ROWS_STOP_AT ends it):
+  `cpu.debug:wpset(cpu.spaces["program"], "w", ADDR, 4, "1", 'logerror "W %08x pc=%08x pr=%08x\\n",wpdata,pc,pr; g')`
+  then `cpu.debug:go()`, with `mame ... -debug -debugger none -log` (error.log in MAME's cwd; pc is the instruction
+  after the store). Update 96 of run 4 took 49 s.
 - The user's MAME (Homebrew 0.289, macOS) hides emu.print_info output: the Lua scripts write files (OUT=, ROWS=).
   `-noreadconfig` ignores mame.ini, so they pass `-rompath`; the autoboot script path is relative to MAME's cwd.
 - A stray `dis.py` (or any module name) in a script's folder shadows Python's own and breaks unrelated imports.
 
 ## Open items, roughly in order
 
-0. Run 4 (Stage 1 to 4, type D, -nodrc): matches through update 2,094; first the pool fingerprints at 1..7 (player),
-   95 (enemies), 361 (effects), then the seed split at 2,095. Its files: the user's log and .inp, a TYPE D card for
+0. Run 4 (Stage 1 to 4, type D, -nodrc): matches through update 2,094. Update 95 (enemies) was the start camera
+   (STATUS.md, "Run 4: the start camera"), 1..7 (player) its entry counters; then 361 (effects) and the kill at
+   2,095 (a PS2-only kill, +2,010 score; the enemy fingerprint differed 1,747..2,088 before it). Its files: the user's log and .inp, a TYPE D card for
    --players-from (make one in PCSX2: Arcade > CONFIG > FIGHTER TYPE, play to game over, save the replay), and the
    pipeline with --nodrc --empty-nvram --players-from.
 1. A new player 1 run from the user (ideally also a -nodrc one), through run_pipeline.py.
@@ -130,5 +135,6 @@ recompiler may not play back (below).
    run_pipeline.py --nodrc --empty-nvram.
 2. Player 2 support in mame_to_replay.py (run 3).
 3. The rank 0x10 creep (only if RANK ARCADE's live rank matters).
+5. Ship type by buttons held at Start, as on the arcade (the user asked for it): STATUS.md, "Ship select at Start".
 4. The player record's fingerprint at run 1's three deaths (16,009, 19,119, 26,011): dump them (POOLS_DUMP with
    ROWS_AT_END=1, and RPL_XTRACE_POOLS_AT on the PS2) and compare with tools/pool_state.py detail.

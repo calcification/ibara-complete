@@ -49,6 +49,7 @@ H_SEED0, H_FRAMES0, H_RANK0 = 64, 68, 80
 H_TICK0 = 1412
 H_START_SIDE, H_END_SCORE2, H_AUTO_BOMB, H_GAME_OPTS = 2400, 2404, 2408, 2412
 HEAD_SIZE = 2416
+H_CAMERA0 = 2392  # format 4: the camera scroll at the start (rpl.c camera0)
 H_PLAYERS0 = 96  # 2 x 0x290: the start state a playback writes over both player records
 P2_POS = H_PLAYERS0 + 0x290 + 0x10  # P2's +0x10 / +0x14, its position
 REPEAT_DELAY, REPEAT_RATE = 17, 5
@@ -245,7 +246,7 @@ def read_gates(path: Path, frames: int):
 
 
 def convert(rows, template: bytes, limit=None, gate_calls=None, textures=None, p2pos=None, frames0=None, players=None,
-            p1start=None):
+            p1start=None, camera0=None):
     blocks = pad_blocks(rows)
     first = next(i for i in range(1, len(rows)) if rows[i - 1]["scene"] == 2 and rows[i]["scene"] == 2
                  and rows[i]["tick"] != rows[i - 1]["tick"])
@@ -304,9 +305,13 @@ def convert(rows, template: bytes, limit=None, gate_calls=None, textures=None, p
     struct.pack_into("<I", h, H_GAME_OPTS, 7)  # GAME LOGIC and SLOWDOWN: ARCADE
     if players is not None:  # the start state's player records from another replay (the run's fighter type)
         h[H_PLAYERS0:H_PLAYERS0 + len(players)] = players
-    if p1start is not None:  # the arcade's player 1 position and its history at the start (mame_rows.lua p1start)
-        for off in (0x10, 0x14, *range(0x22C, 0x24C, 4)):
+    if p1start is not None:  # the arcade's player 1 at the start (mame_rows.lua p1start): its entry counters +0x08 /
+        # +0x0C (9 / 0 on the arcade, 5 / 2 in a PS2 recording: the player record parted for updates 1..7 of run 4),
+        # its position and its history
+        for off in (0x08, 0x0C, 0x10, 0x14, *range(0x22C, 0x24C, 4)):
             struct.pack_into("<I", h, H_PLAYERS0 + off, p1start[off // 4])
+    if camera0 is not None:  # the arcade's camera at the start (mame_rows.lua camera0): ground enemies sit against it
+        struct.pack_into("<I", h, H_CAMERA0, camera0)
     if p2pos is not None:  # format 43: the boot's P2 position, which turrets that switch to P2 aim at
         struct.pack_into("<2I", h, P2_POS, *p2pos)
     data = bytes(h) + bytes(s.out)
@@ -428,14 +433,20 @@ def main() -> int:
         full, sz, pcl = reps[-1]  # the newest (the folder name ends in its date)
         players = pc.read(pcl, sz)[H_PLAYERS0:H_PLAYERS0 + 2 * 0x290]
         print(f"player records from {full} (fighter type {struct.unpack_from('<I', players, 4)[0]})")
-    p1start = None
+    p1start = camera0 = None
     if a.arcade_start:
         line = next((l for l in open(a.arcade_start) if l.startswith("# p1start ")), None)
         if line is None:
             raise SystemExit("--arcade-start: no '# p1start' line (rows from an older mame_rows.lua?)")
         p1start = [int(x, 16) for x in line.split()[2:]]
         print(f"player 1 starts at ({p1start[4] / 65536:.2f}, {p1start[5] / 65536:.2f}) (arcade)")
-    data, info = convert(rows, c.read(cl, size), a.updates, gate_calls, textures, p2pos, a.frames0, players, p1start)
+        line = next((l for l in open(a.arcade_start) if l.startswith("# camera0 ")), None)
+        camera0 = int(line.split()[2], 16) if line else None
+        if camera0 is None:
+            print("--arcade-start: no '# camera0' line; the template's camera stays")
+        else:
+            print(f"camera starts at {camera0 / 65536:.2f} (arcade)")
+    data, info = convert(rows, c.read(cl, size), a.updates, gate_calls, textures, p2pos, a.frames0, players, p1start, camera0)
     write_file(card, c, target[1], target[2], "REPLAY.DAT", data)
     icon = files.get(target[0] + "/icon.sys")
     if icon:  # the browser title: the template's would name its own run

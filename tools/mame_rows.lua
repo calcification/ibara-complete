@@ -111,6 +111,7 @@ local at_end = os.getenv("ROWS_AT_END") == "1"
 local pending
 
 local p1_prev  -- player 1's record (0x280 bytes as words) at the end of the frame before: the start state
+local camera_prev  -- the camera scroll (0x0C3929E0, PS2 0x00338DD4) then: ground enemies are placed against it
 emu.register_frame_done(function()
   local scene, tick = sp:read_u8(SCENE), sp:read_u32(LOGIC)
   if not base then
@@ -119,6 +120,7 @@ emu.register_frame_done(function()
       base = prev_tick
       out:write(string.format("# start refresh %d tick %d%s\n", refresh - 1, base, at_end and " rows at end" or ""))
       if p1_prev then out:write("# p1start ", p1_prev, "\n") end
+      if camera_prev then out:write(string.format("# camera0 %08x\n", camera_prev)) end
       last = tick
       if at_end then pending = row(tick - base) else put(row(tick - base)) end
     end
@@ -137,6 +139,7 @@ emu.register_frame_done(function()
     local w = {}
     for o = 0, 0x27C, 4 do w[#w + 1] = string.format("%08x", sp:read_u32(P1 + o)) end
     p1_prev = table.concat(w, " ")
+    camera_prev = sp:read_u32(0x0C3929E0)
   end
   prev_scene, prev_tick = scene, tick
   refresh = refresh + 1
