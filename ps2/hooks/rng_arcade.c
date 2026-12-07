@@ -633,6 +633,27 @@ static const u32 part_arcade[3] = {0x00000000u, 0x0080802Du, 0x00000000u};
 #define PART_COUNT_PORT 0xA0A30000u   /* sb v1,0(a1): the parent's +0xA5 */
 #define PART_COUNT_BEFORE 0x24630001u /* addiu v1,v1,1 */
 #define PART_COUNT_AFTER 0x0C04A018u  /* jal 0x00128060 */
+/* A group factory (0x001734D0, arcade 0x0C095EE0: the script's spawn of a 106-slot group, Stage 5's type 65) asks
+ * whether the type's textures are resident (0x00135D70), then reserves the slots (0x0012D280(106)). The arcade spawns
+ * only on a resident answer and otherwise returns 0, so its script runs the command again at the next update; the port
+ * drops the answer. Run 5 Stage 5: the arcade answered "queued" at updates 56,821..56,835 and spawned the group at
+ * 56,837; the PS2, playing those answers, spawned it at 56,822. With GAME LOGIC ARCADE the reservation's call goes
+ * through group_reserve, which returns 0 (no room: the factory's own failure path) on a queued answer. (A live
+ * game's check answers ready under GAME LOGIC ARCADE, format 38, so this matters in playback.) Replay format 57. */
+#define GROUP_RESERVE 0x001734FCu
+#define GROUP_RESERVE_PORT 0x0C04B4A0u   /* jal 0x0012D280 */
+#define GROUP_RESERVE_BEFORE 0x24058000u /* li a1,-32768 (the residency call's delay slot) */
+#define GROUP_RESERVE_AFTER 0x2404006Au  /* li a0,106 */
+void group_reserve(void);
+__asm__(".set push\n.set noreorder\n"
+	".globl group_reserve\ngroup_reserve:\n"
+	"	bnez $2, 1f\n"  /* v0: the residency answer */
+	"	nop\n"
+	"	jr $31\n"
+	"	move $2, $0\n"
+	"1:	j 0x0012D280\n" /* a0 = 106 from the delay slot; returns to the factory */
+	"	nop\n"
+	".set pop\n");
 /* A six-piece burst (0x0019F454, arcade 0x0C0900E0, an enemy's counter +0x99 reaching 8) aims piece i at
  * table[i] + rand_n(15) - 8. Both tables hold two angles (448, 64): pieces 2..5 read past them. The arcade's reads
  * (halfwords, 0x0C1C2B42 + 4i) land on its constant data, 4, 0, 0, -4; the port's (words, $gp-29968 + 4i) on its
@@ -1421,6 +1442,16 @@ void rng_arcade_frame(void)
 		if (EE_RAM(u32, PART_COUNT - 4u) == PART_COUNT_BEFORE && EE_RAM(u32, PART_COUNT + 4u) == PART_COUNT_AFTER &&
 		    EE_RAM(u32, PART_COUNT) == (arc ? PART_COUNT_PORT : 0u)) {
 			EE_RAM(u32, PART_COUNT) = arc ? 0u : PART_COUNT_PORT;
+			changed = 1;
+		}
+	}
+	{ /* a group factory spawns only on a resident answer */
+		const u32 arc = on;
+		const u32 call = 0x0C000000u | (((u32)group_reserve >> 2) & 0x03FFFFFFu);
+		if (EE_RAM(u32, GROUP_RESERVE - 4u) == GROUP_RESERVE_BEFORE &&
+		    EE_RAM(u32, GROUP_RESERVE + 4u) == GROUP_RESERVE_AFTER &&
+		    EE_RAM(u32, GROUP_RESERVE) == (arc ? GROUP_RESERVE_PORT : call)) {
+			EE_RAM(u32, GROUP_RESERVE) = arc ? call : GROUP_RESERVE_PORT;
 			changed = 1;
 		}
 	}
