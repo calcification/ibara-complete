@@ -942,6 +942,27 @@ void spawn_stage(s32 player)
 		EE_RAM(u8, count) = before;
 }
 
+/* The player set-up 0x0012D840 (a game's start, a continue or join) clears the shot level and the bomb stock and pieces
+ * (+0x25B..+0x25E), then its spawn 0x0012D520 adds the Arcade BOMB STOCK setting's bombs (0x00338C04; 1, the default:
+ * 20 pieces, half a bomb), as it does after a death (0x00138FEC). The arcade's join (0x0C05AFF0) clears the same bytes
+ * (+0x254..+0x257) and adds its 20 pieces only on the respawn after a death (0x0C05B2E0 from 0x0C0663DC) and in the
+ * attract demo (0x0C21CA15 set), so a game starts with none: run 4's 20th piece (update 2,093) made a bomb on the PS2
+ * and none on the arcade. The set-up's call (0x0012D88C) goes through join_pieces, which with GAME LOGIC ARCADE
+ * (format 54) and BOMB STOCK 1 takes the 20 back; the PS2-only settings 0 and 2..5 stay as they were. */
+#define JOIN_SPAWN_AT  0x0012D88Cu
+#define JOIN_SPAWN_JAL 0x0C04B548u /* jal 0x0012D520 */
+#define BOMB_STOCK_SET 0x00338C04u
+u32 rpl_join_pieces(void);
+
+void join_pieces(s32 player)
+{
+	const u32 rec = PLAYERS + (u32)(player & 1) * PLAYER_SIZE;
+	((void (*)(s32))0x0012D520u)(player);
+	if (!kuro_on && !EE_RAM(u32, ARRANGE) && (rpl_game_opts() & 1u) && rpl_rng_calls() && rpl_join_pieces() &&
+	    EE_RAM(u8, BOMB_STOCK_SET) == 1u && !EE_RAM(u8, rec + 0x25Du) && EE_RAM(u8, rec + 0x25Eu) == 20u)
+		EE_RAM(u8, rec + 0x25Eu) = 0;
+}
+
 /* every frame (kuro.c kuro_frame) */
 #ifdef RNG_ARCADE_SPAWN_LOG
 #ifdef RNG_ARCADE_TRACE
@@ -1497,6 +1518,13 @@ void rng_arcade_frame(void)
 				EE_RAM(u32, spawn_sites[i]) = jal;
 				changed = 1;
 			}
+	}
+	{ /* the player set-up's spawn through join_pieces, always (it checks the rule when called) */
+		const u32 jal = 0x0C000000u | (((u32)join_pieces >> 2) & 0x03FFFFFFu);
+		if (EE_RAM(u32, JOIN_SPAWN_AT) == JOIN_SPAWN_JAL) {
+			EE_RAM(u32, JOIN_SPAWN_AT) = jal;
+			changed = 1;
+		}
 	}
 	if (changed)
 		flush_caches();

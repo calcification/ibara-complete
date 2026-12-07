@@ -26,7 +26,7 @@ class PoolStateTables(unittest.TestCase):
             words = [int(x, 16) for x in re.findall(r"0x([0-9A-Fa-f]+)", m.group(1))]
             self.assertEqual(words[-1], 0xFFFF, name)
             self.assertEqual(words[:-1], encoded(name, False), name)
-        m = re.search(r"pool_def\[6\]\[3\] = \{[^;]*?\};", src, re.S)
+        m = re.search(r"pool_def\[7\]\[3\] = \{[^;]*?\};", src, re.S)
         defs = [(int(b, 16), int(s, 16), int(n)) for b, s, n in
                 re.findall(r"\{0x([0-9A-F]+)u, 0x([0-9A-F]+)u, (\d+)u\}", m.group(0))]
         self.assertEqual(defs, [(p[1], p[2], p[5]) for p in pool_state.POOLS])

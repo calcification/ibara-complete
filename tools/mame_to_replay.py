@@ -39,7 +39,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from mc_read import Card, ecc  # noqa: E402
 from replay_check import MAGIC, adler  # noqa: E402
 
-FORMAT = 53
+FORMAT = 54
 FIELDS = 19
 CHECK_EVERY = 512
 # struct rpl_head offsets
@@ -325,6 +325,9 @@ def convert(rows, template: bytes, limit=None, gate_calls=None, textures=None, p
         # its position and its history
         for off in (0x08, 0x0C, 0x10, 0x14, *range(0x22C, 0x24C, 4)):
             struct.pack_into("<I", h, H_PLAYERS0 + off, p1start[off // 4])
+        # the arcade's join clears the shot level and the bomb stock and pieces (+0x254..+0x257, the PS2's +0x25B..
+        # +0x25E) and adds no pieces (format 54); a PS2 recording's set-up added 20
+        h[H_PLAYERS0 + 0x25B:H_PLAYERS0 + 0x25F] = bytes(4)
     if camera0 is not None:  # the arcade's camera at the start (mame_rows.lua camera0): ground enemies sit against it
         struct.pack_into("<I", h, H_CAMERA0, camera0)
     if residue is not None:  # format 53: the run's own start residue (a coin after the attract demo leaves the
