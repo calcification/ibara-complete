@@ -75,53 +75,45 @@ def main() -> int:
     # PS2_STATE may be several states of the same playback, "path@FROM": built with SLOWDOWN_TRACE_COUNTS_FROM=FROM
     states = [(p.split("@")[0], int(p.split("@")[1]) if "@" in p else 0) for p in args.ps2_state.split(",")]
     rows = 0x00200000 // (nw * 2)
-    recs, cnt = None, None
+    w_old = np.array([w for _, _, w in terms], float) / 1e6  # ms per count
+    ps2_rows = sc.read_rows(args.ps2_rows, True)
+    arc_rows = sc.read_rows(args.arc_rows, False)
+    arc, _ = sc.join(arc_rows, sc.arcade_measurements(args.arc_costs), lambda s, t: (None, t))
+    # each state is joined to the rows on its own (two playbacks can differ by a prediction repeated in a loader hold)
+    got = {}  # update: (counts of the terms, traced cost)
+    saturated = 0
     for path, first in states:
         ram = load_ee(Path(path))
         n, sig = struct.unpack_from("<2I", ram, sc.TRACE)
         if sig != sc.SIGNATURE:
             sys.exit(f"{path}: no SLOWDOWN_TRACE rows")
-        if recs is None:
-            recs = []
-            for i in range(n):
-                w0, w1 = struct.unpack_from("<2I", ram, sc.TRACE + 16 + 8 * i)
-                recs.append(((w0 >> 24, w0 & 0xFFFFFF), w1 >> 31, (w1 & 0x7FFFFFFF) / 1000.0, i))
-            cnt = np.full((n, nw), np.nan)
-        k = max(0, min(rows, len(recs) - first))
-        part = np.frombuffer(bytes(ram[COUNTS:COUNTS + k * nw * 2]), dtype="<u2").reshape(k, nw).astype(np.float64)
-        cnt[first:first + k] = part
-    print(f"{len(recs)} predictions, {int((~np.isnan(cnt[:, 0])).sum())} with counts")
-    cnt[:, words.index("COST_UPLOADS")] *= 16
-    if (cnt == 0xFFFF).any():
-        print(f"warning: {int((cnt == 0xFFFF).sum())} saturated counts", file=sys.stderr)
-
-    ps2_rows = sc.read_rows(args.ps2_rows, True)
-    arc_rows = sc.read_rows(args.arc_rows, False)
-    ps2, _ = sc.join(ps2_rows, recs, lambda s, t: (s, t))
-    arc, _ = sc.join(arc_rows, sc.arcade_measurements(args.arc_costs), lambda s, t: (None, t))
-    us = sorted(u for u in set(ps2) & set(arc) if ps2[u][2] > 0)
-    idx = np.array([ps2[u][2] for u in us])
+        recs = []
+        for i in range(n):
+            w0, w1 = struct.unpack_from("<2I", ram, sc.TRACE + 16 + 8 * i)
+            recs.append(((w0 >> 24, w0 & 0xFFFFFF), w1 >> 31, (w1 & 0x7FFFFFFF) / 1000.0, i))
+        cnt = np.full((n, nw), np.nan)
+        k = max(0, min(rows, n - first))
+        cnt[first:first + k] = np.frombuffer(bytes(ram[COUNTS:COUNTS + k * nw * 2]), dtype="<u2").reshape(k, nw)
+        saturated += int((cnt == 0xFFFF).sum())
+        cnt[:, words.index("COST_UPLOADS")] *= 16
+        ps2, _ = sc.join(ps2_rows, recs, lambda s, t: (s, t))
+        for u, (_, cost, i) in ps2.items():
+            if u in got or u not in arc or i < 1:
+                continue
+            x = np.array([min(cnt[i - 1 if prev else i, words.index(name)], 0x01000000) for name, prev, _ in terms])
+            # a row whose counts do not give back its traced prediction was overwritten (or saturated): left out
+            if not np.isnan(x).any() and abs(base / 1e6 + x @ w_old - cost) < 0.05:
+                got[u] = (x, cost)
+    if saturated:
+        print(f"warning: {saturated} saturated counts", file=sys.stderr)
+    us = sorted(got)
+    print(f"{len(us)} updates with counts that give back their traced prediction")
+    X = np.array([got[u][0] for u in us])
     y = np.array([arc[u][1] for u in us])
     y_hold = np.array([arc[u][0] for u in us])
-
-    def feats(ix):
-        cols = []
-        for name, prev, _ in terms:
-            c = cnt[ix - 1 if prev else ix, words.index(name)]
-            cols.append(np.minimum(c, 0x01000000))
-        return np.stack(cols, 1)
-
-    X = feats(idx)
     only = [o for o in args.only.split(",") if o]
     free = np.array([not only or any(t[0].startswith(o) for o in only) for t in terms])
-    w_old = np.array([w for _, _, w in terms], float) / 1e6  # ms per count
     p_old = base / 1e6 + X @ w_old
-    traced = np.array([ps2[u][1] for u in us])
-    # a row whose counts do not give back its traced prediction was overwritten (or saturated): leave it out
-    ok = np.abs(np.nan_to_num(p_old, nan=1e9) - traced) < 0.05
-    print(f"{len(us)} updates; {int((~ok).sum())} left out (their counts do not give the traced prediction)")
-    us = [u for u, k in zip(us, ok) if k]
-    X, y, y_hold, p_old = X[ok], y[ok], y_hold[ok], p_old[ok]
 
     def fit(Xt, yt):
         sd = Xt.std(0) + 1e-9

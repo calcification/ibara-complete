@@ -265,3 +265,43 @@ WORK=$S python3 tools/replay_check.py $R/run55.card $S/r150.iso --syms $S/r150.j
 python3 research/phase56/slowdown_refit.py $R/x144/run/ps2.txt $R/x150/A0.p2s $R/arcd4.txt $R/costs4.csv --lam 30 \
   [--only COST_H4,COST_HITBOXES] [--out ps2/hooks/arcade_cost_model.h --routes run4]
 ```
+
+### The whole run, Stages 1–4 (continues included)
+
+The first measurement stopped at the continue (update 15,877): `arcade_sync.lua` puts in only the opening coin, so
+the arcade reached game over. `CONTINUES=path` now replays the run's later coins and Start presses (`scene tick
+coin|start offset length`, offsets in refreshes from the first refresh at that tick, read off the 0.289 run log's
+port C), with Start released before each press: the replay's own inputs hold Start through the countdown, and the
+game continues only on a new press. Run 4's file (`continues.txt`): three continues and a credit put in during play.
+
+```
+3 16197 coin 27 3     3 16197 start 54 9     3 19167 coin 23 6     3 19167 start 44 9
+4 22443 coin 66 6     4 22443 start 98 14    4 23187 coin 0 8      4 25147 start 81 10
+```
+
+The probed `-drc` arcade then stays the PS2 game through all 35,611 updates (seed, scene, tick, enemies, bullets
+throughout; x and score differ only on the continue's own update, sampled before and after the press). Slowdown:
+
+| Scene | Updates | Agreement | Held PS2 / arcade / both | Events matched, extra | Cost error | Bias |
+| --- | ---: | ---: | --- | --- | ---: | ---: |
+| 2 (Stage 1) | 8,163 | 99.85% | 55 / 43 / 43 | 2 of 2, 0 | 0.665 ms | −0.118 |
+| 3 (Stage 2) | 12,820 | 99.54% | 88 / 49 / 39 | 7 of 11, 1 | 0.663 ms | +0.029 |
+| 4 (Stage 3) | 10,201 | 96.96% | 609 / 477 / 388 | 11 of 14, 4 | 0.859 ms | +0.151 |
+| 5 (Stage 4, to the end) | 4,408 | 99.41% | 54 / 44 / 36 | 5 of 5, 0 | 0.409 ms | −0.039 |
+| all | 35,592 | 98.86% | 806 / 613 / 506 | 25 of 32, 5 | 0.688 ms | +0.022 |
+
+**Stage 3 is the weak stage.** Its bias swings by stretch: −1.3 ms at 23,500–24,000 (the PS2 misses holds: 68 against
+107), then +1.5 ms at 27,000–28,000 (it holds after nearly every update, 363 against the arcade's 188). The upload
+spikes line up (no schedule shift). The over-predicted stretch has twice the enemies of the under-predicted one
+(123 against 60) and many more items (44 against 7): the model's fixed cost per enemy is too high for these Stage 3
+enemies. The PS2's counts do not tell enemy kinds apart, so no weighting of them fixes it: refitted on the whole run
+(two count-trace passes, 34,585 updates whose counts give back their traced prediction), leave-one-stretch-out over
+10 stretches gives 98.60% against the current model's 98.65% (cost error 0.740 against 0.688 ms). The model stays.
+
+Next for slowdown: counts by enemy kind (and item kind) in `arcade_cost.c`, the count trace and the arcade cost log,
+fitted on run 4 and the next whole run; a new model is a new replay format.
+
+```sh
+python3 research/phase56/slowdown_refit.py $R/x144/run/ps2.txt "$R/x150/A0.p2s@0,$R/x151/A0.p2s@18200" \
+  $R/arcd4b.txt $R/costs4b.csv --lam 300 --blocks 10      # x151: --define SLOWDOWN_TRACE_COUNTS_FROM=18200u
+```
