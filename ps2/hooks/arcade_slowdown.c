@@ -309,7 +309,11 @@ void arcade_slowdown_frame(void)
 	const u32 on = slowdown_arcade_active();
 	const u32 gate = 0x08000000u | (((u32)arcade_slowdown_gate >> 2) & 0x03FFFFFFu);
 	const u32 rank_gate = 0x08000000u | (((u32)arcade_slowdown_rank_gate >> 2) & 0x03FFFFFFu);
+#if defined(SLOWDOWN_TRACE_OFF) && defined(SLOWDOWN_ARCADE) && defined(SLOWDOWN_TRACE)
+	const u32 want[2] = {gate, on ? rank_gate : 0x14400022u}; /* TEST: predictions with the option off as well */
+#else
 	const u32 want[2] = {on ? gate : 0x144000F9u, on ? rank_gate : 0x14400022u};
+#endif
 	const u32 addr[2] = {0x0012E1E4u, 0x0012E47Cu};
 	u32 changed = 0;
 	for (u32 i = 0; i < 2u; i++)
@@ -508,6 +512,38 @@ static inline void record_workload(u8 scene, u32 holding)
 }
 #endif
 
+#if defined(SLOWDOWN_ARCADE) && defined(SLOWDOWN_TRACE)
+static void trace_prediction(u8 scene, u32 hold)
+{
+	volatile u32 *const n = (volatile u32 *)SLOWDOWN_TRACE_BASE;
+	if (n[1] != 0x31544453u) { /* SDT1: RAM is not cleared at boot */
+		n[0] = 0;
+		n[1] = 0x31544453u;
+	}
+	n[2] = origin_tick; /* the upload schedule's origin (format 28) */
+	n[3] = origin_key;
+#ifdef RPL_XTRACE_RING /* TEST (research/phase55): a ring; the count keeps counting, so a reader orders the rows */
+	{
+		volatile u32 *const row = n + 4u + 2u * (*n % SLOWDOWN_TRACE_ROWS);
+#else
+	if (*n < SLOWDOWN_TRACE_ROWS) {
+		volatile u32 *const row = n + 4u + 2u * *n;
+#endif
+		row[0] = (u32)scene << 24 | (EE_RAM(u32, TICK) & 0x00FFFFFFu);
+		row[1] = hold << 31 | (arcade_slowdown.cost_us & 0x7FFFFFFFu);
+#ifdef SLOWDOWN_TRACE_COUNTS /* TEST: the counts of each prediction (arcade_cost.h order), for refitting the model */
+		if (*n >= SLOWDOWN_TRACE_COUNTS_FROM && *n - SLOWDOWN_TRACE_COUNTS_FROM < SLOWDOWN_COUNTS_ROWS)
+			for (u32 i = 0; i < COST_WORDS; i++) {
+				const u32 v = i == COST_UPLOADS ? cost_now[i] >> 4 : cost_now[i];
+				((volatile u16 *)SLOWDOWN_COUNTS_BASE)[(*n - SLOWDOWN_TRACE_COUNTS_FROM) * COST_WORDS + i] =
+					v < 0xFFFFu ? v : 0xFFFFu;
+			}
+#endif
+		*n += 1u;
+	}
+}
+#endif
+
 u32 arcade_slowdown_step(u32 native_update)
 {
 	const u32 was_holding = arcade_slowdown.holding;
@@ -524,8 +560,19 @@ u32 arcade_slowdown_step(u32 native_update)
 	const u32 toggle = down && !arcade_slowdown.chord_down;
 	arcade_slowdown.chord_down = down;
 #else
-	if (arcade_slowdown.enabled != 1 && !was_holding && !recording)
+	if (arcade_slowdown.enabled != 1 && !was_holding && !recording) {
+#if defined(SLOWDOWN_TRACE_OFF) && defined(SLOWDOWN_ARCADE) && defined(SLOWDOWN_TRACE)
+		/* TEST: with the option off, still predict and trace every update (holding nothing), for runs recorded
+		 * without SLOWDOWN ARCADE; the gate below in the same cases */
+		const u8 sc = EE_RAM(u8, SCENE);
+		if (native_update && sc >= 2 && sc <= 7 && !EE_RAM(u8, ATTRACT) && !(kuro_on && sel_active) &&
+		    !EE_RAM(u32, TRANSITION))
+			trace_prediction(sc, cost_over_deadline(sc));
+		else
+			cost_forget();
+#endif
 		return native_update;
+	}
 #endif
 
 	const u8 scene = EE_RAM(u8, SCENE);
@@ -560,34 +607,8 @@ u32 arcade_slowdown_step(u32 native_update)
 	/* one held refresh at most: the next pass runs the update that was waiting */
 	u32 hold = enabled && !was_holding && cost_over_deadline(scene);
 #ifdef SLOWDOWN_TRACE
-	if (enabled && !was_holding) { /* TEST (research/phase54): every prediction, for comparing holds with MAME */
-		volatile u32 *const n = (volatile u32 *)SLOWDOWN_TRACE_BASE;
-		if (n[1] != 0x31544453u) { /* SDT1: RAM is not cleared at boot */
-			n[0] = 0;
-			n[1] = 0x31544453u;
-		}
-		n[2] = origin_tick; /* the upload schedule's origin (format 28) */
-		n[3] = origin_key;
-#ifdef RPL_XTRACE_RING /* TEST (research/phase55): a ring; the count keeps counting, so a reader orders the rows */
-		{
-			volatile u32 *const row = n + 4u + 2u * (*n % SLOWDOWN_TRACE_ROWS);
-#else
-		if (*n < SLOWDOWN_TRACE_ROWS) {
-			volatile u32 *const row = n + 4u + 2u * *n;
-#endif
-			row[0] = (u32)scene << 24 | (EE_RAM(u32, TICK) & 0x00FFFFFFu);
-			row[1] = hold << 31 | (arcade_slowdown.cost_us & 0x7FFFFFFFu);
-#ifdef SLOWDOWN_TRACE_COUNTS /* TEST: the counts of each prediction (arcade_cost.h order), for refitting the model */
-			if (*n >= SLOWDOWN_TRACE_COUNTS_FROM && *n - SLOWDOWN_TRACE_COUNTS_FROM < SLOWDOWN_COUNTS_ROWS)
-				for (u32 i = 0; i < COST_WORDS; i++) {
-					const u32 v = i == COST_UPLOADS ? cost_now[i] >> 4 : cost_now[i];
-					((volatile u16 *)SLOWDOWN_COUNTS_BASE)[(*n - SLOWDOWN_TRACE_COUNTS_FROM) * COST_WORDS + i] =
-						v < 0xFFFFu ? v : 0xFFFFu;
-				}
-#endif
-			*n += 1u;
-		}
-	}
+	if (enabled && !was_holding) /* TEST (research/phase54): every prediction, for comparing holds with MAME */
+		trace_prediction(scene, hold);
 #endif
 #else
 	u32 hold = enabled && !was_holding;
