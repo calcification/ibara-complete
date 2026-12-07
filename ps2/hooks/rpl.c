@@ -422,6 +422,9 @@ static u8 tex_on;            /* the replay carries them */
 static u16 arc_pend[256];    /* the images the arcade has queued or is uploading */
 static u32 arc_pend_n;
 static u32 gate_cnt[2], gate_i;
+#ifdef RPL_XTRACE_GATES
+static u32 gate_caller; /* TEST: the G_RES caller */
+#endif
 static u8 ev_nx, in_update, gates_on;
 
 u32 rpl_bomb_wait(void)
@@ -1600,11 +1603,13 @@ static u32 gate(u32 kind, u32 arg)
 		return answer | early;
 	}
 #ifdef RPL_XTRACE_GATES /* TEST: each playback check from update RPL_XTRACE_GATES as (update, key | real, held << 31 |
-			 * gate_i << 8 | this update's recorded count, the recorded event at gate_i) at 0x01B80010, count at 0x01B80000 */
+			 * gate_i << 8 | this update's recorded count, the recorded event at gate_i, the G_RES caller's return
+			 * address) in 32-byte rows at 0x01B80020, count at 0x01B80000 */
 	{
 		static u32 n;
-		if (rpl_stat[0] >= RPL_XTRACE_GATES && n < 2000u) {
-			u32 *t = (u32 *)0x01B80010u + n * 4u;
+		if (rpl_stat[0] >= RPL_XTRACE_GATES && n < 1000u) {
+			u32 *t = (u32 *)0x01B80020u + n * 8u;
+			t[4] = kind == G_RES ? gate_caller : 0u;
 			const u32 c = gate_cnt[ev_nx ^ 1u];
 			t[0] = rpl_stat[0];
 			t[1] = key | real;
@@ -1645,10 +1650,14 @@ static u32 gate(u32 kind, u32 arg)
 	return answer | early;
 }
 
-#ifdef RPL_EVEN_STAGE_TRACE
+#if defined(RPL_EVEN_STAGE_TRACE) || defined(RPL_XTRACE_GATES)
 u32 rpl_gate_res(u32 type, u32 caller)
 {
+#ifdef RPL_XTRACE_GATES
+	gate_caller = caller;
+#endif
 	const u32 ready = gate(G_RES, type & 0xFFFFu);
+#ifdef RPL_EVEN_STAGE_TRACE
 	if (cur == RPL_PLAY && EE_RAM(u8, SCENE) == RPL_EVEN_SYNC_SCENE && (type == 37u || type == 38u)) {
 		volatile u32 *trace = (volatile u32 *)0x01A78000u;
 		const u32 n = trace[0];
@@ -1660,6 +1669,7 @@ u32 rpl_gate_res(u32 type, u32 caller)
 			trace[0] = n + 1u;
 		}
 	}
+#endif
 	return ready;
 }
 #define STAGE_TRACE_CALLER "	move $a1,$ra\n"
