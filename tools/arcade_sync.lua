@@ -58,6 +58,21 @@ local FRAMES = tonumber(os.getenv("FRAMES_ADDR") or "0")  -- test: the arcade co
 -- The game reads its low bits: the second shot list's collisions take one player per update by its parity (PS2
 -- 0x0012B310, arcade 0x0C05EAB4), so with the parities apart a shot hits an update early or late (N1 Stage 4 at 344).
 local MATCH_TICK = os.getenv("MATCH_TICK") == "1"
+-- START_ROWS=arc_rows.txt (research/phase56, measuring an arcade run's slowdown on another MAME build that cannot
+-- play its .inp): with INJECT, also write the run's own start from tools/mame_rows.lua's header: player 1's record
+-- ('# p1start'), the camera ('# camera0') and the slot bytes no spawn clears ('# residue'), as the PS2 replay has them.
+local START_ROWS
+if os.getenv("START_ROWS") then
+  START_ROWS = {}
+  for line in io.lines(os.getenv("START_ROWS")) do
+    local key, rest = line:match("^# (%S+) (.*)$")
+    if key == "p1start" then START_ROWS.p1 = rest
+    elseif key == "camera0" then START_ROWS.camera = tonumber(rest, 16)
+    elseif key == "residue" then START_ROWS.residue = rest end
+    if line:sub(1, 1) ~= "#" then break end
+  end
+  assert(START_ROWS.p1 and START_ROWS.residue, "START_ROWS: no '# p1start' or '# residue' line")
+end
 local cfg, runs = {}, {}
 for line in io.lines(replay) do
   local w = {}
@@ -295,6 +310,19 @@ frame = function()
     if CLEAR_P2 then  -- the absent P2 as the PS2 has it: all zero
       local absent = start_side == 1 and P1 + STRIDE or P1
       for o = 0, STRIDE - 4, 4 do sp:write_u32(absent + o, 0) end
+    end
+    if START_ROWS then  -- the arcade run's own start (tools/mame_rows.lua's header lines), after the clears above
+      local w = {}
+      for t in START_ROWS.p1:gmatch("%x+") do w[#w + 1] = tonumber(t, 16) end
+      for k = 1, #w do sp:write_u32(P1 + 4 * (k - 1), w[k]) end
+      if START_ROWS.camera then sp:write_u32(0x0C3929E0, START_ROWS.camera) end
+      local r, at = START_ROWS.residue, 1
+      local function byte() local v = tonumber(r:sub(at, at + 1), 16); at = at + 2; return v end
+      for k = 0, 255 do sp:write_u8(BULLETS + k * 0x54 + 0x51, byte()) end
+      for k = 0, 95 do sp:write_u8(0x0C21F8A0 + k * 0x34 + 0x30, byte()) end
+      for k = 0, 191 do sp:write_u8(ENEMIES + k * 0xB4 + 0x98, byte()) end
+      for k = 0, 7 do sp:write_u8(P1 + 0x290 + k, byte()) end
+      for k = 0, 191 do sp:write_u16(ENEMIES + k * 0xB4 + 0x86, byte() << 8 | byte()) end
     end
     if MATCH_TICK then
       sp:write_u32(LOGIC, assert(stage_entry and stage_entry.tick or (cfg.tick0 and cfg.tick0[1]), "no PS2 tick to match"))
