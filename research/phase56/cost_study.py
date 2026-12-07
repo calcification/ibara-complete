@@ -91,12 +91,9 @@ def header_base():
 
 
 def holds(c):
-    out, was = [], False
-    for x in c:
-        h = not was and x > DEAD
-        out.append(h)
-        was = h
-    return np.array(out)
+    """Each update over the deadline is held one refresh (the PS2's next pass runs the waiting update; the one after
+    predicts again, so consecutive updates can each be held, as on the arcade)."""
+    return np.asarray(c) > DEAD
 
 
 def score(label, p, y, h):
