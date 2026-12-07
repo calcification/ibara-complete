@@ -16,7 +16,7 @@ What comes from the arcade run:
   - per update, P1's input words as the arcade computed them (+0x24C: held, pressed, held on, released; the PS2 adds
     held again), bit 0x80 (Start) as the PS2's 0x200;
   - per frame, the pad block (0x00341FA0: current, pressed, repeat) the PS2 would build from the arcade's raw ports:
-    directions as they are, button 1 0x20, button 2 0x40, button 3 0x80, Start 0x2000 (where the arcade took it); repeat per bit of the low
+    directions as they are, button 1 0x20, button 2 0x10, button 3 0x80, Start 0x2000 (where the arcade took it); repeat per bit of the low
     byte at the press, 17 frames later and every 5 after (0x0010DDF0, checked against a PS2 recording);
   - per update, the stored rank's change, and every 512 updates a checkpoint (score, seed, scene << 24 | tick).
   - with --gates (research/phase56/mame_gates.lua's log of the same run), per update the arcade's texture-residency
@@ -62,7 +62,10 @@ H_CAMERA0 = 2392  # format 4: the camera scroll at the start (rpl.c camera0)
 H_PLAYERS0 = 96  # 2 x 0x290: the start state a playback writes over both player records
 P2_POS = H_PLAYERS0 + 0x290 + 0x10  # P2's +0x10 / +0x14, its position
 REPEAT_DELAY, REPEAT_RATE = 17, 5
-PAD_BUTTONS = ((0x10, 0x20), (0x20, 0x40), (0x40, 0x80))  # arcade PORT_D button -> pad block bit
+# arcade PORT_D button -> pad block bit: the PS2 mapper (0x00112A80) reads the pad bits 0x80, 0x40, 0x10, 0x20, ... through
+# KEY CONFIG (0x004E4FD0, the header's DEFAULT_KEYS: 0, 0, 2, 1) into 0x10 shot, 0x20 bomb; button 3 (0x40 on the
+# arcade, unused in runs 1 to 5) has no key in the default config and stays on 0x80, which maps to nothing
+PAD_BUTTONS = ((0x10, 0x20), (0x20, 0x10), (0x40, 0x80))
 
 
 def read_run(path: Path):

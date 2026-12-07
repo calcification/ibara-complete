@@ -52,8 +52,10 @@ ignored (a coin at frame 2000 is taken); with a folder in which the game has boo
 - `tools/mame_to_replay.py` (run -> REPLAY.DAT on a copy of a PS2 card holding an Arcade replay, whose header gives
   the PS2's own Stage 1 records) and `tools/mame_rows.lua` (the run's per-update rows, arcade_sync.lua's format, from
   `-playback`): run 1 converts to 29,927 updates (Stage 1 to its game over), the rows match that count. The pad
-  block's repeat word follows 0x0010DDF0 (press, +17, every 5 refreshes; N1: all 86,174 updates). Bomb and button 3's
-  pad bits (0x40, 0x80) are not yet checked against the PS2's CONFIG table.
+  block's repeat word follows 0x0010DDF0 (press, +17, every 5 refreshes; N1: all 86,174 updates). Button 2 (bomb)
+  goes on pad bit 0x10, which the default KEY CONFIG maps to bomb (0x40, used before run 5, maps to nothing: the
+  continue's ship pick, which reads the mapper on a frame without an update, saw shot alone); button 3 stays on 0x80
+  (no key in the default config; unused so far).
 - PS2 playback of run 1 (r60 trace disc, RPL_TEST_FREE_RANK): without loader answers the PS2 skips Stage 1's first
   type-54 spawns (arcade update 36); with the arcade's residency answers (`research/phase56/mame_gates.lua`, Stage 1
   only: -debug moves the recompiler's timing, run 1's debug playback leaves the log at frame 7,709) the PS2 holds
