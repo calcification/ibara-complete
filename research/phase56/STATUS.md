@@ -133,11 +133,21 @@ for each side at a game's start (0x0C058D50 P1, 0x0C058D30 P2), in the attract d
 at a continue (0x0C05E0C0). With (byte & 0x3C): shot B, bomb C, shot + bomb D, Left or Right alone rand_n(100)
 (0 D, 1-2 C, 3-6 B, else the type it had), anything else A. Run 4 held buttons 1 and 2 with Start (type D).
 
-The PS2 took the type from CONFIG > FIGHTER TYPE in the player-start code (0x001CE6C0, at the end of the menu's
-fade, about 28 frames after the press) and in the join code (0x0012C5C8: a side without a ship pressing Start,
-which is also PS2's continue). ps2/hooks/arcade_ship.c gives Arcade (not Arrange, KURO or the demo) the arcade's
-rule with the player's KEY CONFIG (the mapper 0x00112A80 writes shot 0x10 and bomb 0x20 whichever pad buttons they
-are on; its history is at 0x003459B0 + port * 0x400). Game start: the buttons held at the last Start press, or at
-the last Circle press without Circle's own action (held the frame before too). Continue or join: the record's +0x24C
-on that frame, as the arcade. Replays: format 52 headers carry KEY CONFIG (0x004E4FD0, 128 bytes), swapped in for a
-playback; a playback's start state already has the ships.
+The PS2 took the type from CONFIG > FIGHTER TYPE in the player-start code (0x001CE6C0) and in the join code
+(0x0012C5C8: a side without a ship pressing Start, which is also PS2's continue). ps2/hooks/arcade_ship.c gives
+Arcade (not Arrange, KURO or the demo) the arcade's rule with the player's KEY CONFIG (the mapper 0x00112A80 writes
+shot 0x10 and bomb 0x20 whichever pad buttons they are on; its history is at 0x003459B0 + port * 0x400).
+
+- Game start: the buttons held as Stage 1 begins (hold them while it loads). The arcade's moment (the Start press)
+  has no PS2 twin: the PS2 starts the game on the Circle that picks the difficulty (that menu takes no Start; tested),
+  and in the default KEY CONFIG Circle is bomb and Cross (the menus' back) is shot. Tested in PCSX2: a Circle tap
+  then holding Cross gave ship word 1 (B), Cross + Circle 3 (D), Circle 2 (C), nothing 0 (A), each with its speed.
+  At Stage 1's first update (rpl.c game_start, before the replay's start state) arcade_ship_stage_start writes the
+  ship word and the speed the player set-up took from it (+0x18 / +0x1C, table 0x00205F50 by ship word; the rest of
+  the player reads the ship word as it plays). A Practice start keeps the start code's choice (buttons held before
+  the Circle).
+- Continue or join: the record's +0x24C on that frame (Start pressed), as the arcade. Not yet tested in PCSX2.
+- Arcade's CONFIG has no FIGHTER TYPE row any more (options.c cfg_set_noir lays out the rows per mode at boot and
+  at each KURO switch; Noir keeps the row, its later joins start on it).
+- Replays: format 52 headers carry KEY CONFIG (0x004E4FD0, 128 bytes), swapped in for a playback; a playback's start
+  state already has the ships. mame_to_replay.py writes format 52 (a template from before carries the default keys).

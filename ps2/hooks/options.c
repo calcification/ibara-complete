@@ -124,30 +124,57 @@ void opt_set(u32 on)
 }
 
 #ifdef CONFIG_ROWS
-/* Arcade and Noir share the retail CONFIG routine and one layout (Arcade's SLOWDOWN row is out until slowdown returns
- * as an all-modes option); only the help texts differ. kuro_set flushes these edits.
+/* Arcade and Noir share the retail CONFIG routine (Arcade's SLOWDOWN row is out until slowdown returns as an all-modes
+ * option). Noir's has FIGHTER TYPE (a side joining later starts on it); Arcade's does not: its ship comes from the
+ * buttons held at Start (arcade_ship.c). Rows: 0-5 retail, RANK GAUGE (cfg_rank_enabled), FIGHTER TYPE (Noir),
+ * KEY CONFIG, AUTO BOMB, HEALTH BARS, EXIT. The retail accept dispatcher answers FIGHTER TYPE, KEY CONFIG and EXIT by
+ * row number, and KEY CONFIG returns to its row: those words follow the layout. kuro_set and cfg_layout_init flush
+ * these edits.
  */
+static u32 cfg_fighter_row = 1u; /* 1 while CONFIG has FIGHTER TYPE (Noir) */
+#define CFG_KEY_ROW (6u + cfg_rank_enabled + cfg_fighter_row)
+
 void cfg_set_noir(u32 noir)
 {
 	const u32 fighter = 6u + cfg_rank_enabled;
-	const u32 auto_bomb = fighter + 2u;
-	const u32 health_bars = auto_bomb + 1u;
-	const u32 exit = health_bars + 1u;
+	u32 key, auto_bomb, health_bars, exit;
+	cfg_fighter_row = noir ? 1u : 0u;
+	key = CFG_KEY_ROW;
+	auto_bomb = key + 1u;
+	health_bars = auto_bomb + 1u;
+	exit = health_bars + 1u;
+	if (noir) {
+		cfg_label[fighter] = (const char *)0x00301CC0u;
+		cfg_desc[fighter * 2u] = (const char *)0x003023F2u;
+		cfg_desc[fighter * 2u + 1u] = (const char *)0x00302400u;
+	}
+	cfg_label[key] = (const char *)0x00301CE0u;
+	cfg_desc[key * 2u] = (const char *)(noir ? 0x00302432u : 0x00302420u);
+	cfg_desc[key * 2u + 1u] = (const char *)0x00302400u;
 	cfg_label[auto_bomb] = auto_bomb_label;
 	cfg_label[health_bars] = health_bars_label;
 	cfg_label[exit] = (const char *)0x00301C50u;
-	EE_RAM(u32, 0x001CBFE4u) = 0x2A420000u | (exit + 1u);
-	EE_RAM(u32, 0x001CC170u) = 0x28410000u | (exit + 1u);
-	EE_RAM(u32, 0x001CC1FCu) = 0x24020000u | exit;
-	EE_RAM(u32, 0x001CC290u) = 0x24020000u | exit;
-	cfg_desc[fighter * 2u] = (const char *)(noir ? 0x003023F2u : 0x003023E0u);
-	cfg_desc[(fighter + 1u) * 2u] = (const char *)(noir ? 0x00302432u : 0x00302420u);
+	cfg_label[exit + 1u] = (const char *)0x00301C50u;
+	EE_RAM(u32, 0x001CBFE4u) = 0x2A420000u | (exit + 1u); /* draw loop: slti v0,s2,rows */
+	EE_RAM(u32, 0x001CC170u) = 0x28410000u | (exit + 1u); /* cursor down: slti at,v0,rows */
+	EE_RAM(u32, 0x001CC1FCu) = 0x24020000u | exit;        /* cursor up wrap: li v0,exit */
+	EE_RAM(u32, 0x001CC270u) = 0x24020000u | (noir ? fighter : 0x7FFFu); /* FIGHTER TYPE's row (none in Arcade) */
+	EE_RAM(u32, 0x001CC280u) = 0x24020000u | key;         /* KEY CONFIG's row */
+	EE_RAM(u32, 0x001CC290u) = 0x24020000u | exit;        /* EXIT's row */
+	EE_RAM(u32, 0x001CA08Cu) = 0x24020000u | key;         /* back from KEY CONFIG: li v0,row */
 	cfg_desc[auto_bomb * 2u] = auto_bomb_help;
 	cfg_desc[auto_bomb * 2u + 1u] = (const char *)0x00302300u;
 	cfg_desc[health_bars * 2u] = health_bars_help;
 	cfg_desc[health_bars * 2u + 1u] = (const char *)0x00302300u;
 	cfg_desc[exit * 2u] = noir ? noir_return_help : (const char *)0x00301EF0u;
 	cfg_desc[exit * 2u + 1u] = (const char *)0x00301F10u;
+}
+
+/* the first frame: Arcade's layout (the image is built with FIGHTER TYPE in) */
+void cfg_layout_init(void)
+{
+	cfg_set_noir(kuro_on);
+	flush_option_edits();
 }
 #endif
 
@@ -159,9 +186,9 @@ const char *cfg_value(u32 row, u32 cont, const char *cur)
 	if (row == 5u)
 		return names[cont];
 #ifdef CONFIG_ROWS
-	if (row == 8u + cfg_rank_enabled)
+	if (row == CFG_KEY_ROW + 1u)
 		return names[(opt_auto_bomb_bits >> (kuro_on ? 2u : 0u)) & 1u];
-	if (row == 9u + cfg_rank_enabled)
+	if (row == CFG_KEY_ROW + 2u)
 		return names[(opt_health_bars >> (kuro_on ? 2u : 0u)) & 1u];
 	if (cfg_rank_enabled && row == 6u)
 #else
@@ -187,9 +214,9 @@ void cfg_toggle(void)
 static u32 cfg_row_value(u32 row)
 {
 	const u32 mode = kuro_on ? 2u : 0u;
-	if (row == 8u + cfg_rank_enabled)
+	if (row == CFG_KEY_ROW + 1u)
 		return opt_auto_bomb_bits >> mode & 1u;
-	if (row == 9u + cfg_rank_enabled)
+	if (row == CFG_KEY_ROW + 2u)
 		return opt_health_bars >> mode & 1u;
 	if (cfg_rank_enabled && row == 6u)
 		return opt_gauge & 1u;
@@ -215,9 +242,9 @@ void cfg_popup_commit(u32 row, u32 value)
 	if (cfg_row_value(row) > 1u)
 		return;
 	value &= 1u;
-	if (row == 8u + cfg_rank_enabled)
+	if (row == CFG_KEY_ROW + 1u)
 		opt_auto_bomb_bits = (opt_auto_bomb_bits & ~(1u << mode)) | value << mode;
-	else if (row == 9u + cfg_rank_enabled)
+	else if (row == CFG_KEY_ROW + 2u)
 		opt_health_bars = (opt_health_bars & ~(1u << mode)) | value << mode;
 	else
 		opt_set(value);

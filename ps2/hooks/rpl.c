@@ -613,8 +613,11 @@ static void game_start(void)
 {
 	struct rpl_head *h = HEAD;
 	u32 i, fighters;
+	void arcade_ship_stage_start(void);
 	started = 1;
 	cur = rpl_mode;
+	if (cur != RPL_PLAY)
+		arcade_ship_stage_start(); /* the ships of the buttons held as Stage 1 begins (format 52) */
 #ifdef RPL_TRACE
 	{ /* TEST: the enemy pool at the start (flags, type, state, parent) at 0x01EF0000 (record) / 0x01EF8000 (play) */
 		u32 *t = (u32 *)(cur == RPL_PLAY ? 0x01EF8000u : 0x01EF0000u);

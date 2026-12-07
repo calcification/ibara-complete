@@ -219,10 +219,16 @@ void kuro_frame(void)
 	}
 #endif
 	game_start_frame();
+#ifdef CONFIG_ROWS
 	{
-		void arcade_ship_frame(void);
-		arcade_ship_frame(); /* the buttons held at each Start or Circle press (arcade_ship.c) */
+		static u8 cfg_ready;
+		void cfg_layout_init(void);
+		if (!cfg_ready) { /* Arcade's CONFIG has no FIGHTER TYPE row (options.c cfg_set_noir) */
+			cfg_ready = 1;
+			cfg_layout_init();
+		}
 	}
+#endif
 	rank_arcade_frame(); /* RANK ARCADE's code words (rank_arcade.c) */
 	{
 		void rng_arcade_frame(void);

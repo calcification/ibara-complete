@@ -15,10 +15,13 @@
  * Arcade (not Arrange, not KURO, not the attract demo) uses the arcade's rule with the player's own KEY CONFIG (the
  * mapped input carries shot 0x10 and bomb 0x20 whichever pad buttons they are on):
  *
- *   - game start: the player-start code (0x001CE6C0) runs at the end of the menu's fade, about 28 frames after the
- *     press that started the game. arcade_ship_frame (every frame) notes each port's last Start or Circle press and
- *     the mapped buttons held then: with Start, those of that frame; with Circle (the menus' confirm, which KEY
- *     CONFIG may also map to shot or bomb), those held the frame before as well, so Circle itself does not count.
+ *   - game start: the buttons held as Stage 1 begins (its first update, rpl.c game_start: hold them while it loads).
+ *     Not at the press that starts the game, as the arcade: the PS2 starts it on the Circle that chooses the
+ *     difficulty (its menus take no Start there), and Circle and Cross (the menus' confirm and back) are bomb and shot
+ *     in the default KEY CONFIG. The player-start code (0x001CE6C0, on that Circle) sets a ship from the buttons
+ *     held the frame before as well (Circle itself does not count; this is the ship of a Practice start, which has no
+ *     Stage 1 start); arcade_ship_stage_start then sets each side's ship word and the speed the player set-up took
+ *     from it (+0x18 / +0x1C, table 0x00205F50 by ship word; the rest of the player reads the ship word as it plays).
  *   - continue or join: the join code (0x0012C5C8, a side with no ship that presses Start; PS2's continue is the same
  *     code) reads the side's mapped input in its record (+0x24C) on that frame, as the arcade.
  *
@@ -30,37 +33,12 @@
 #define ATTRACT     0x00338E7Cu /* u8 */
 #define FIGHTER     0x004E5050u /* CONFIG > FIGHTER TYPE: [mode][side] */
 #define MAPPED(p)   (0x003459B0u + (p) * 0x400u) /* the input mapper's history (0x00112A80): u16, [0] this frame */
-#define PAD(p)      (0x00341FA0u + (p) * 0x50u)   /* +0 the buttons held this frame */
-#define PAD_CIRCLE  0x0010u
-#define PAD_START   0x2000u
 #define REC(s)      (PS2_PLAYER_BASE + (s) * PS2_PLAYER_STRIDE)
 #define REC_HELD    0x24Cu
 #define RAND_N      0x00110FE0u /* rand(n): RNG ARCADE scales it as the arcade's rand_n */
-#define LATCH_FRAMES 180u
 
 extern u32 kuro_on;
 u32 rpl_arcade_ship(u32 join);
-
-static u32 frame, pad_last[2], latch[2], latch_at[2];
-
-/* every frame (kuro_frame) */
-void arcade_ship_frame(void)
-{
-	u32 p;
-	frame++;
-	for (p = 0; p < 2u; p++) {
-		const u32 held = EE_RAM(u16, PAD(p));
-		const u32 edge = held & ~pad_last[p];
-		pad_last[p] = held;
-		if (edge & PAD_START) {
-			latch[p] = EE_RAM(u16, MAPPED(p));
-			latch_at[p] = frame;
-		} else if (edge & PAD_CIRCLE) {
-			latch[p] = EE_RAM(u16, MAPPED(p)) & EE_RAM(u16, MAPPED(p) + 2u);
-			latch_at[p] = frame;
-		}
-	}
-}
 
 /* the arcade's choice (0x0C05AFF0) for mapped buttons b; keep = the type the side had */
 static u32 arcade_type(u32 b, u32 keep)
@@ -92,44 +70,66 @@ static u32 config_type(u32 side)
 	return EE_RAM(u32, FIGHTER + EE_RAM(u32, MODE_INDEX) * 8u + side * 4u);
 }
 
-/* the type for the player-start code (0x001CE70C in place of `lw a1,0(a1)`, the FIGHTER TYPE load) */
-u32 arcade_ship_start(u32 side)
+#define SPEEDS 0x00205F50u /* the player set-up's speed per ship word (0x0012D678) */
+
+/* Stage 1's first update, before the replay takes its start state (rpl.c game_start; not in a playback) */
+void arcade_ship_stage_start(void)
 {
+	u32 s;
 	if (!combos(0))
-		return config_type(side);
-	return arcade_type(frame - latch_at[side] < LATCH_FRAMES ? latch[side] : 0, EE_RAM(u32, REC(side) + 4u) & 3u);
+		return;
+	for (s = 0; s < 2u; s++) {
+		const u32 rec = REC(s);
+		u32 ship;
+		if (!(EE_RAM(u32, rec) >> 31))
+			continue;
+		ship = s * 4u + arcade_type(EE_RAM(u16, MAPPED(s)), EE_RAM(u32, rec + 4u) & 3u);
+		EE_RAM(u32, rec + 4u) = ship;
+		EE_RAM(u32, rec + 0x18u) = EE_RAM(u32, rec + 0x1Cu) = EE_RAM(u32, SPEEDS + ship * 4u);
+	}
 }
 
-/* the type for a continue or join (0x0012C5FC in place of `addu v0,s7,v0`; the FIGHTER TYPE load after it runs in
- * the delay slot and is not used) */
-u32 arcade_ship_join(u32 side)
+/* the type for the player-start code (0x001CE70C in place of `lw a1,0(a1)`, the FIGHTER TYPE load), or for a
+ * continue or join (0x0012C5FC in place of `addu v0,s7,v0`; the FIGHTER TYPE load after it runs in the delay slot
+ * and is not used); the side is in the game's t0 ($8) there, in s3 ($19) here */
+u32 arcade_ship_pick(u32 join, u32 t0, u32 s3)
 {
-	if (!combos(1))
+	const u32 side = join ? s3 : t0;
+	if (!combos(join))
 		return config_type(side);
-	return arcade_type(EE_RAM(u16, REC(side) + REC_HELD), EE_RAM(u32, REC(side) + 4u) & 3u);
+	if (join)
+		return arcade_type(EE_RAM(u16, REC(side) + REC_HELD), EE_RAM(u32, REC(side) + 4u) & 3u);
+	return arcade_type(EE_RAM(u16, MAPPED(side)) & EE_RAM(u16, MAPPED(side) + 2u), EE_RAM(u32, REC(side) + 4u) & 3u);
 }
 
-/* Both entries keep every register the game's code there may still use, 128 bits wide (the C code saves 32). Register
- * numbers, not names: the hooks build as n32, whose $t0 is $12 (the game's t0 is $8). */
+/* Both entries keep every caller-saved register the game's code there may still use, 128 bits wide (the C code saves
+ * 32); this file and the game's rand keep s0-s7 / fp. Register numbers, not names: the hooks build as n32, whose $t0
+ * is $12 (the game's t0 is $8). The start returns the type in a1 ($5), the join in v0 ($2). */
 #define SAVE(r, o) "	sq $" #r "," #o "($sp)\n"
 #define LOAD(r, o) "	lq $" #r "," #o "($sp)\n"
 #define REGS(X) X(31, 0x00) X(28, 0x10) X(2, 0x20) X(3, 0x30) X(4, 0x40) X(5, 0x50) X(6, 0x60) X(7, 0x70) \
 	X(8, 0x80) X(9, 0x90) X(10, 0xA0) X(11, 0xB0) X(12, 0xC0) X(13, 0xD0) X(14, 0xE0) X(15, 0xF0) \
-	X(16, 0x100) X(17, 0x110) X(18, 0x120) X(19, 0x130) X(20, 0x140) X(21, 0x150) X(22, 0x160) X(23, 0x170) \
-	X(24, 0x180) X(25, 0x190) X(30, 0x1A0) X(1, 0x1B0)
-#define SHIP_ENTRY(name, fn, side_reg, out_off) \
-	".globl " name "\n" name ":\n" \
-	"	addiu $sp,$sp,-0x1C0\n" REGS(SAVE) \
-	"	jal " fn "\n" \
-	"	move $4,$" side_reg "\n" \
-	"	sq $2," out_off "($sp)\n" REGS(LOAD) \
-	"	jr $31\n" \
-	"	addiu $sp,$sp,0x1C0\n"
+	X(24, 0x100) X(25, 0x110) X(1, 0x120)
 
 __asm__(
 	".set push\n.set noreorder\n.set noat\n"
-	/* 0x001CE70C: a1 ($5) = the type; the side is in the game's t0 ($8, $gp-28488) */
-	SHIP_ENTRY("arcade_ship_start_entry", "arcade_ship_start", "8", "0x50")
-	/* 0x0012C5FC: v0 ($2) = the type (0x0012C604 adds s7 = side * 4); the side is in s3 ($19) */
-	SHIP_ENTRY("arcade_ship_join_entry", "arcade_ship_join", "19", "0x20")
-".set pop\n");
+	".globl arcade_ship_start_entry\narcade_ship_start_entry:\n"
+	"	b 1f\n"
+	"	move $1,$0\n"
+	".globl arcade_ship_join_entry\narcade_ship_join_entry:\n"
+	"	li $1,1\n"
+	"1:	addiu $sp,$sp,-0x130\n" REGS(SAVE)
+	"	move $4,$1\n"
+	"	move $5,$8\n"
+	"	jal arcade_ship_pick\n"
+	"	move $6,$19\n"
+	"	lq $1,0x120($sp)\n"
+	"	beqz $1,3f\n"
+	"	nop\n"
+	"	b 2f\n"
+	"	sq $2,0x20($sp)\n" /* the join: v0 */
+	"3:	sq $2,0x50($sp)\n" /* the start: a1 */
+	"2:\n" REGS(LOAD)
+	"	jr $31\n"
+	"	addiu $sp,$sp,0x130\n"
+	".set pop\n");

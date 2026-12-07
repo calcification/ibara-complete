@@ -135,6 +135,7 @@ recompiler may not play back (below).
    run_pipeline.py --nodrc --empty-nvram.
 2. Player 2 support in mame_to_replay.py (run 3).
 3. The rank 0x10 creep (only if RANK ARCADE's live rank matters).
-5. Ship type by buttons held at Start, as on the arcade (the user asked for it): STATUS.md, "Ship select at Start".
+5. Ship select by buttons (format 52, STATUS.md "Ship select at Start"): test a continue in PCSX2 (hold shot / bomb
+   and press Start on the continue screen).
 4. The player record's fingerprint at run 1's three deaths (16,009, 19,119, 26,011): dump them (POOLS_DUMP with
    ROWS_AT_END=1, and RPL_XTRACE_POOLS_AT on the PS2) and compare with tools/pool_state.py detail.
