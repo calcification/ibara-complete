@@ -268,9 +268,34 @@ local function finish()
   out:close()
   machine:exit()
 end
+-- CONTINUES=path: coins and Start presses after the game's first (continues, a later credit), from the arcade run's
+-- own log: one line "scene tick coin|start offset length" per press, offset in refreshes from the first refresh this
+-- script sees that scene and gameplay tick (the game holds its tick during the continue countdown); the press is
+-- held for length refreshes, over the replay's own inputs
+local presses, seen = {}, {}
+if os.getenv("CONTINUES") then
+  for line in io.lines(os.getenv("CONTINUES")) do
+    local sc, tk, what, off, len = line:match("^(%d+) (%d+) (%a+) (%d+) (%d+)")
+    if sc then presses[#presses + 1] = {key = sc .. ":" .. tk, what = what, off = tonumber(off), len = tonumber(len)} end
+  end
+end
+local function continue_presses()
+  if #presses == 0 or phase ~= "feed" then return end
+  local key = sp:read_u8(SCENE) .. ":" .. sp:read_u32(LOGIC)
+  if not seen[key] then seen[key] = refresh end
+  for _, p in ipairs(presses) do
+    local at = seen[p.key]
+    if at then
+      local on = refresh >= at + p.off and refresh < at + p.off + p.len
+      local f = p.what == "coin" and COIN or START[start_side]
+      if on then f:set_value(1); p.was = true elseif p.was then f:clear_value(); p.was = false end
+    end
+  end
+end
 local frame
 emu.register_frame_done(function()
   frame()
+  continue_presses()
   -- what is set now is held during the next frame
   if padlog and refresh >= COIN_AT then padlog:write(string.format("%d %d %d %d\n", refresh - COIN_AT, held[1], held[2], held[3])) end
 end)
