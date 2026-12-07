@@ -357,3 +357,30 @@ python3 research/phase56/cost_study.py $F --train run1,wlong,bond0,... --test ru
   --window bond0:12814:13414,...
 research/phase56/stage6_route.sh NAME SIDE RANK   # a Stage 6 fixture route (research/phase22/cv1000_stage6.lua, IBARA_POST_RELEASE=600)
 ```
+
+## Run 5: Type D, empty NVRAM, -nodrc (formats 56, 57, 58)
+
+The user's fifth run: ship type D (shot and bomb held at Start and at each continue), recorded with `-nodrc` from an
+empty NVRAM folder, Stage 1 to the ending in 95,958 frames, about 13 continues, 677,039 points. All its frames play
+back on MAME 0.289 with `-nodrc` from an empty NVRAM. The replay (88,655 updates from frame 2,325, tick0 320) parted
+at these updates, each fixed in turn:
+
+- **10,844 (Stage 2), format 56.** The PS2 dropped a kind-4 item the arcade did not. A part's death (kill stage 2,
+  PS2 0x0018B0D0) adds 1 to its parent's +0xA5, and two such deaths make the parent drop a kind-4 item; the arcade's
+  add (in 0x0C06DA30) goes through r12, which nothing set (0x280, past the pool), so its parents never count their
+  parts. GAME LOGIC ARCADE leaves the parent's +0xA5 alone.
+- **13,175 (the first continue), converter only.** The PS2 picked type B, not D: the converter mapped the arcade's
+  button 2 (bomb) to the pad's 0x80, which KEY CONFIG leaves unused. Button 2 is now 0x10 (bomb), button 1 0x20
+  (shot).
+- **56,822 (Stage 5), format 57.** A 106-slot group of type 0x41 spawned 15 updates early. Its factory (PS2
+  0x001734D0) reserves textures through G_RES and spawns whatever the answer; the arcade's (0x0C095EE0) spawns only
+  on a resident answer and asks again next update. GAME LOGIC ARCADE calls `group_reserve`, which returns 0 on a not
+  resident answer.
+- **57,364 (Stage 5), format 58.** The same group's parts circle their parent at the angle +0x8A, plus 5 an update
+  (arcade 0x0C0993E0, in 0x0C0972D0; PS2 0x0016E470), and no spawn sets +0x8A. Slots 114 on had held nothing this
+  game, so on the arcade they kept the boot copy's bytes (slot 114: 0x0D1A, flash 0x06CD40 + 114 × 0xB4 + 0x8A,
+  halfword-swapped) and on the PS2 zero. Found with a MAME watchpoint on slot 114's x (`$S/lua/wp114.lua`: the
+  writer at 0x0C0994B0). RNG ARCADE now writes each enemy's +0x8A at a game's start, as +0x98 and +0x86 (formats 40,
+  48); the residue (patcher `grid_residue`, tag IBARA-GRID-07, mame_rows.lua's `# residue` line, the replay header)
+  grows from 936 to 1,320 bytes. A `# residue` line from before format 58 is refused: run mame_rows.lua again
+  (`ROWS_STOP_AT=2` reaches it in a minute).

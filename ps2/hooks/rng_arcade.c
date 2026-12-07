@@ -339,9 +339,10 @@ struct grid_slot {
 	u8 enemy98[192];  /* the enemies' +0x98, the re-aim counter (rng_arcade_enemy_residue) */
 	u8 p2pos[8];      /* the second player's record +0x10 / +0x14, its position (big-endian words) */
 	u8 enemy86[384];  /* the enemies' +0x86, the turrets' aim angle (big-endian halfwords; format 48) */
+	u8 enemy8a[384];  /* the enemies' +0x8A, the orbit angle of type 0x41's parts (big-endian halfwords; format 58) */
 };
-const struct grid_slot grid_residue __attribute__((aligned(16))) = {"IBARA-GRID-06", {0}, {0}, {0}, {0}, {0}, {0}};
-_Static_assert(sizeof(struct grid_slot) - __builtin_offsetof(struct grid_slot, bullet51) == 936u &&
+const struct grid_slot grid_residue __attribute__((aligned(16))) = {"IBARA-GRID-07", {0}, {0}, {0}, {0}, {0}, {0}, {0}};
+_Static_assert(sizeof(struct grid_slot) - __builtin_offsetof(struct grid_slot, bullet51) == 1320u &&
 	       __builtin_offsetof(struct grid_slot, bullet51) == 16u + 256u, "rpl.c residue0, rpl_residue");
 /* rpl.c: the start residue from bullet51 on: an arcade replay's own (format 53: a coin after the attract demo), else
  * the boot copy's (grid_residue.bullet51 on) */
@@ -352,6 +353,7 @@ const u8 *rpl_residue(void);
 #define RES_ENEMY98 352u
 #define RES_P2POS 544u
 #define RES_ENEMY86 552u
+#define RES_ENEMY8A 936u
 
 /* The arcade's bullets (0x0C27E0FC) lie in the boot loader's program copy too, and no spawn clears +0x51, the
  * emitter states' fire counter (0x00124FC4 here): a new emitter counts on from the byte the boot (or the slot's last
@@ -395,7 +397,10 @@ void rng_arcade_shot_residue(void)
  * +0x00 / +0x04. With format 48 also the enemies' +0x86, the aim angle that 0x0C057430 (PS2 0x00136AD0) turns 4 an
  * update toward the player: no spawn sets it, so a turret in a slot no turret held turns from the boot's angle (run 1,
  * update 25,933: slot 142's kind 0x32 turns up from 0x4019 on the arcade and down from 0 on the PS2, and its bullet
- * leaves at direction 0x11 against 0x12). */
+ * leaves at direction 0x11 against 0x12). With format 58 also the enemies' +0x8A: a type-0x41 part (the 106-slot group
+ * of Stage 5) circles its parent at the angle +0x8A + 5 an update (0x0C0993E0 in 0x0C0972D0, PS2 0x0016E470) and no
+ * spawn sets it, so a part in a slot the game had not used circles from the boot's angle (run 5, update 57,364: slot
+ * 114 from 0x0D1A on the arcade and 0 on the PS2). */
 void rng_arcade_enemy_residue(void)
 {
 	u32 i;
@@ -406,6 +411,8 @@ void rng_arcade_enemy_residue(void)
 		EE_RAM(u8, 0x0045A840u + i * 0xB4u + 0x98u) = r[RES_ENEMY98 + i];
 	for (i = 0; i < 192u; i++)
 		EE_RAM(u16, 0x0045A840u + i * 0xB4u + 0x86u) = (u16)(r[RES_ENEMY86 + 2u * i] << 8 | r[RES_ENEMY86 + 2u * i + 1u]);
+	for (i = 0; i < 192u; i++)
+		EE_RAM(u16, 0x0045A840u + i * 0xB4u + 0x8Au) = (u16)(r[RES_ENEMY8A + 2u * i] << 8 | r[RES_ENEMY8A + 2u * i + 1u]);
 	for (i = 0; i < 2u; i++) {
 		const u8 *b = r + RES_P2POS + 4u * i;
 		EE_RAM(u32, 0x0044C380u + 0x290u + 0x10u + 4u * i) = (u32)b[0] << 24 | (u32)b[1] << 16 | (u32)b[2] << 8 | b[3];

@@ -12,7 +12,7 @@
 -- The header's "# p1start" line is player 1's record (0x280 bytes, words) at the start of the first update: the
 -- position and its history that tools/mame_to_replay.py --arcade-start writes into the replay's start state. "# camera0"
 -- is the camera then; "# residue" the slot bytes no spawn clears (bullets +0x51, list-B shots +0x30, enemies +0x98,
--- P2's position, enemies +0x86 as halfwords; hex, in apply_kuro_patch.py grid_residue's order), which a coin after the
+-- P2's position, enemies +0x86 and +0x8A as halfwords; hex, in apply_kuro_patch.py grid_residue's order), which a coin after the
 -- attract demo has from the demo, not the boot (run 4).
 --
 -- POOLS=FILE also writes each row's pool fingerprints (tools/pool_state.py: update, then per pool the live count
@@ -124,6 +124,7 @@ local function residue()
   for i = 0, 191 do b[#b + 1] = string.format("%02x", sp:read_u8(ENEMIES + i * 0xB4 + 0x98)) end
   b[#b + 1] = string.format("%08x%08x", sp:read_u32(P1 + 0x290), sp:read_u32(P1 + 0x294))
   for i = 0, 191 do b[#b + 1] = string.format("%04x", sp:read_u16(ENEMIES + i * 0xB4 + 0x86)) end
+  for i = 0, 191 do b[#b + 1] = string.format("%04x", sp:read_u16(ENEMIES + i * 0xB4 + 0x8A)) end
   return table.concat(b)
 end
 emu.register_frame_done(function()
