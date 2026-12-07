@@ -96,7 +96,8 @@ def main() -> int:
         lost = sum(1 for u in full if u not in pools)
         print(f"pool fingerprints for {len(pools)} updates" + (f" ({lost} missing: poll more often)" if lost else ""))
         (run / "pools.txt").write_text("".join(
-            f"{u} " + " ".join(f"{pools[u][2 * i]} {pools[u][2 * i + 1]:08x}" for i in range(6)) + "\n"
+            f"{u} " + " ".join(f"{pools[u][2 * i]} {pools[u][2 * i + 1]:08x}" for i in range(6))
+            + f" {pools[u][13]} {pools[u][14]:08x}\n"  # shotsc (words 13, 14; 0 0 on a disc from before it)
             for u in sorted(pools)))
     if slow:
         if len(slow) != max(slow) + 1:

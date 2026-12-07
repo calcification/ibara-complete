@@ -943,9 +943,58 @@ void spawn_stage(s32 player)
 }
 
 /* every frame (kuro.c kuro_frame) */
+#ifdef RNG_ARCADE_SPAWN_LOG
+#ifdef RNG_ARCADE_TRACE
+#error RNG_ARCADE_SPAWN_LOG uses 0x01BF0000, as the hit log of RNG_ARCADE_TRACE does
+#endif
+/* TEST (research/phase56, run 4 update 2,093): each call of the routine at RNG_ARCADE_SPAWN_LOG (e.g. 0x0011AA30, the
+ * 0x50 pool's type-9 spawn, or 0x0012F400, the bomb-piece pickup) as (caller, tick, a0, a1) at 0x01BF0010, the count
+ * at 0x01BF0000 (4000 at most). The routine's first word runs in the stub, so it must not be a branch or use $ra. */
+void spawn_log_stub(void);
+__asm__(
+	".set push\n.set noreorder\n.set noat\n"
+	".globl spawn_log_stub\n"
+	"spawn_log_stub:\n"
+	"	lui $1, 0x01BF\n"
+	"	sw $2, 4($1)\n"
+	"	sw $3, 8($1)\n"
+	"	lw $3, 0($1)\n"
+	"	sltiu $2, $3, 4000\n"
+	"	beqz $2, 1f\n"
+	"	sll $2, $3, 4\n"
+	"	addu $2, $2, $1\n"
+	"	sw $31, 16($2)\n"
+	"	sw $4, 24($2)\n"
+	"	sw $5, 28($2)\n"
+	"	addiu $3, $3, 1\n"
+	"	sw $3, 0($1)\n"
+	"	lui $3, 0x0034\n"
+	"	lw $3, -0x7160($3)\n"
+	"	sw $3, 20($2)\n"
+	"1:	lw $2, 4($1)\n"
+	"	lw $3, 8($1)\n"
+	"	nop\n"   /* the routine's first word, copied at install */
+	"	j 0\n"   /* back to its second word */
+	"	nop\n"
+	".set pop\n");
+static void spawn_log_install(void)
+{
+	const u32 at = RNG_ARCADE_SPAWN_LOG, stub = (u32)spawn_log_stub, jump = 0x08000000u | (stub >> 2 & 0x03FFFFFFu);
+	if (EE_RAM(u32, at) == jump)
+		return;
+	EE_RAM(u32, stub + 18u * 4u) = EE_RAM(u32, at);
+	EE_RAM(u32, stub + 19u * 4u) = 0x08000000u | ((at + 4u) >> 2 & 0x03FFFFFFu);
+	EE_RAM(u32, at) = jump;
+	flush_caches();
+}
+#endif
+
 void rng_arcade_frame(void)
 {
 	const u8 scene = EE_RAM(u8, SCENE);
+#ifdef RNG_ARCADE_SPAWN_LOG
+	spawn_log_install();
+#endif
 #ifdef RNG_ARCADE_DUMP_LIST
 	{ /* TEST (research/phase55): at the start of 6 ticks from each listed tick, the enemies (0x0045A840, 0x8700), the
 	   * shot lists (0x0044C9C0 0xD00, 0x0044D6C0 0x1380), the bullets (0x00462F40, 0x5400), the items (0x00453A40,

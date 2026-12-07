@@ -55,7 +55,9 @@ POOLS = [  # name, PS2 base, PS2 stride, arcade base, arcade stride, records
     ("bullets", 0x00462F40, 0x54, 0x0C27E0FC, 0x54, 256),
     ("items", 0x00453A40, 0x58, 0x0C38C064, 0x54, 256),
     ("effects", 0x00468340, 0x3C, 0x0C275E1C, 0x38, 576),
+    ("shotsc", 0x0044EA40, 0x50, 0x0C217A04, 0x50, 256),  # the 0x50 shots of 0x0012AF90 (arcade 0x0C068F68 spawns)
 ]
+AT_POOLS = 6  # the pools a RPL_XTRACE_POOLS_AT block copies (not shotsc)
 KINDS = "wbh"
 FIELDS = {  # PS2 offset:arcade offset:layout
     "players": "8:8:w 10:10:w 14:14:w 22c:22c:w 268:260:h 26c:264:b 280:270:w",
@@ -64,6 +66,7 @@ FIELDS = {  # PS2 offset:arcade offset:layout
     "bullets": "0:0:w 4:4:w 8:8:w 10:10:w 28:28:w 2c:2c:w 30:30:w 34:34:w",
     "items": "0:0:w 4:4:w 8:8:w c:c:w 28:28:w 2c:2c:w 30:30:w 34:34:w 38:38:w 3c:3c:w 40:40:w",
     "effects": "0:0:w 4:4:w 8:8:w c:c:w 14:10:w 18:14:w",
+    "shotsc": "0:0:w",
 }
 ALL_FIELDS = {  # every field that held the same value on both machines in the discovery samples
     "players": "8:8:w 10:10:w 14:14:w 22c:22c:w 230:230:w 234:234:w 238:238:w 23c:23c:w 240:240:w 244:244:w "
@@ -74,6 +77,7 @@ ALL_FIELDS = {  # every field that held the same value on both machines in the d
     "bullets": "0:0:w 4:4:w 8:8:w c:c:w 10:10:w 28:28:w 2c:2c:w 30:30:w 34:34:w 48:48:w",
     "items": FIELDS["items"] + " 44:44:b",
     "effects": "0:0:w 4:4:w 8:8:w c:c:w 14:10:w 18:14:w 1c:18:w 20:1c:w 2c:28:w 34:30:b",
+    "shotsc": FIELDS["shotsc"],
 }
 NAMES = [p[0] for p in POOLS]
 
@@ -114,7 +118,7 @@ DUMP_AT, DUMP_STRIDE = 0x01B00000, 0x1D400
 def dump_bases(block):
     """the PS2 address each pool starts at in a RPL_XTRACE_POOLS_AT block"""
     out, a = {}, block + 16
-    for name, _, stride, _, _, n in POOLS:
+    for name, _, stride, _, _, n in POOLS[:AT_POOLS]:
         out[name] = a
         a += stride * n
     return out
@@ -159,7 +163,9 @@ def load_rows(path):
         n = int(w[0])
         if n in rows:
             break
-        rows[n] = [int(w[1 + 2 * i]) for i in range(len(POOLS))], [int(w[2 + 2 * i], 16) for i in range(len(POOLS))]
+        k = min(len(POOLS), (len(w) - 1) // 2)  # rows from before shotsc have six pools: theirs reads as empty
+        rows[n] = ([int(w[1 + 2 * i]) for i in range(k)] + [0] * (len(POOLS) - k),
+                   [int(w[2 + 2 * i], 16) for i in range(k)] + [0] * (len(POOLS) - k))
     return rows
 
 
@@ -211,7 +217,7 @@ def detail(a):
             continue
         print(f"update {u} (tick {tick})")
         bases = dump_bases(block)
-        for name in NAMES:
+        for name in NAMES[:AT_POOLS]:
             if name not in dump[tick]:
                 continue
             ps, ar = ps2_records(ram, name, bases[name], True), arcade_records(dump[tick][name], name, True)

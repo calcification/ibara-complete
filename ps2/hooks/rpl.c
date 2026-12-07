@@ -65,28 +65,30 @@ _Static_assert(SLOW_TRACE + SLOW_ROWS * SLOW_WORDS * 4u <= 0x01CF0000u, "slowdow
 #endif
 /* TEST (research/phase56, tools/pool_state.py): per update, each pool's live count and the sum of its live records'
  * fingerprints (the slot and the fields both machines hold alike), 16 words an update at 0x01A00000, a ring of 8192:
- * update u at u % 8192, its marker u + 1 in word 12. RPL_XTRACE_POOLS_AT=u also copies the six pools whole for updates
+ * update u at u % 8192, its marker u + 1 in word 12, the seventh pool (shotsc) in words 13 and 14. RPL_XTRACE_POOLS_AT=u also copies the six pools whole for updates
  * u..u+3, or with RPL_XTRACE_POOLS_AT2..4 the updates AT, AT2, AT3, AT4 (0x1D400 bytes apart: the update, the tick, two spare words, then the pools in order) at 0x01B00000, for tools/pool_state.py detail. */
 #define POOLS_ADDR 0x01A00000u
 #define POOLS_RING 8192u
-static const u32 pool_def[6][3] = { /* base, stride, records: players, shotsb, enemies, bullets, items, effects */
+static const u32 pool_def[7][3] = { /* base, stride, records: players, shotsb, enemies, bullets, items, effects,
+					* shotsc (the 0x50 shots of 0x0012AF90; words 13 and 14, not in the _AT copies) */
 	{0x0044C380u, 0x290u, 2u}, {0x0044D6C0u, 0x34u, 96u}, {0x0045A840u, 0xB4u, 192u},
-	{0x00462F40u, 0x54u, 256u}, {0x00453A40u, 0x58u, 256u}, {0x00468340u, 0x3Cu, 576u}};
+	{0x00462F40u, 0x54u, 256u}, {0x00453A40u, 0x58u, 256u}, {0x00468340u, 0x3Cu, 576u}, {0x0044EA40u, 0x50u, 256u}};
 /* tools/pool_state.py FIELDS: the PS2 offset | layout << 12 (0: the word; 1: its bytes swapped; 2: its halves
  * swapped), 0xFFFF ends a list */
-static const u16 pool_fields[6][16] = {
+static const u16 pool_fields[7][16] = {
 	/* players */ {0x008, 0x010, 0x014, 0x22C, 0x2268, 0x126C, 0x280, 0xFFFF},
 	/* shotsb */ {0x000, 0x004, 0x008, 0x00C, 0x010, 0x014, 0x018, 0x01C, 0x020, 0x202C, 0xFFFF},
 	/* enemies */ {0x004, 0x008, 0x024, 0x028, 0x1098, 0x109C, 0xFFFF},
 	/* bullets */ {0x000, 0x004, 0x008, 0x010, 0x028, 0x02C, 0x030, 0x034, 0xFFFF},
 	/* items */ {0x000, 0x004, 0x008, 0x00C, 0x028, 0x02C, 0x030, 0x034, 0x038, 0x03C, 0x040, 0xFFFF},
-	/* effects */ {0x000, 0x004, 0x008, 0x00C, 0x014, 0x018, 0xFFFF}};
+	/* effects */ {0x000, 0x004, 0x008, 0x00C, 0x014, 0x018, 0xFFFF},
+	/* shotsc */ {0x000, 0xFFFF}};
 
 static void trace_pools(u32 u)
 {
 	volatile u32 *w = (volatile u32 *)POOLS_ADDR + (u % POOLS_RING) * 16u;
 	u32 p;
-	for (p = 0; p < 6u; p++) {
+	for (p = 0; p < 7u; p++) {
 		u32 s, n = 0, h = 0;
 		for (s = 0; s < pool_def[p][2]; s++) {
 			const u32 rec = pool_def[p][0] + s * pool_def[p][1];
@@ -105,8 +107,8 @@ static void trace_pools(u32 u)
 			n++;
 			h += x;
 		}
-		w[2u * p] = n;
-		w[2u * p + 1u] = h;
+		w[2u * p + (p == 6u)] = n; /* shotsc: words 13, 14 (12 is the marker) */
+		w[2u * p + 1u + (p == 6u)] = h;
 	}
 	w[12] = u + 1u;
 #ifdef RPL_XTRACE_POOLS_AT

@@ -16,7 +16,7 @@
 -- attract demo has from the demo, not the boot (run 4).
 --
 -- POOLS=FILE also writes each row's pool fingerprints (tools/pool_state.py: update, then per pool the live count
--- and the fingerprint sum in hex; players shotsb enemies bullets items effects), as rpl.c RPL_XTRACE_POOLS does.
+-- and the fingerprint sum in hex; players shotsb enemies bullets items effects shotsc), as rpl.c RPL_XTRACE_POOLS does.
 -- POOLS_DUMP="n0 n1[,n0 n1...]" also writes those pools whole for updates n0..n1 to FILE.dump ("tick pool words..."
 -- lines, for tools/pool_state.py detail). ROWS_STOP_AT=n ends the run after row n.
 assert(emu.romname() == "ibara", "run the original Ibara arcade set (ibara)")
@@ -49,6 +49,7 @@ local POOL_DEF = {
   {"bullets", 0x0C27E0FC, 0x54, 256, {0x000, 0x004, 0x008, 0x010, 0x028, 0x02C, 0x030, 0x034}},
   {"items", 0x0C38C064, 0x54, 256, {0x000, 0x004, 0x008, 0x00C, 0x028, 0x02C, 0x030, 0x034, 0x038, 0x03C, 0x040}},
   {"effects", 0x0C275E1C, 0x38, 576, {0x000, 0x004, 0x008, 0x00C, 0x010, 0x014}},
+  {"shotsc", 0x0C217A04, 0x50, 256, {0x000}},
 }
 
 local function pools_row(n)
