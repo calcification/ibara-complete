@@ -123,6 +123,19 @@ recompiler may not play back (below).
   `-noreadconfig` ignores mame.ini, so they pass `-rompath`; the autoboot script path is relative to MAME's cwd.
 - A stray `dis.py` (or any module name) in a script's folder shadows Python's own and breaks unrelated imports.
 
+## Before release: the loading split (the user's plan, 2026-12-07)
+
+Keep everything as it is (GAME LOGIC ARCADE's loading rules, formats 38/39/41/49, live and in playback) until release.
+Then:
+- Release build, GAME LOGIC ARCADE live play: the PS2's own loading (no draw-only holds; the stage script waits on
+  loads as on the base disc), with all the other arcade logic fixes. Its recordings play on the PS2 only.
+- Replays converted from MAME runs: keep the arcade loading (holds, FF08 counts, texture events) in playback, so they
+  play update for update; mark them in the header (a new replay format) rather than guess from the stream.
+- A separate patch makes the developer build: arcade loading in live play too (as now), for recordings that can be
+  checked against MAME with the project's tools (no PS2-replay-to-.inp converter exists).
+- README wording the user drafted: GAME LOGIC PS2 (default) vs ARCADE; no "% of the arcade" figure (a converted
+  run is exact until a split; base PS2 logic parts at once).
+
 ## Open items, roughly in order
 
 0. Run 4 (Stage 1 to 4, type D, -nodrc) plays all 35,611 updates in step with the arcade at format 55 (STATUS.md
