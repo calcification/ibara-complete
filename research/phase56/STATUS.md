@@ -203,3 +203,16 @@ seed, scene, tick, x, y, score, enemies, bullets, types, rank and scroll match t
 seven pools match except the player record for one update each at 15,877, 18,847, 22,123 and 24,827 (the player
 history at a death or continue, as at run 1's deaths, which does not feed back) and at update 0, before the first
 update. replay_check counts 172 loader gates as unmatched, as with run 1.
+
+## Only format 55 plays
+
+The PS2 now refuses any replay older than format 55: the old header layouts, the 39 per-format gate functions, the
+format 6 auto-bomb path, the pre-format-31 upload choice and the test options that upgraded an old replay mid-run
+are gone (the hook image is 2.3 KB smaller). A replay made from an arcade run is converted again. Checked: run 4 at
+format 55 still plays all 35,611 updates to a matching end, and run 1 (converted again) all 29,927.
+
+Run 1 shows the arcade's start bomb pieces are not always 0: its join added 20 (the attract flag 0x0C21CA15 was set
+when it was coined, in the demo), run 4's none. Converted with no pieces, run 1 split before update 8,192; with the
+template's 20 it plays to the end. mame_to_replay.py now copies the arcade's own start bytes (+0x254..+0x257) from
+the '# p1start' line and keeps the template's when a log has none. The PS2's live rule (format 55: none at a
+game's start) is the arcade's for a coin outside the demo.
