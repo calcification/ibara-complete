@@ -102,7 +102,9 @@ recompiler may not play back (below).
 
 ## Dead ends and things already settled
 
-- MAME's SH-3 recompiler timing is not repeatable from run to run: run 3 (91,597 frames) leaves its own playback at
+- Settled by run 4: record with -nodrc; the playback must start from the NVRAM the recording started from (an
+  empty folder's first boot waits longer and shifts the game's frame counter). MAME's SH-3 recompiler timing is not
+  repeatable from run to run: run 3 (91,597 frames) leaves its own playback at
   different frames on different machines, including the recording machine. `-nodrc` timing differs from the boot on,
   so a `-nodrc` recording would need `-nodrc` playback. Open test: the user records a short player 1 run with -nodrc
   and both machines play it back with playlog -nodrc.
@@ -120,6 +122,8 @@ recompiler may not play back (below).
 ## Open items, roughly in order
 
 1. A new player 1 run from the user (ideally also a -nodrc one), through run_pipeline.py.
+   Run 4 (recorded with -nodrc from an empty NVRAM folder) plays back here exactly (STATUS.md, "Run 4"):
+   run_pipeline.py --nodrc --empty-nvram.
 2. Player 2 support in mame_to_replay.py (run 3).
 3. The rank 0x10 creep (only if RANK ARCADE's live rank matters).
 4. The player record's fingerprint at run 1's three deaths (16,009, 19,119, 26,011): dump them (POOLS_DUMP with

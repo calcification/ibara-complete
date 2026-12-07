@@ -75,3 +75,15 @@ moves: that frame belongs to the next row). Run 1 to update 26,100 with it: seed
 throughout and rank first differs at 26,011 (the 0x10; the old sampler's rank blips from 6,356 at slowdown frames are
 gone); the pools match except items from 26,018 (the rank) and the player record at the three deaths, whose row
 columns match (a field the rows do not show; not looked at). run_pipeline.py uses ROWS_AT_END=1.
+
+## Run 4: recorded with -nodrc, it plays back here exactly
+
+The user recorded a player 1 run with `-nodrc` on their Mac (MAME 0.289, Homebrew; 39,847 frames, Stage 1 to Stage
+4, score 604,214). Played here with `-nodrc` from the eeprom and nand they sent, it left the log at update 2,763 of
+Stage 1: the boot had waited 436 frames less, so the game's frame counter (0x0C286298, which enemy logic reads) ran
+436 behind. The recording had started from an empty NVRAM folder (the first boot initialises the EEPROM and flash and
+waits longer); the files sent were the state after it. Played from an empty folder with `-nodrc`, the .inp matches the
+log in every column of all 39,847 frames, frame counter included. So a -nodrc recording is repeatable across machines
+(macOS arm64 to Linux x86-64), where the recompiler's (run 3) was not even on the recording machine. Recording
+instructions: `-nodrc`, and note which NVRAM folder the run started from (an empty one is simplest).
+run_pipeline.py has --nodrc and --empty-nvram for such runs.

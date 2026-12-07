@@ -11,7 +11,9 @@ skipped when its outputs are already there (delete them to redo a stage):
   arcade   three MAME playbacks of RUN.inp, in parallel: tools/mame_rows.lua with ROWS_AT_END=1 (arc_rows.txt,
            arc_pools.txt, sampled as the PS2's rows; with
            --pools-dump also arc_pools.txt.dump), research/phase56/mame_gates.lua (gates.txt, under -debug) and
-           mame_textures.lua (textures.txt). A fresh NVRAM is made once (nv0, 60 seconds of boot) unless --nvram.
+           mame_textures.lua (textures.txt). A fresh NVRAM is made once (nv0, 60 seconds of boot) unless --nvram
+           or --empty-nvram (the playback must start from the NVRAM the recording started from); --nodrc for a
+           run recorded with -nodrc.
   card     tools/mame_to_replay.py: run.card (the template card with REPLAY.DAT and icon.sys replaced).
   disc     research/phase55/build_trace_disc.py with RPL_TEST_FREE_RANK, RPL_XTRACE_LOADER, RPL_XTRACE_POOLS
            (the ring rows and the pool fingerprints): trace.iso, trace.json. Never a release image.
@@ -46,7 +48,7 @@ def mame_base(a, nv):
     return [a.mame, "ibara", "-rompath", rompath, "-nvram_directory", nv, "-cfg_directory", a.work / "cfg",
             "-input_directory", a.inp.parent, "-playback", a.inp.name, "-exit_after_playback", "-noreadconfig",
             "-noplugins", "-video", "none", "-sound", "none", "-nothrottle", "-skip_gameinfo", "-autoboot_delay", "0",
-            "-snapshot_directory", a.work / "snap"]
+            "-snapshot_directory", a.work / "snap"] + (["-nodrc"] if a.nodrc else [])
 
 
 def stage_arcade(a):
@@ -56,8 +58,10 @@ def stage_arcade(a):
         print("arcade: done already")
         return
     (w / "cfg").mkdir(exist_ok=True)
-    nv0 = a.nvram or w / "nv0"
-    if not a.nvram and not nv0.exists():
+    nv0 = a.nvram or w / ("nv_empty" if a.empty_nvram else "nv0")
+    if a.empty_nvram:
+        nv0.mkdir(exist_ok=True)
+    elif not a.nvram and not nv0.exists():
         nv0.mkdir()
         rompath = a.ibara_rom if a.ibara_rom.is_dir() else a.ibara_rom.parent
         run([a.mame, "ibara", "-rompath", rompath, "-nvram_directory", nv0, "-cfg_directory", w / "cfg", "-noreadconfig",
@@ -161,6 +165,10 @@ def main():
     ap.add_argument("--template", type=Path, help="a card with a player 1 Arcade replay (stage card)")
     ap.add_argument("--pcsx2-work", type=Path, default=Path(os.environ["WORK"]) if os.environ.get("WORK") else None,
                     help="the PCSX2 work folder for tools/replay_check.py (default: $WORK)")
+    ap.add_argument("--nodrc", action="store_true", help="play back with -nodrc (a run recorded with -nodrc)")
+    ap.add_argument("--empty-nvram", action="store_true",
+                    help="start the playbacks from an empty NVRAM folder (a run recorded from one: its first boot "
+                    "initialises the EEPROM and flash and runs longer)")
     ap.add_argument("--nvram", type=Path, help="an NVRAM folder to start the playbacks from (default: a fresh one)")
     ap.add_argument("--frames0", type=int, help="for a log from before mame_record.lua logged the frame counter")
     ap.add_argument("--pools-dump", help='mame_rows.lua POOLS_DUMP: update ranges "n0 n1, n2 n3" to dump whole')
