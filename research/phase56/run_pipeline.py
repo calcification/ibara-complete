@@ -98,6 +98,8 @@ def stage_card(a):
            "--textures", a.work / "textures.txt", "--ibara-rom", a.ibara_rom]
     if a.frames0 is not None:
         cmd += ["--frames0", a.frames0]
+    if a.players_from:
+        cmd += ["--players-from", a.players_from]
     if run(cmd).returncode:
         raise SystemExit("card: mame_to_replay.py failed")
 
@@ -170,6 +172,8 @@ def main():
                     help="start the playbacks from an empty NVRAM folder (a run recorded from one: its first boot "
                     "initialises the EEPROM and flash and runs longer)")
     ap.add_argument("--nvram", type=Path, help="an NVRAM folder to start the playbacks from (default: a fresh one)")
+    ap.add_argument("--players-from", type=Path, help="a card with a PS2 Arcade replay played with the run's fighter "
+                    "type (tools/mame_to_replay.py --players-from), when the template's type differs")
     ap.add_argument("--frames0", type=int, help="for a log from before mame_record.lua logged the frame counter")
     ap.add_argument("--pools-dump", help='mame_rows.lua POOLS_DUMP: update ranges "n0 n1, n2 n3" to dump whole')
     ap.add_argument("--limit", type=int, default=900, help="replay_check.py --limit (seconds)")

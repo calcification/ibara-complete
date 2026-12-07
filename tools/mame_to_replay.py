@@ -244,7 +244,7 @@ def read_gates(path: Path, frames: int):
     return calls, states
 
 
-def convert(rows, template: bytes, limit=None, gate_calls=None, textures=None, p2pos=None, frames0=None):
+def convert(rows, template: bytes, limit=None, gate_calls=None, textures=None, p2pos=None, frames0=None, players=None):
     blocks = pad_blocks(rows)
     first = next(i for i in range(1, len(rows)) if rows[i - 1]["scene"] == 2 and rows[i]["scene"] == 2
                  and rows[i]["tick"] != rows[i - 1]["tick"])
@@ -301,6 +301,8 @@ def convert(rows, template: bytes, limit=None, gate_calls=None, textures=None, p
     struct.pack_into("<I", h, H_TICK0, start["tick"])
     struct.pack_into("<I", h, H_END_SCORE2, end["score2"])
     struct.pack_into("<I", h, H_GAME_OPTS, 7)  # GAME LOGIC and SLOWDOWN: ARCADE
+    if players is not None:  # the start state's player records from another replay (the run's fighter type)
+        h[H_PLAYERS0:H_PLAYERS0 + len(players)] = players
     if p2pos is not None:  # format 43: the boot's P2 position, which turrets that switch to P2 aim at
         struct.pack_into("<2I", h, P2_POS, *p2pos)
     data = bytes(h) + bytes(s.out)
@@ -374,6 +376,9 @@ def main() -> int:
                     "log from before mame_record.lua logged it (else the log's, else the template's)")
     ap.add_argument("--gates", type=Path, help="research/phase56/mame_gates.lua's log of the run")
     ap.add_argument("--textures", type=Path, help="research/phase56/mame_textures.lua's log of the run")
+    ap.add_argument("--players-from", type=Path, help="a card whose newest Arcade replay was played with the run's "
+                    "fighter type (OPTION > CONFIG > FIGHTER TYPE): the start state's player records come from it "
+                    "(the template's are its own type's)")
     ap.add_argument("--ibara-rom", type=Path, help="the ibara set: the start state takes P2's position from the boot "
                     "copy (a run coined before the attract's first demo; format 43)")
     a = ap.parse_args()
@@ -407,7 +412,17 @@ def main() -> int:
         prog = read_ibara_program(a.ibara_rom)
         raw = bytes(prog[(P2_POS_FLASH + i) ^ 1] for i in range(8))  # ibara_u4 swaps each halfword's bytes
         p2pos = struct.unpack(">2I", raw)
-    data, info = convert(rows, c.read(cl, size), a.updates, gate_calls, textures, p2pos, a.frames0)
+    players = None
+    if a.players_from:
+        pc = Card(a.players_from.read_bytes())
+        reps = sorted((full, sz, pcl) for full, sz, pcl, _ in pc.walk()
+                      if sz is not None and full.endswith("/REPLAY.DAT") and full.split("/")[0][12:14] == "RA")
+        if not reps:
+            raise SystemExit("--players-from: no Arcade replay on that card")
+        full, sz, pcl = reps[-1]  # the newest (the folder name ends in its date)
+        players = pc.read(pcl, sz)[H_PLAYERS0:H_PLAYERS0 + 2 * 0x290]
+        print(f"player records from {full} (fighter type {struct.unpack_from('<I', players, 4)[0]})")
+    data, info = convert(rows, c.read(cl, size), a.updates, gate_calls, textures, p2pos, a.frames0, players)
     write_file(card, c, target[1], target[2], "REPLAY.DAT", data)
     icon = files.get(target[0] + "/icon.sys")
     if icon:  # the browser title: the template's would name its own run
