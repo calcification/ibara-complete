@@ -18,12 +18,10 @@
  * The bounded draw differs too. The arcade's rand_n (0x0C050D70) scales: (rand() * n) >> 15, the top bits. The PS2's
  * rand(n) (0x00110FE0) takes the remainder (seed >> 16) % n (0x00160310 at 0x00111050), so a draw that names the
  * same seed picks another value: at Stage 1 update 707 an enemy's explosion (arcade 0x0C0A0E20: rand_n(6), case 1
- * a type-3 effect 0x0C0AC800 with four draws) takes another case on the PS2. So rng_arcade_bound scales (replay
- * format 16, rpl_rng_bound). Format 16 kept the low bits for a power-of-two n, on the guess that those sites were
- * masked raw draws in the arcade; they are not: the arcade has rand_n calls for every power of two the PS2 uses (128
- * sites; n = 1024 through a register at 0x0C0ADD82), and at Stage 1 update 990 a type-9 segment's death draws
- * rand_n(4) (0x0C0A2028) and takes case 3 (0x0C0AD830, one draw more) where the low bits took another. From format
- * 17 every n scales (rpl_rng_scale_all); for n = 32768 both give the draw itself.
+ * a type-3 effect 0x0C0AC800 with four draws) takes another case on the PS2. So rng_arcade_bound scales, a power of
+ * two n too: the arcade has rand_n calls for every power of two the PS2 uses (128 sites; n = 1024 through a register
+ * at 0x0C0ADD82), and at Stage 1 update 990 a type-9 segment's death draws rand_n(4) (0x0C0A2028) and takes case 3
+ * (0x0C0AD830, one draw more), where the low bits took another. A draw keeps 16 bits, as the arcade's extu.w.
  *
  * The arcade's cover grid (0x0C221068: 8 layers x 16 columns x 16 rows of words, the PS2's 0x004734E0) hides an
  * enemy whose cell is nonzero: it does not fire (0x0C0A9BB0, the PS2's 0x001247F0 and its twin 0x00124690). The
@@ -32,13 +30,12 @@
  * program bytes from flash 0x021068 on (MAME maps the mirror: ROM_RELOAD at 0x200000). 647 of the 768 cells are nonzero.
  * The PS2 clears them, so at Stage 1 update 1118 two type-19 volley parts (sub 33) entering from below fire on the PS2
  * and stay hidden on the arcade. With RNG ARCADE a zero cell in rows 10..15 reads as the arcade's: grid_residue holds
- * which are nonzero (a bit per row, rows 10..15, for each layer and column), filled from the user's ibara set. Replay format 18
- * (rpl_grid_residue); the two loads switch each frame like the draws.
+ * which are nonzero (a bit per row, rows 10..15, for each layer and column), filled from the user's ibara set. The
+ * two loads switch each frame like the draws.
  *
  * Active in ARCADE MODE only (not Arrange or Noir, not the attract demo, whose recorded inputs expect the port's
- * draws), with RNG ARCADE as the current game uses it. A playback follows its recording: format 12 recordings made
- * with RNG ARCADE before this change keep the library draws (rpl_rng_calls). The word switches each frame, only
- * when it holds the other value, and the caches are flushed when it changes.
+ * draws), with RNG ARCADE as the current game uses it (a playback: its recording's setting). The word switches each
+ * frame, only when it holds the other value, and the caches are flushed when it changes.
  * Leaf code: temporaries only (built with the s-registers fixed). */
 #include "ibara_ps2.h"
 
@@ -69,30 +66,7 @@
 
 extern u32 kuro_on;
 u32 rpl_game_opts(void);
-u32 rpl_rng_calls(void);
-u32 rpl_rng_bound(void);
-u32 rpl_rng_scale_all(void);
-u32 rpl_grid_residue(void);
-u32 rpl_depth_residue(void);
-u32 rpl_effect_retry(void);
-u32 rpl_script_scroll(void);
-u32 rpl_effect_pools(void);
-u32 rpl_rose_phase(void);
-u32 rpl_rng_wide(void);
-u32 rpl_burst_kind18(void);
-u32 rpl_left_full(void);
-u32 rpl_part_window(void);
-u32 rpl_kill_range(void);
-u32 rpl_spark_args(void);
-u32 rpl_hit_draw(void);
-u32 rpl_turn_slot(void);
-u32 rpl_held_script(void);
-u32 rpl_burst_alloc(void);
-u32 rpl_bg_single(void);
-u32 rpl_script_arcade(void);
 
-static u32 scale_all; /* rpl_rng_scale_all, sampled each frame */
-static u32 rng_wide;  /* rpl_rng_wide: a bounded draw keeps 16 bits, as the arcade's rand_n (n > 0xFFFF) */
 
 #ifdef RNG_ARCADE_TRACE
 static void trace_draw(u32 caller, u32 n);
@@ -159,9 +133,7 @@ u32 rng_arcade_bound(u32 high, u32 n, u32 frame)
 #ifdef RNG_ARCADE_TRACE
 	trace_draw(EE_RAM(u32, frame), n);
 #endif
-	if (!scale_all && !(n & (n - 1u)))
-		return r & (n - 1u);
-	return rng_wide ? ((r * n) >> 15) & 0xFFFFu : (r * n) >> 15; /* the arcade's extu.w (0x0C050D88) */
+	return ((r * n) >> 15) & 0xFFFFu; /* the arcade's extu.w (0x0C050D88) */
 }
 
 void rng_arcade_bound_entry(void);
@@ -424,7 +396,7 @@ void rng_arcade_shot_residue(void)
  * update toward the player: no spawn sets it, so a turret in a slot no turret held turns from the boot's angle (run 1,
  * update 25,933: slot 142's kind 0x32 turns up from 0x4019 on the arcade and down from 0 on the PS2, and its bullet
  * leaves at direction 0x11 against 0x12). */
-void rng_arcade_enemy_residue(u32 p2, u32 angle)
+void rng_arcade_enemy_residue(void)
 {
 	u32 i;
 	const u8 *r = residue();
@@ -432,11 +404,11 @@ void rng_arcade_enemy_residue(u32 p2, u32 angle)
 		return;
 	for (i = 0; i < 192u; i++)
 		EE_RAM(u8, 0x0045A840u + i * 0xB4u + 0x98u) = r[RES_ENEMY98 + i];
-	for (i = 0; angle && i < 192u; i++)
+	for (i = 0; i < 192u; i++)
 		EE_RAM(u16, 0x0045A840u + i * 0xB4u + 0x86u) = (u16)(r[RES_ENEMY86 + 2u * i] << 8 | r[RES_ENEMY86 + 2u * i + 1u]);
 	for (i = 0; i < 2u; i++) {
 		const u8 *b = r + RES_P2POS + 4u * i;
-		EE_RAM(u32, 0x0044C380u + p2 + 0x10u + 4u * i) = (u32)b[0] << 24 | (u32)b[1] << 16 | (u32)b[2] << 8 | b[3];
+		EE_RAM(u32, 0x0044C380u + 0x290u + 0x10u + 4u * i) = (u32)b[0] << 24 | (u32)b[1] << 16 | (u32)b[2] << 8 | b[3];
 	}
 }
 static unsigned long long cover_save[5] __attribute__((used, aligned(16)));
@@ -550,7 +522,7 @@ s32 effect_alloc_retry(s32 n)
  * port's Left step 0x0013B930 moves by the argument (a1), so on Up+Left and Down+Left the arcade's ship covers 2.25 px
  * per update where the PS2's covers 1.87 (Dyne, route M1 Stage 1 update 499, P2). With RNG ARCADE the step's first
  * eight words load the full speed into a3, which nothing reads before 0x0013B998, and subtract that; a1 stays the
- * argument for the camera. Replay format 25 (rpl_left_full). */
+ * argument for the camera. Replay format 25. */
 #define LEFT_STEP 0x0013B94Cu
 static const u32 left_port[8] = {0x3C030045u, 0x00C83021u, 0x2463C388u, 0x00063100u,
 				 0x00862021u, 0x00663021u, 0x8C830000u, 0x00651823u};
@@ -564,7 +536,7 @@ static const u32 left_arcade[8] = {0x00C83021u, /* addu a2,a2,t0 */ 0x00063100u,
  * spawned above the screen (route M1 Stage 1 update 3217, slot 69 at y -16) then never takes its direction or the
  * scroll flag 0x100, so it stays above the screen and its child (type 12, slot 70) never fires; on the arcade the child
  * fires and retargets at update 3456. With RNG ARCADE both branches are nops (their delay slots run either way).
- * Replay format 26 (rpl_part_window). */
+ * Replay format 26. */
 #define PART_WINDOW 0x0018D3D4u
 static const u32 part_port[3] = {0x102001A0u, 0x0080802Du, 0x0460019Eu}; /* beqz at; move s0,a0; bltz v1 */
 static const u32 part_arcade[3] = {0x00000000u, 0x0080802Du, 0x00000000u};
@@ -574,7 +546,7 @@ static const u32 part_arcade[3] = {0x00000000u, 0x0080802Du, 0x00000000u};
  * branches back to the mode test (0x00194094) and takes the first step in that update, the arcade's goes straight to
  * the frame update (0x0C0784B4) and takes it in the next. Its frame +0xC (from +0x86) then steps one update early and
  * its next event one update early (route M1 Stage 1, slot 6, from update 3659; the event's draw at 3726, arcade 3727).
- * With RNG ARCADE the branch goes to the frame update (0x00193B68). Replay format 26 (rpl_part_window). */
+ * With RNG ARCADE the branch goes to the frame update (0x00193B68). Replay format 26. */
 #define TURN_STEP 0x00194094u
 #define TURN_PORT 0x1000FE8Fu /* b 0x00193AD4 */
 #define TURN_ARCADE 0x1000FEB4u /* b 0x00193B68 */
@@ -584,7 +556,7 @@ static const u32 part_arcade[3] = {0x00000000u, 0x0080802Du, 0x00000000u};
  * does too, except after a piercing shot (0x800000) kills its enemy: it adds the kill score and then tests the same shot
  * against the remaining enemies (0x0012B5B4 falls through to 0x0012B5B8), so it can hit a second enemy in that update
  * (10 points and a debris draw: route M1 Stage 1 update 3828, shot 80 kills slot 1 and hits slot 0). With RNG ARCADE
- * the kill goes to the next shot (0x0012B370). Replay format 26 (rpl_part_window). */
+ * the kill goes to the next shot (0x0012B370). Replay format 26. */
 #define PIERCE_KILL 0x0012B5B4u
 #define PIERCE_PORT 0x00000000u   /* nop */
 #define PIERCE_ARCADE 0x1000FF6Eu /* b 0x0012B370 */
@@ -594,7 +566,7 @@ static const u32 part_arcade[3] = {0x00000000u, 0x0080802Du, 0x00000000u};
  * to the default (0x0C072D00). The port tests `subtype < 63` and then `subtype < 71` (0x00187D98) where it means
  * `subtype > 71`, so 63..70 take the default (no draw) and 71 on the rand(4) branch (0x0018E8B0). Route N1 Stage 5
  * update 2769: slot 15 (kind 33, subtype 63) dies on both, the arcade spawns its particle and two bursts (38 draws), the
- * PS2 none. With GAME LOGIC ARCADE the test is `subtype < 72`, branch when false. Replay format 34 (rpl_kill_range). */
+ * PS2 none. With GAME LOGIC ARCADE the test is `subtype < 72`, branch when false. Replay format 34. */
 #define KILL_RANGE_TEST 0x00187D98u
 #define KILL_RANGE_PORT0 0x28A30047u   /* slti v1,a1,71 */
 #define KILL_RANGE_PORT1 0x146000A4u   /* bnez v1,0x00188030 */
@@ -605,7 +577,7 @@ static const u32 part_arcade[3] = {0x00000000u, 0x0080802Du, 0x00000000u};
  * 0x0C0AAFE0: x, y, type, count). The arcade passes type +0xB0 and count +0xA9 (0x0C075B76; a fifth argument, 12, is
  * not read). The port passes type +0xA9 and count 12, so the burst draws its count from 12, not +0xA9: route N1
  * Stage 6 update 1928, 7 sparks (21 draws) where the arcade makes 5. With GAME LOGIC ARCADE the call loads +0xB0 and
- * +0xA9 (unsigned, the arcade's extu.b). Replay format 35 (rpl_spark_args). */
+ * +0xA9 (unsigned, the arcade's extu.b). Replay format 35. */
 #define SPARK_TYPE 0x001916C4u
 #define SPARK_COUNT 0x001916D4u
 #define SPARK_TYPE_PORT 0x820600A9u    /* lb a2,169(s0) */
@@ -617,7 +589,7 @@ static const u32 part_arcade[3] = {0x00000000u, 0x0080802Du, 0x00000000u};
  * the arcade (0x0C05EA10) draws its angle (rand & 0xFF) and its speed (rand_n). The port's branch (0x0012BA88) first
  * calls rand and drops the value, then draws the angle (0x0012BAC0) and the speed: one draw more a hit. Route N1
  * Stage 1 update 5784: 29 draws on the PS2, 28 on the arcade. With GAME LOGIC ARCADE the first call is a nop. Replay
- * format 37 (rpl_hit_draw). */
+ * format 37. */
 #define HIT_DRAW 0x0012BA88u
 #define HIT_DRAW_PORT 0x0C05708Au   /* jal 0x0015C228 (rand; the delay slot is a nop) */
 #define HIT_DRAW_ARCADE 0x00000000u /* nop */
@@ -627,7 +599,7 @@ static const u32 part_arcade[3] = {0x00000000u, 0x0080802Du, 0x00000000u};
  * record's offset / 180 is the slot, then slot / 180), so it adds 0 and every kind-0x31 enemy turns on the counter's
  * phase alone: route R1 (run 1) Stage 3, slot 11 turns at updates 22,981, 22,985, ... where the arcade turns an update
  * later, and its sparks and the effect pool part at 22,862 (146 draws, the arcade 143). With GAME LOGIC ARCADE the
- * slot is added (0x001989E8) and the second division's sum is not (0x001989F8). Replay format 47 (rpl_turn_slot). */
+ * slot is added (0x001989E8) and the second division's sum is not (0x001989F8). Replay format 47. */
 #define TURN_SLOT 0x001989E8u
 #define TURN_SLOT_PORT0 0x00852023u   /* subu a0,a0,a1 */
 #define TURN_SLOT_PORT1 0x00641821u   /* addu v1,v1,a0 (at 0x001989F8) */
@@ -640,30 +612,27 @@ static const u32 part_arcade[3] = {0x00000000u, 0x0080802Du, 0x00000000u};
  * (wait 240) ran; the hold's end gave back the wait it began with (0, format 46), and FF0F and the boss came at
  * 27,178, 241 updates before the arcade's. With GAME LOGIC ARCADE the main script's entry (0x001157F0) returns at once
  * while rpl.c's rpl_script_held is set (a loader hold): no command and no countdown runs in a held frame, and FF2A and
- * FF04 run in the next update, as the arcade's FF04. Replay format 49 (rpl_held_script). */
+ * FF04 run in the next update, as the arcade's FF04. Replay format 49. */
 /* The death routine 0x0016DB00 (arcade 0x0C092A70) explodes enemy types 0x13..0x16 (size 4) at enemy 0's position
  * (0x0045A864 / 0x0045A868). The arcade's case (0x0C092DD0) reads its position from enemy[r6], r6 a register no path
  * sets for it: from the kind dispatch (0x0C0A0836) it holds the handler's own address, so it reads 0x8298A424 and
  * the explosion falls outside the screen test (0x0C0AB240) and none spawns. Run 1's Stage 3 boss: at update 29,427
  * its three type 0x14..0x16 parts died with it; the PS2 exploded each at (242, 500) with a burst of 21, 18 and 15
- * (54 effects, 280 draws). With GAME LOGIC ARCADE that jal is a nop (its delay slot li a1,4 stays). Replay format 50
- * (rpl_part_blast). */
+ * (54 effects, 280 draws). With GAME LOGIC ARCADE that jal is a nop (its delay slot li a1,4 stays). Replay format 50. */
 #define PART_BLAST 0x0016DE64u
 #define PART_BLAST_PORT 0x0C047DD8u /* jal 0x0011F760 */
 #define PART_BLAST_BEFORE 0x8C47A868u /* lw a3,-22424(v0): enemy 0's y */
 #define PART_BLAST_AFTER 0x24050004u /* li a1,4 */
-u32 rpl_part_blast(void);
 /* A six-piece burst (0x0019F454, arcade 0x0C0900E0, an enemy's counter +0x99 reaching 8) aims piece i at
  * table[i] + rand_n(15) - 8. Both tables hold two angles (448, 64): pieces 2..5 read past them. The arcade's reads
  * (halfwords, 0x0C1C2B42 + 4i) land on its constant data, 4, 0, 0, -4; the port's (words, $gp-29968 + 4i) on its
  * small-data variables (run 1: 0x002D005A, 0, 0x00080000, 0x00120000, whose low halves give 90, 0, 0, 0). Run 1
  * Stage 2 update 12,854: piece 5 drew 3 on both, so the arcade aimed at -9 and the PS2 at -5, and the effect pool parts
  * there. With GAME LOGIC ARCADE the load (0x0019F498) calls burst_angle, which loads the arcade's angle (its delay slot,
- * lui a2,0x21, stays). Replay format 51 (rpl_burst_angle). */
+ * lui a2,0x21, stays). Replay format 51. */
 #define BURST_ANGLE 0x0019F498u
 #define BURST_ANGLE_PORT 0x8EA40000u /* lw a0,0(s5) */
 #define BURST_ANGLE_AFTER 0x3C060021u /* lui a2,0x21 */
-u32 rpl_burst_angle(void);
 void burst_angle(void);
 __asm__(".set push\n.set noreorder\n"
 	".globl burst_angle\nburst_angle:\n"
@@ -704,8 +673,7 @@ __asm__(".set push\n.set noreorder\n"
  * the arcade's three from 0x0C1EEFDC), start the scroll in the same update as the arcade. But it also runs the timed
  * layer records (0x00470A40, 8 layers, one record per layer per pass) a second time, so a stage's first enemies
  * spawn early (N1 Stage 1 update 470: 2 on the PS2, 1 on the arcade; Stage 2 update 669). With GAME LOGIC ARCADE
- * the fade calls only the interpreter's main-script part (0x001157F0, behind the same prologue). Replay format 29
- * (rpl_bg_single). */
+ * the fade calls only the interpreter's main-script part (0x001157F0, behind the same prologue). Replay format 29. */
 #define FADE_BG_CALL 0x0013C0A4u
 #define FADE_BG_PORT 0x0C045588u /* jal 0x00115620 */
 void fade_bg_main(void);
@@ -738,7 +706,7 @@ void fade_bg_call(void)
  *   goes on with FF04 or FF0A: it costs an update. GAME LOGIC ARCADE runs the next command in the same update.
  *   (The FF2A at a stage's opening, before the loader wait, are left as they are.)
  * - Stage 6 has no FF0C 004A where the arcade has one (0x0C1F229A), but the next command waits for scroll 0x480 there,
- *   so the timing is the same. Replay format 30 (rpl_script_arcade). */
+ *   so the timing is the same. Replay format 30. */
 #define SCRIPT_CURSOR 0x00338E00u   /* $gp-0x6EF0 */
 #define SCRIPT_S3_ORDER 0x001EC9C8u /* 9 halfwords */
 #define SCRIPT_S3_WAIT 0x001ECA42u  /* FF11's count */
@@ -865,7 +833,7 @@ s32 effect_alloc3_arcade(s32 n)
  * ($gp-28152) among live slots with flag 1, all or nothing. On a failure the port marks both cursors 0x240 (full) and
  * the arcade leaves them, so at route M1 Stage 2 update 1462 the arcade's type-30 burst found a slot and the PS2's
  * found none (5 draws less, and the shot hit's particle count after it). With RNG ARCADE a jump at the entry runs this.
- * Replay format 27 (rpl_burst_alloc). */
+ * Replay format 27. */
 #define BURST_ALLOC 0x00120610u
 #define BURST_ENTRY0 0x00041C3Cu /* dsll32 v1,a0,16 */
 #define BURST_ENTRY1 0x3C020049u /* lui v0,0x49 */
@@ -931,14 +899,13 @@ static u32 swap_cover(u32 a, u32 arcade, u32 add, u32 load, void (*entry)(void))
 #define PLAYERS     0x0044C380u
 #define PLAYER_SIZE 0x290u
 static const u32 spawn_sites[3] = {0x00113D1Cu, 0x00113EC8u, 0x001140CCu};
-u32 rpl_spawn_count(void);
 
 void spawn_stage(s32 player)
 {
 	const u32 count = PLAYERS + (u32)(player & 1) * PLAYER_SIZE + 0x27Cu;
 	const u8 before = EE_RAM(u8, count);
 	((void (*)(s32))SPAWN)(player);
-	if (!kuro_on && !EE_RAM(u32, ARRANGE) && (rpl_game_opts() & 1u) && rpl_rng_calls() && rpl_spawn_count())
+	if (!kuro_on && !EE_RAM(u32, ARRANGE) && (rpl_game_opts() & 1u))
 		EE_RAM(u8, count) = before;
 }
 
@@ -955,16 +922,13 @@ void spawn_stage(s32 player)
 #define JOIN_SPAWN_AT  0x0012D88Cu
 #define JOIN_SPAWN_JAL 0x0C04B548u /* jal 0x0012D520 */
 #define BOMB_STOCK_SET 0x00338C04u
-u32 rpl_join_pieces(void);
 
 void join_pieces(s32 player)
 {
 	const u32 rec = PLAYERS + (u32)(player & 1) * PLAYER_SIZE;
 	const u8 first = !EE_RAM(u8, rec + 0x27Cu);
-	u32 rule;
 	((void (*)(s32))0x0012D520u)(player);
-	rule = !kuro_on && !EE_RAM(u32, ARRANGE) && (rpl_game_opts() & 1u) && rpl_rng_calls() ? rpl_join_pieces() : 0u;
-	if ((rule == 2u ? first : rule) &&
+	if (first && !kuro_on && !EE_RAM(u32, ARRANGE) && (rpl_game_opts() & 1u) &&
 	    EE_RAM(u8, BOMB_STOCK_SET) == 1u && !EE_RAM(u8, rec + 0x25Du) && EE_RAM(u8, rec + 0x25Eu) == 20u)
 		EE_RAM(u8, rec + 0x25Eu) = 0;
 }
@@ -1297,15 +1261,12 @@ void rng_arcade_frame(void)
 	}
 #endif
 	const u32 on = !kuro_on && !EE_RAM(u32, ARRANGE) && !EE_RAM(u8, ATTRACT) && scene >= 2u && scene <= 7u &&
-		       (rpl_game_opts() & 1u) && rpl_rng_calls();
+		       (rpl_game_opts() & 1u);
 	const u32 arcade = 0x08000000u | (((u32)rng_arcade_draw >> 2) & 0x03FFFFFFu); /* j (the delay slot's lui v0 is
 										      * overwritten by the draw) */
 	const u32 bound = 0x0C000000u | (((u32)rng_arcade_bound_entry >> 2) & 0x03FFFFFFu);
-	const u32 bound_on = on && rpl_rng_bound();
-	scale_all = rpl_rng_scale_all();
-	rng_wide = rpl_rng_wide();
 	const u32 from = on ? LIBRARY_RAND_WORD : arcade, to = on ? arcade : LIBRARY_RAND_WORD;
-	const u32 bfrom = bound_on ? BOUND_CALL_WORD : bound, bto = bound_on ? bound : BOUND_CALL_WORD;
+	const u32 bfrom = on ? BOUND_CALL_WORD : bound, bto = on ? bound : BOUND_CALL_WORD;
 	u32 changed = 0;
 	if (EE_RAM(u32, LIBRARY_RAND) == from) {
 		EE_RAM(u32, LIBRARY_RAND) = to;
@@ -1316,7 +1277,7 @@ void rng_arcade_frame(void)
 		changed = 1;
 	}
 	{
-		const u32 cover = on && rpl_grid_residue(), depth = on && rpl_depth_residue();
+		const u32 cover = on, depth = on;
 		changed |= swap_cover(COVER_FIRE, cover, 0x01263021u, 0x8CC60000u, cover_fire_entry);
 		changed |= swap_cover(COVER_SEEN, cover, 0x01052821u, 0x8CA50000u, cover_seen_entry);
 		changed |= swap_cover(DEPTH_NEAR, depth, 0x00C52821u, 0x8CA50000u, depth_near_entry);
@@ -1324,7 +1285,7 @@ void rng_arcade_frame(void)
 		changed |= swap_cover(DEPTH_PTS, depth, 0x00831821u, 0x8C630000u, depth_pts_entry);
 	}
 	{ /* effect allocation as the arcade's: a failure leaves the cursor, and the bursts retry with half */
-		const u32 retry = on && rpl_effect_retry();
+		const u32 retry = on;
 		const u32 call = 0x0C000000u | (((u32)effect_alloc_retry >> 2) & 0x03FFFFFFu);
 		const u32 want[3] = {retry ? 0u : EFFECT_FULL_WORD, retry ? call : EFFECT_ALLOC_CALL,
 				     retry ? call : EFFECT_ALLOC_CALL};
@@ -1339,7 +1300,7 @@ void rng_arcade_frame(void)
 			}
 	}
 	{ /* the other two allocators as the arcade's: a jump at the entry */
-		const u32 pools = on && rpl_effect_pools(), burst = on && rpl_burst_alloc();
+		const u32 pools = on, burst = on;
 		const u32 at[3] = {EFFECT_ALLOC2, EFFECT_ALLOC3, BURST_ALLOC};
 		const u32 to[3] = {(u32)effect_alloc2_arcade, (u32)effect_alloc3_arcade, (u32)burst_alloc_arcade};
 		const u32 entry0[3] = {EFFECT_ENTRY0, EFFECT_ENTRY0, BURST_ENTRY0};
@@ -1359,7 +1320,7 @@ void rng_arcade_frame(void)
 		}
 	}
 	{ /* the Left step at full speed */
-		const u32 *want = on && rpl_left_full() ? left_arcade : left_port;
+		const u32 *want = on ? left_arcade : left_port;
 		const u32 *other = want == left_arcade ? left_port : left_arcade;
 		u32 i, is_other = 1;
 		for (i = 0; i < 8u; i++)
@@ -1371,7 +1332,7 @@ void rng_arcade_frame(void)
 		}
 	}
 	{ /* types 9 and 12 at any y */
-		const u32 *want = on && rpl_part_window() ? part_arcade : part_port;
+		const u32 *want = on ? part_arcade : part_port;
 		const u32 *other = want == part_arcade ? part_port : part_arcade;
 		u32 i, is_other = 1;
 		for (i = 0; i < 3u; i++)
@@ -1383,21 +1344,21 @@ void rng_arcade_frame(void)
 		}
 	}
 	{ /* type 75's first turn step in the update after its event */
-		const u32 want = on && rpl_part_window() ? TURN_ARCADE : TURN_PORT;
+		const u32 want = on ? TURN_ARCADE : TURN_PORT;
 		if (EE_RAM(u32, TURN_STEP) == (want == TURN_ARCADE ? TURN_PORT : TURN_ARCADE)) {
 			EE_RAM(u32, TURN_STEP) = want;
 			changed = 1;
 		}
 	}
 	{ /* the second shot list's piercing kill ends the shot's tests */
-		const u32 want = on && rpl_part_window() ? PIERCE_ARCADE : PIERCE_PORT;
+		const u32 want = on ? PIERCE_ARCADE : PIERCE_PORT;
 		if (EE_RAM(u32, PIERCE_KILL) == (want == PIERCE_ARCADE ? PIERCE_PORT : PIERCE_ARCADE)) {
 			EE_RAM(u32, PIERCE_KILL) = want;
 			changed = 1;
 		}
 	}
 	{ /* kinds 33 and 34: subtypes 63..71 die through the rand(4) branch */
-		const u32 arc = on && rpl_kill_range();
+		const u32 arc = on;
 		const u32 at[2] = {KILL_RANGE_TEST, KILL_RANGE_TEST + 4u};
 		const u32 port[2] = {KILL_RANGE_PORT0, KILL_RANGE_PORT1}, arcade[2] = {KILL_RANGE_ARCADE0, KILL_RANGE_ARCADE1};
 		u32 i;
@@ -1408,14 +1369,14 @@ void rng_arcade_frame(void)
 			}
 	}
 	{ /* a list-B shot's turn after a hit: no dropped draw */
-		const u32 arc = on && rpl_hit_draw();
+		const u32 arc = on;
 		if (EE_RAM(u32, HIT_DRAW) == (arc ? HIT_DRAW_PORT : HIT_DRAW_ARCADE)) {
 			EE_RAM(u32, HIT_DRAW) = arc ? HIT_DRAW_ARCADE : HIT_DRAW_PORT;
 			changed = 1;
 		}
 	}
 	{ /* kind 0x31's turn phase: the frame counter + the slot */
-		const u32 arc = on && rpl_turn_slot();
+		const u32 arc = on;
 		const u32 at[2] = {TURN_SLOT, TURN_SLOT + 0x10u};
 		const u32 port[2] = {TURN_SLOT_PORT0, TURN_SLOT_PORT1}, arcade[2] = {TURN_SLOT_ARCADE0, TURN_SLOT_ARCADE1};
 		u32 i;
@@ -1426,7 +1387,7 @@ void rng_arcade_frame(void)
 			}
 	}
 	{ /* a loader hold runs no stage script */
-		const u32 arc = on && rpl_held_script();
+		const u32 arc = on;
 		const u32 at[2] = {SCRIPT_MAIN, SCRIPT_MAIN + 4u};
 		const u32 port[2] = {SCRIPT_MAIN_PORT0, SCRIPT_MAIN_PORT1};
 		const u32 arcade[2] = {0x08000000u | (((u32)script_main_entry >> 2) & 0x03FFFFFFu), 0x00000000u};
@@ -1438,7 +1399,7 @@ void rng_arcade_frame(void)
 			}
 	}
 	{ /* types 0x13..0x16 die without the explosion at enemy 0 */
-		const u32 arc = on && rpl_part_blast();
+		const u32 arc = on;
 		if (EE_RAM(u32, PART_BLAST - 4u) == PART_BLAST_BEFORE && EE_RAM(u32, PART_BLAST + 4u) == PART_BLAST_AFTER &&
 		    EE_RAM(u32, PART_BLAST) == (arc ? PART_BLAST_PORT : 0u)) {
 			EE_RAM(u32, PART_BLAST) = arc ? 0u : PART_BLAST_PORT;
@@ -1446,7 +1407,7 @@ void rng_arcade_frame(void)
 		}
 	}
 	{ /* the six-piece burst's angles past its table: the arcade's */
-		const u32 arc = on && rpl_burst_angle();
+		const u32 arc = on;
 		const u32 call = 0x0C000000u | (((u32)burst_angle >> 2) & 0x03FFFFFFu);
 		if (EE_RAM(u32, BURST_ANGLE + 4u) == BURST_ANGLE_AFTER &&
 		    EE_RAM(u32, BURST_ANGLE) == (arc ? BURST_ANGLE_PORT : call)) {
@@ -1455,7 +1416,7 @@ void rng_arcade_frame(void)
 		}
 	}
 	{ /* kind 64's death sparks: type +0xB0, count +0xA9 */
-		const u32 arc = on && rpl_spark_args();
+		const u32 arc = on;
 		const u32 at[2] = {SPARK_TYPE, SPARK_COUNT};
 		const u32 port[2] = {SPARK_TYPE_PORT, SPARK_COUNT_PORT}, arcade[2] = {SPARK_TYPE_ARCADE, SPARK_COUNT_ARCADE};
 		u32 i;
@@ -1468,7 +1429,7 @@ void rng_arcade_frame(void)
 	{ /* the stage opening fade runs only the main script */
 		const u32 w = EE_RAM(u32, FADE_BG_CALL);
 		const u32 main_only = 0x0C000000u | (((u32)fade_bg_call >> 2) & 0x03FFFFFFu);
-		if (on && rpl_bg_single()) {
+		if (on) {
 			if (w != main_only && (w == FADE_BG_PORT || (w >> 26) == 3u) && !fade_bg_word) {
 				fade_bg_word = w;
 				EE_RAM(u32, FADE_BG_CALL) = main_only;
@@ -1481,7 +1442,7 @@ void rng_arcade_frame(void)
 		}
 	}
 	{ /* the arcade's stage-script timing (data: no flush) */
-		const u32 arc = on && rpl_script_arcade();
+		const u32 arc = on;
 		const u32 cur = EE_RAM(u32, SCRIPT_CURSOR);
 		const u16 *want = arc ? s3_arcade : s3_port, *other = arc ? s3_port : s3_arcade;
 		u32 i, is_other = 1;
@@ -1496,12 +1457,12 @@ void rng_arcade_frame(void)
 			EE_RAM(u32, SCRIPT_TABLE_FF2A) = arc ? (u32)script_ff2a_arcade : SCRIPT_FF2A_PORT;
 	}
 	{ /* kind 18's explosion size, read past the table as the arcade does (data: no flush) */
-		const u16 want = on && rpl_burst_kind18() ? (u16)(EE_RAM(u32, BURST_NEXT) >> 16) : 0u;
+		const u16 want = on ? (u16)(EE_RAM(u32, BURST_NEXT) >> 16) : 0u;
 		if (EE_RAM(u16, BURST_SIZE18) != want)
 			EE_RAM(u16, BURST_SIZE18) = want;
 	}
 	{ /* the roses' float phase with the slot term */
-		const u32 rose = on && rpl_rose_phase();
+		const u32 rose = on;
 		const u32 at[2] = {ROSE_SLOT_HI, ROSE_SLOT_SR};
 		const u32 port[2] = {ROSE_SLOT_HI_WORD, ROSE_SLOT_SR_WORD}, arc[2] = {ROSE_SLOT_MOVE, 0u};
 		u32 i;
@@ -1512,7 +1473,7 @@ void rng_arcade_frame(void)
 			}
 	}
 	{
-		const u32 want = on && rpl_script_scroll() ? (u32)script_op3_arcade : SCRIPT_OP3_PORT;
+		const u32 want = on ? (u32)script_op3_arcade : SCRIPT_OP3_PORT;
 		if (EE_RAM(u32, SCRIPT_OP3) != want) /* data: no cache flush needed for the code */
 			EE_RAM(u32, SCRIPT_OP3) = want;
 	}
@@ -1541,9 +1502,9 @@ void rng_arcade_frame(void)
 		if (t + 40u >= RNG_ARCADE_TRACE && t < RNG_ARCADE_TRACE + 88u && n < 1000u) {
 			u32 *f = (u32 *)0x01B50000u + n * 4u;
 			f[0] = t;
-			f[1] = on | bound_on << 1 | (EE_RAM(u32, LIBRARY_RAND) == arcade) << 2 |
+			f[1] = on | on << 1 | (EE_RAM(u32, LIBRARY_RAND) == arcade) << 2 |
 			       (EE_RAM(u32, BOUND_CALL) == bound) << 3 | (u32)scene << 8 | (u32)EE_RAM(u8, ATTRACT) << 16 |
-			       kuro_on << 24 | (rpl_game_opts() & 1u) << 25 | rpl_rng_calls() << 26 |
+			       kuro_on << 24 | (rpl_game_opts() & 1u) << 25 | 1u << 26 |
 			       (EE_RAM(u32, ARRANGE) != 0u) << 27;
 			f[2] = EE_RAM(u32, 0x01B40004u);
 			f[3] = EE_RAM(u32, SEED);

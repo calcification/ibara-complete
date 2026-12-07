@@ -178,7 +178,6 @@ struct upload_run {
 #include "arcade_upload_runs.h"
 
 extern u32 kuro_on;
-u32 rpl_slowdown_all_modes(void);
 extern u32 sel_active; /* bl_select.c: the Noir ship select screen is up */
 u32 rpl_game_opts(void);
 
@@ -194,15 +193,13 @@ u32 rpl_game_opts(void);
 static u32 cost_now[COST_WORDS], cost_prev[COST_WORDS];
 static u32 scene_tick; /* the gameplay tick at the first update of the current scene */
 static u8 cost_scene;
-/* Format 28 (rpl_upload_origin): the schedule's origin is the gameplay tick at the scene's first update, as the
- * per-update hook sees it (the trace rows' tick). Before, it was the first prediction of the scene, and every pass
- * without one (the stage's opening, a loader hold) moved it: 353 updates late in Stage 1, 498 in Stage 2
- * (research/phase54). */
-u32 rpl_upload_origin(void);
+/* The schedule's origin is the gameplay tick at the scene's first update, as the per-update hook sees it (the trace
+ * rows' tick), not the scene's first prediction, which every pass without one (the stage's opening, a loader hold)
+ * moved: 353 updates late in Stage 1, 498 in Stage 2 (research/phase54). */
 static u32 origin_key = 0xFFFFFFFFu; /* scene | attract << 8 of the scene the origin belongs to */
 static u32 origin_tick;
 
-/* Format 31 (rpl_upload_queue): Stage 6's second stream starts with the script command that asks for it. The arcade's
+/* Stage 6's second stream starts with the script command that asks for it. The arcade's
  * Stage 6 script asks for texture group 0x45 and, at the next update, group 0x4A (the boss; 0x0C1F2294 "0000 FF0C 0045
  * 0000 FF0C 004A"). The PS2's script keeps the first (0x001EE50C) and loads the boss's textures when it appears. The
  * arcade's loader 0x0C04FA00 takes one queued image at a time: it unpacks it for 6 updates, the streamer 0x0C04FE40
@@ -211,7 +208,6 @@ static u32 origin_tick;
  * reference run lost most of that stream (research/phase55). Each group's images are in the PS2's own group table
  * (0x00205964, as 0x00135AA0 reads it); an image counts if the PS2's residency table (0x00448F80, 32 x 16) does not
  * have it yet, as the arcade's loader skips the resident ones. */
-u32 rpl_upload_queue(void);
 #define GROUP_TABLE 0x00205964u
 #define RES_TABLE 0x00448F80u
 #define RES_SLOTS 512u
@@ -227,9 +223,6 @@ u32 rpl_upload_queue(void);
 static u32 stream_tick;  /* the tick when Stage 6's request came; 0: none this scene */
 static u32 stream_count; /* the images it queued on the arcade */
 static u32 stream_key;   /* origin_key of that scene */
-#ifdef SLOWDOWN_TRACE_QUEUE
-static u32 traced_hold;
-#endif
 
 static u32 resident(u32 id)
 {
@@ -250,21 +243,11 @@ static u32 missing_images(u32 group)
 /* rpl.c, before each FF0C (0x00114B40) runs: the group it asks for */
 void arcade_slowdown_request(u32 group)
 {
-#ifdef SLOWDOWN_TRACE_QUEUE /* TEST: whatever the playback's format */
 	if (EE_RAM(u8, SCENE) != STREAM_SCENE || group != STREAM_GROUP || stream_key == origin_key)
 		return;
-#else
-	if (!rpl_upload_queue() || EE_RAM(u8, SCENE) != STREAM_SCENE || group != STREAM_GROUP || stream_key == origin_key)
-		return;
-#endif
 	stream_key = origin_key;
 	stream_tick = EE_RAM(u32, TICK);
 	stream_count = missing_images(STREAM_GROUP) + missing_images(STREAM_EXTRA);
-#ifdef SLOWDOWN_TRACE_QUEUE
-	EE_RAM(u32, 0x01AC0000u) = 0x31515453u; /* TEST: STQ1, the request's tick and images */
-	EE_RAM(u32, 0x01AC0004u) = stream_tick;
-	EE_RAM(u32, 0x01AC0008u) = stream_count;
-#endif
 }
 
 /* every gameplay update (game_start.c, after rpl_update: a playback's start state sets the scene and the tick there),
@@ -292,7 +275,7 @@ void arcade_slowdown_update(void)
 
 static u32 slowdown_arcade_active(void)
 {
-	return (rpl_game_opts() & 4u) && ((!kuro_on && !EE_RAM(u32, ARRANGE)) || rpl_slowdown_all_modes());
+	return (rpl_game_opts() & 4u) != 0u;
 }
 
 static void flush_caches(void)
@@ -389,23 +372,13 @@ static u32 cost_over_deadline(u8 scene)
 	}
 	arcade_cost_count(cost_now);
 	/* the list this update publishes is the one the arcade submits at the next tick */
-	const u32 origin = rpl_upload_origin() && origin_key == scene ? origin_tick : scene_tick;
+	const u32 origin = origin_key == scene ? origin_tick : scene_tick;
 	const u32 offset = tick + 1u - origin;
-#ifdef SLOWDOWN_TRACE_QUEUE /* TEST: the trace shows format 31's prediction, the holds stay the playback's */
 	cost_now[COST_UPLOADS] = queued_upload(scene, offset, tick);
-	const s32 traced = cost_ns();
-#endif
-	cost_now[COST_UPLOADS] = rpl_upload_queue() ? queued_upload(scene, offset, tick) :
-						      scheduled_upload(scene, offset);
 	const s32 ns = cost_ns();
 	for (u32 i = 0; i < COST_WORDS; i++)
 		cost_prev[i] = cost_now[i];
-#ifdef SLOWDOWN_TRACE_QUEUE
-	arcade_slowdown.cost_us = traced > 0 ? (u32)traced / 1000u : 0;
-	traced_hold = traced > COST_DEADLINE_NS;
-#else
 	arcade_slowdown.cost_us = ns > 0 ? (u32)ns / 1000u : 0;
-#endif
 	return ns > COST_DEADLINE_NS;
 }
 #endif
@@ -590,11 +563,7 @@ u32 arcade_slowdown_step(u32 native_update)
 			volatile u32 *const row = n + 4u + 2u * *n;
 #endif
 			row[0] = (u32)scene << 24 | (EE_RAM(u32, TICK) & 0x00FFFFFFu);
-#ifdef SLOWDOWN_TRACE_QUEUE
-			row[1] = traced_hold << 31 | (arcade_slowdown.cost_us & 0x7FFFFFFFu);
-#else
 			row[1] = hold << 31 | (arcade_slowdown.cost_us & 0x7FFFFFFFu);
-#endif
 			*n += 1u;
 		}
 	}

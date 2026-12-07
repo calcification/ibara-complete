@@ -16,8 +16,7 @@
  * a level-1 rose 240/22, picked up for 2,620). So in Noir every type-7 item records its components at construction:
  * ordinary roses keep the retail scoring until they merge with a boss-clear rose, and the merged rose scores as a
  * boss-clear one (10 x the sums, the merged level's rank relief). Two ordinary roses sum their components and stay
- * ordinary. Replays recorded before format 15 keep the old fallback (a mixed merge scores as retail; rpl.c
- * rpl_mixed_roses), and before format 11 clear without roses (rpl_boss_roses).
+ * ordinary.
  *
  * The popup renderer 0x001D3D60 is drawn from the item groups' loop only in Arrange (0x0012E370); with Noir it draws
  * for group 20 too (bl_roses_popup_gate), as Arrange does.
@@ -47,7 +46,6 @@ u32 bl_roses_stat[2]; /* boss-clear roses made, picked up (read from savestates 
 int xtc_shown(unsigned side);
 extern const u32 bl_rose_rank[4];
 extern u32 kuro_on;
-u32 rpl_mixed_roses(void);
 
 void bl_roses_reset(void)
 {
@@ -65,7 +63,7 @@ void bl_roses_init(u32 item, u32 kind)
 	u32 rank_units, xtc_units = 0, side;
 	GAME_CALL2(0x001308A0u, item, kind);
 	roses[slot] = (struct boss_rose){0};
-	if (kind != ROSE_KIND || !(clear_ordinal || (kuro_on && rpl_mixed_roses())))
+	if (kind != ROSE_KIND || !(clear_ordinal || kuro_on))
 		return;
 	rank_units = (0x01000000u - EE_RAM(u32, PS2_RANK_INV)) >> 16;
 	if (rank_units > 255u)
@@ -117,7 +115,7 @@ void bl_roses_merge(u32 survivor, u32 absorbed)
 {
 	struct boss_rose *a = &roses[(survivor - PS2_ITEMS_BASE) / ITEM_STRIDE];
 	struct boss_rose *b = &roses[(absorbed - PS2_ITEMS_BASE) / ITEM_STRIDE];
-	if (a->rank_units && b->rank_units && (a->boss == b->boss || rpl_mixed_roses())) {
+	if (a->rank_units && b->rank_units) {
 		a->rank_units += b->rank_units; /* the survivor keeps its own popup delay */
 		a->xtc_units += b->xtc_units;
 		a->boss |= b->boss;

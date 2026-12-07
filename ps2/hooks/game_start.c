@@ -121,30 +121,30 @@ void game_start_reset(void)
 	clear_pool(PS2_SHOTS_BASE, PS2_SHOT_STRIDE, 256u, 1u);
 	clear_pool(PS2_BULLETS_BASE, PS2_BULLET_STRIDE, PS2_BULLET_COUNT, 1u);
 #ifndef REPLAY_BUILD
-	{ /* RNG ARCADE (format 32): the arcade clears no bullet, and its emitter counters (+0x51) hold its boot copy */
-		u32 rpl_game_opts(void), rpl_bullet_residue(void);
+	{ /* RNG ARCADE: the arcade clears no bullet, and its emitter counters (+0x51) hold its boot copy */
+		u32 rpl_game_opts(void);
 		void rng_arcade_bullet_residue(void);
-		if ((rpl_game_opts() & 1u) && rpl_bullet_residue())
+		if (rpl_game_opts() & 1u)
 			rng_arcade_bullet_residue();
 	}
 #endif
 	clear_pool(0x0044C9C0u, 0x34u, 160u, 1u);  /* the shots after the pod records: 0x0044C9C0.., pod shots from 0x0044D6C0 */
 #ifndef REPLAY_BUILD
-	{ /* RNG ARCADE (format 36): the list-B shots' spark counters (+0x30) hold the arcade's boot copy */
-		u32 rpl_game_opts(void), rpl_shot_residue(void);
+	{ /* RNG ARCADE: the list-B shots' spark counters (+0x30) hold the arcade's boot copy */
+		u32 rpl_game_opts(void);
 		void rng_arcade_shot_residue(void);
-		if ((rpl_game_opts() & 1u) && rpl_shot_residue())
+		if (rpl_game_opts() & 1u)
 			rng_arcade_shot_residue();
 	}
 #endif
 	clear_pool(0x0045A840u, 0xB4u, 192u, 0u);   /* enemies: inactive slots */
 #ifndef REPLAY_BUILD
-	{ /* RNG ARCADE (format 40): the enemies' re-aim counters (+0x98) and the idle second player's position hold the
+	{ /* RNG ARCADE: the enemies' re-aim counters (+0x98) and the idle second player's position hold the
 	   * arcade's boot copy */
-		u32 rpl_game_opts(void), rpl_enemy_residue(void), rpl_p2_residue(void), rpl_enemy_angle(void);
-		void rng_arcade_enemy_residue(u32 p2, u32 angle);
-		if ((rpl_game_opts() & 1u) && rpl_enemy_residue()) /* format 43: P2's record is 0x290 on; 48: +0x86 */
-			rng_arcade_enemy_residue(rpl_p2_residue() ? 0x290u : 0x280u, rpl_enemy_angle());
+		u32 rpl_game_opts(void);
+		void rng_arcade_enemy_residue(void);
+		if (rpl_game_opts() & 1u) /* and their aim angles (+0x86) */
+			rng_arcade_enemy_residue();
 	}
 #endif
 	clear_pool(0x00468340u, 0x3Cu, 532u, 0u);   /* the pool after the bullets (effects): inactive slots */
