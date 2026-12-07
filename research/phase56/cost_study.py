@@ -22,6 +22,8 @@ import sys
 
 import numpy as np
 
+sys.path.insert(0, str(__import__("pathlib").Path(__file__).resolve().parents[2] / "research/phase51"))
+
 DEAD = 16.57
 PS2 = ["hitboxes", "hitboxes_next", "subrects", "subrects_next", "matched", "matched_next", "pairrects",
        "pairrects_next", "enemies", "enemy_rects", "bullets", "bullet_rects", "groups", "group_rects", "shots",
@@ -30,22 +32,26 @@ PS2 = ["hitboxes", "hitboxes_next", "subrects", "subrects_next", "matched", "mat
 
 
 def load(d, name):
-    feat, last = {}, None
+    """Each file keyed by (pass, tick) as research/phase51/cost_cv.py keys them: the tick restarts between stages in
+    INVINCIBLE runs, so each tick value counts its passes; t - 1, t and t + 1 of one stretch share the pass."""
+    from cost_cv import Keys
+    feat, last, key = {}, None, Keys()
     for r in csv.DictReader(open(f"{d}/q{name}_feat.csv")):
-        feat[int(r["tick"])] = r  # whole runs here: the tick never repeats (MATCH_TICK, continues hold it)
+        feat[key(int(r["tick"]))] = r
         last = r
     cols = [k for k in last if k != "tick"]
-    area = {}
+    area, key = {}, Keys()
     for r in csv.DictReader(open(f"{d}/p{name}.csv")):
         if int(r["draws"] or 0) > 0:
-            t = int(r["logic"])
+            k = key(int(r["logic"]))
             lb, dr = float(r["list_bytes"]), float(r["draws"])
-            area.setdefault(t, (dr, float(r["visible_draws"]), float(r["dest_vram_blocks"]), lb, lb - 6 - 20 * dr))
-    cost = {}
+            area.setdefault(k, (dr, float(r["visible_draws"]), float(r["dest_vram_blocks"]), lb, lb - 6 - 20 * dr))
+    cost, key = {}, Keys()
     for r in csv.DictReader(open(f"{d}/p{name}_costs.csv")):
+        k = key(int(r["tick"]))
         if r["refreshes"]:
-            cost[int(r["tick"])] = (float(r["total_ms"]), int(r["refreshes"]) > 1)
-    ticks = [t for t in sorted(cost) if t in feat and t - 1 in feat and t + 1 in area]
+            cost[k] = (float(r["total_ms"]), int(r["refreshes"]) > 1)
+    ticks = [k for k in sorted(cost) if k in feat and (k[0], k[1] - 1) in feat and (k[0], k[1] + 1) in area]
     return cols, feat, area, cost, ticks
 
 
@@ -53,13 +59,35 @@ def design(run, names, draws):
     cols, feat, area, cost, ticks = run
     X = []
     for t in ticks:
-        row = [float(feat[t][n] or 0) for n in names] + [float(feat[t - 1][n] or 0) for n in names]
-        a = area[t + 1]
+        prev, nxt = (t[0], t[1] - 1), (t[0], t[1] + 1)
+        row = [float(feat[t][n] or 0) for n in names] + [float(feat[prev][n] or 0) for n in names]
+        a = area[nxt]
         row.append(a[4])  # uploads (the list's bytes beyond its draw commands)
         if draws:
             row += list(a[:4])
         X.append(row)
     return np.array(X), np.array([cost[t][0] for t in ticks]), np.array([cost[t][1] for t in ticks])
+
+
+def current_weights(names):
+    """The current model's weight of each design column (this update's counts, the previous update's, uploads)."""
+    import re
+    from pathlib import Path
+    text = (Path(__file__).resolve().parents[2] / "ps2/hooks/arcade_cost_model.h").read_text()
+    ps2_name = {"groups": "items", "group_rects": "item_rects", "fx": "effects"}
+    w = {}
+    for n, prev, ns in re.findall(r"\{COST_(\w+), (\d), (-?\d+)\}", text):
+        w[(n.lower(), int(prev))] = int(ns) / 1e6
+    out = [w.get((ps2_name.get(n, n), 0), 0.0) for n in names] + [w.get((ps2_name.get(n, n), 1), 0.0) for n in names]
+    out.append(w.get(("uploads", 0), 0.0))
+    return np.array(out)
+
+
+def header_base():
+    import re
+    from pathlib import Path
+    text = (Path(__file__).resolve().parents[2] / "ps2/hooks/arcade_cost_model.h").read_text()
+    return int(re.search(r"COST_BASE_NS (-?\d+)", text).group(1)) / 1e6
 
 
 def holds(c):
@@ -86,8 +114,16 @@ def main() -> int:
     ap.add_argument("--sets", default="ps2,bits,draws")
     ap.add_argument("--lam", type=float, default=3.0)
     ap.add_argument("--baseline", default="")
+    ap.add_argument("--window", default="", help="NAME:LO:HI,...: only those runs' ticks LO..HI-1 (the Stage 6 fixture "
+                    "routes: 12814:13414, the 600 updates from the Hadou release, as research/phase51)")
+    ap.add_argument("--toward", action="store_true", help="ps2 set only: ridge toward the current model's weights "
+                    "(ps2/hooks/arcade_cost_model.h) instead of toward zero")
     args = ap.parse_args()
     runs = {n: load(args.dir, n) for n in set(args.train.split(",")) | set(args.test.split(","))}
+    for item in filter(None, args.window.split(",")):
+        n, lo, hi = item.split(":")
+        if n in runs:
+            runs[n] = runs[n][:4] + ([k for k in runs[n][4] if int(lo) <= k[1] < int(hi)],)
     base = {}
     for item in filter(None, args.baseline.split(",")):
         n, path = item.split(":")
@@ -104,17 +140,26 @@ def main() -> int:
         A = np.c_[np.ones(len(X)), (X[:, keep] - mu) / sd]
         reg = args.lam * np.eye(A.shape[1])
         reg[0, 0] = 0
-        c = np.linalg.solve(A.T @ A + reg, A.T @ y)
+        prior = np.zeros(A.shape[1])
+        if args.toward and s == "ps2":
+            w0 = current_weights(names)[keep]  # ms per count; the standardised weight is w * sd
+            prior[1:] = w0 * sd
+        c = np.linalg.solve(A.T @ A + reg, A.T @ y + reg @ prior)
         print(f"{s}: {int(keep.sum())} counts, trained on {args.train} ({len(y)} updates)")
         for n in args.test.split(","):
             Xt, yt, ht = design(runs[n], names, s == "draws")
             p = c[0] + ((Xt[:, keep] - mu) / sd) @ c[1:]
             print(f" test {n}:")
             score(s, p, yt, ht)
+            if s == "ps2":  # the current model on the arcade's own counts (uploads from the list, not the schedule)
+                score("header", header_base() + Xt @ current_weights(names), yt, ht)
             if n in base:
                 ticks = runs[n][4]
-                sel = np.array([t in base[n] for t in ticks])
-                pb = np.array([base[n].get(t, 0.0) for t in ticks])
+                last = {}  # the game's pass of each tick is the last (the attract demo's comes first)
+                for k in ticks:
+                    last[k[1]] = max(last.get(k[1], 0), k[0])
+                sel = np.array([t[1] in base[n] and t[0] == last[t[1]] for t in ticks])
+                pb = np.array([base[n].get(t[1], 0.0) for t in ticks])
                 score("current", pb[sel], yt[sel], ht[sel])
                 score(s + "*", p[sel], yt[sel], ht[sel])
     return 0
