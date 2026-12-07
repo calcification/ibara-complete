@@ -87,3 +87,17 @@ log in every column of all 39,847 frames, frame counter included. So a -nodrc re
 (macOS arm64 to Linux x86-64), where the recompiler's (run 3) was not even on the recording machine. Recording
 instructions: `-nodrc`, and note which NVRAM folder the run started from (an empty one is simplest).
 run_pipeline.py has --nodrc and --empty-nvram for such runs.
+
+## Run 4 through the pipeline: the other ship (not yet supported)
+
+run_pipeline.py --nodrc --empty-nvram made run 4's card (35,611 updates from frame 2,885) and played it: the PS2
+parts at update 1 (the player at x 75 against 90, moving 3 pixels an update against 3.5) and leaves the run at the
+first checkpoint (512). Run 4 was played with the other ship: its select-screen inputs differ from run 1's, and the
+arcade's player 1 record at update 1 (mame_rows.lua POOLS_DUMP "1 1") differs from run 1's in +0x04 (0 / 3: the ship
+or type), +0x18 / +0x1C (the speed, 0x2C000 / 0x38000), +0x08, +0x0C, +0x254, +0x25C, +0x26C and the position
+history (+0x22C..+0x248). mame_to_replay.py takes both player records of the start state from the template
+(H_PLAYERS0, 0x290 bytes each on the PS2) and writes only P2's position (format 43), so a replay is right only for the
+template's ship. Next: map the arcade record (0x280) onto the PS2's (0x290) for the fields the ship sets (compare a
+template card per ship with the arcade's record), and have the converter write them from the run (a MAME pass dumping
+the player record at the start, or the ship read from the select screen). A template card made with the other ship
+on the PS2 would also do for a first check.

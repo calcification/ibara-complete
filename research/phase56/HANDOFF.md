@@ -121,6 +121,9 @@ recompiler may not play back (below).
 
 ## Open items, roughly in order
 
+0. Ship choice in mame_to_replay.py (STATUS.md, "Run 4 through the pipeline"): run 4 used the other ship and its
+   replay parts at update 1. Quick check: a template card recorded on the PS2 with that ship. Proper fix: write the
+   ship's fields of the player record from the run.
 1. A new player 1 run from the user (ideally also a -nodrc one), through run_pipeline.py.
    Run 4 (recorded with -nodrc from an empty NVRAM folder) plays back here exactly (STATUS.md, "Run 4"):
    run_pipeline.py --nodrc --empty-nvram.
