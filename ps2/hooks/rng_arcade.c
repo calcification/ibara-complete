@@ -623,6 +623,16 @@ static const u32 part_arcade[3] = {0x00000000u, 0x0080802Du, 0x00000000u};
 #define PART_BLAST_PORT 0x0C047DD8u /* jal 0x0011F760 */
 #define PART_BLAST_BEFORE 0x8C47A868u /* lw a3,-22424(v0): enemy 0's y */
 #define PART_BLAST_AFTER 0x24050004u /* li a1,4 */
+/* A part's death (0x0018B03C: its kill stage 2, arcade 0x0C06DA30) adds 1 to its parent's +0xA5; a parent dying
+ * with +0xA5 at 2 (both its parts shot first) drops a kind-4 item beside it (0x0018AFF8, arcade 0x0C06D9EA). The
+ * arcade's add indexes the pool with r12, which this routine never sets (its caller's 0x280: the byte 0x0C288FE5, past
+ * the pool), not with the parent found in r0, so on the arcade that parent's count stays 0 and it drops no kind-4
+ * item. Run 5 Stage 2 update 10,844: slot 0's two parts died at 10,692 and 10,704; on the PS2 its death dropped a
+ * kind 4 and the item pool parted. With GAME LOGIC ARCADE the store is a nop. Replay format 56. */
+#define PART_COUNT 0x0018B0D0u
+#define PART_COUNT_PORT 0xA0A30000u   /* sb v1,0(a1): the parent's +0xA5 */
+#define PART_COUNT_BEFORE 0x24630001u /* addiu v1,v1,1 */
+#define PART_COUNT_AFTER 0x0C04A018u  /* jal 0x00128060 */
 /* A six-piece burst (0x0019F454, arcade 0x0C0900E0, an enemy's counter +0x99 reaching 8) aims piece i at
  * table[i] + rand_n(15) - 8. Both tables hold two angles (448, 64): pieces 2..5 read past them. The arcade's reads
  * (halfwords, 0x0C1C2B42 + 4i) land on its constant data, 4, 0, 0, -4; the port's (words, $gp-29968 + 4i) on its
@@ -1403,6 +1413,14 @@ void rng_arcade_frame(void)
 		if (EE_RAM(u32, PART_BLAST - 4u) == PART_BLAST_BEFORE && EE_RAM(u32, PART_BLAST + 4u) == PART_BLAST_AFTER &&
 		    EE_RAM(u32, PART_BLAST) == (arc ? PART_BLAST_PORT : 0u)) {
 			EE_RAM(u32, PART_BLAST) = arc ? 0u : PART_BLAST_PORT;
+			changed = 1;
+		}
+	}
+	{ /* a part's death leaves its parent's count (+0xA5) alone */
+		const u32 arc = on;
+		if (EE_RAM(u32, PART_COUNT - 4u) == PART_COUNT_BEFORE && EE_RAM(u32, PART_COUNT + 4u) == PART_COUNT_AFTER &&
+		    EE_RAM(u32, PART_COUNT) == (arc ? PART_COUNT_PORT : 0u)) {
+			EE_RAM(u32, PART_COUNT) = arc ? 0u : PART_COUNT_PORT;
 			changed = 1;
 		}
 	}
