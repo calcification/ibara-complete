@@ -198,6 +198,9 @@ u32 rpl_game_opts(void);
 #endif
 #define SLOWDOWN_COUNTS_BASE 0x01A00000u
 #define SLOWDOWN_COUNTS_ROWS (0x00200000u / (COST_WORDS * 2u))
+#ifndef SLOWDOWN_TRACE_COUNTS_FROM /* the first prediction stored (row 0), for the later part of a long run */
+#define SLOWDOWN_TRACE_COUNTS_FROM 0u
+#endif
 #endif
 #endif
 static u32 cost_now[COST_WORDS], cost_prev[COST_WORDS];
@@ -575,10 +578,11 @@ u32 arcade_slowdown_step(u32 native_update)
 			row[0] = (u32)scene << 24 | (EE_RAM(u32, TICK) & 0x00FFFFFFu);
 			row[1] = hold << 31 | (arcade_slowdown.cost_us & 0x7FFFFFFFu);
 #ifdef SLOWDOWN_TRACE_COUNTS /* TEST: the counts of each prediction (arcade_cost.h order), for refitting the model */
-			if (*n < SLOWDOWN_COUNTS_ROWS)
+			if (*n >= SLOWDOWN_TRACE_COUNTS_FROM && *n - SLOWDOWN_TRACE_COUNTS_FROM < SLOWDOWN_COUNTS_ROWS)
 				for (u32 i = 0; i < COST_WORDS; i++) {
 					const u32 v = i == COST_UPLOADS ? cost_now[i] >> 4 : cost_now[i];
-					((volatile u16 *)SLOWDOWN_COUNTS_BASE)[*n * COST_WORDS + i] = v < 0xFFFFu ? v : 0xFFFFu;
+					((volatile u16 *)SLOWDOWN_COUNTS_BASE)[(*n - SLOWDOWN_TRACE_COUNTS_FROM) * COST_WORDS + i] =
+						v < 0xFFFFu ? v : 0xFFFFu;
 				}
 #endif
 			*n += 1u;

@@ -72,19 +72,25 @@ def main() -> int:
     words = enum_words()
     nw = len(words)
     base, dead, terms = model(HEADER)
-    ram = load_ee(Path(args.ps2_state))
-    n, sig = struct.unpack_from("<2I", ram, sc.TRACE)
-    if sig != sc.SIGNATURE:
-        sys.exit("no SLOWDOWN_TRACE rows")
-    recs = []
-    for i in range(n):
-        w0, w1 = struct.unpack_from("<2I", ram, sc.TRACE + 16 + 8 * i)
-        recs.append(((w0 >> 24, w0 & 0xFFFFFF), w1 >> 31, (w1 & 0x7FFFFFFF) / 1000.0, i))
-    rows = (0x00200000 // (nw * 2))
-    if n > rows:  # the trace keeps the first rows; later predictions are left out
-        print(f"{n} predictions; using the first {rows}, which have counts")
-        recs, n = recs[:rows], rows
-    cnt = np.frombuffer(bytes(ram[COUNTS:COUNTS + n * nw * 2]), dtype="<u2").reshape(n, nw).astype(np.float64)
+    # PS2_STATE may be several states of the same playback, "path@FROM": built with SLOWDOWN_TRACE_COUNTS_FROM=FROM
+    states = [(p.split("@")[0], int(p.split("@")[1]) if "@" in p else 0) for p in args.ps2_state.split(",")]
+    rows = 0x00200000 // (nw * 2)
+    recs, cnt = None, None
+    for path, first in states:
+        ram = load_ee(Path(path))
+        n, sig = struct.unpack_from("<2I", ram, sc.TRACE)
+        if sig != sc.SIGNATURE:
+            sys.exit(f"{path}: no SLOWDOWN_TRACE rows")
+        if recs is None:
+            recs = []
+            for i in range(n):
+                w0, w1 = struct.unpack_from("<2I", ram, sc.TRACE + 16 + 8 * i)
+                recs.append(((w0 >> 24, w0 & 0xFFFFFF), w1 >> 31, (w1 & 0x7FFFFFFF) / 1000.0, i))
+            cnt = np.full((n, nw), np.nan)
+        k = max(0, min(rows, len(recs) - first))
+        part = np.frombuffer(bytes(ram[COUNTS:COUNTS + k * nw * 2]), dtype="<u2").reshape(k, nw).astype(np.float64)
+        cnt[first:first + k] = part
+    print(f"{len(recs)} predictions, {int((~np.isnan(cnt[:, 0])).sum())} with counts")
     cnt[:, words.index("COST_UPLOADS")] *= 16
     if (cnt == 0xFFFF).any():
         print(f"warning: {int((cnt == 0xFFFF).sum())} saturated counts", file=sys.stderr)
@@ -112,7 +118,7 @@ def main() -> int:
     p_old = base / 1e6 + X @ w_old
     traced = np.array([ps2[u][1] for u in us])
     # a row whose counts do not give back its traced prediction was overwritten (or saturated): leave it out
-    ok = np.abs(p_old - traced) < 0.05
+    ok = np.abs(np.nan_to_num(p_old, nan=1e9) - traced) < 0.05
     print(f"{len(us)} updates; {int((~ok).sum())} left out (their counts do not give the traced prediction)")
     us = [u for u, k in zip(us, ok) if k]
     X, y, y_hold, p_old = X[ok], y[ok], y_hold[ok], p_old[ok]
