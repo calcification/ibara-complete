@@ -1599,6 +1599,21 @@ static u32 gate(u32 kind, u32 arg)
 			loader_freeze = 1;
 		return answer | early;
 	}
+#ifdef RPL_XTRACE_GATES /* TEST: each playback check from update RPL_XTRACE_GATES as (update, key | real, held << 31 |
+			 * gate_i << 8 | this update's recorded count, the recorded event at gate_i) at 0x01B80010, count at 0x01B80000 */
+	{
+		static u32 n;
+		if (rpl_stat[0] >= RPL_XTRACE_GATES && n < 2000u) {
+			u32 *t = (u32 *)0x01B80010u + n * 4u;
+			const u32 c = gate_cnt[ev_nx ^ 1u];
+			t[0] = rpl_stat[0];
+			t[1] = key | real;
+			t[2] = (u32)(gate_holds && kind <= G_QUEUES) << 31 | gate_i << 8 | c;
+			t[3] = gate_i < c ? gate_ev[ev_nx ^ 1u][gate_i] : 0xFFFFu;
+			EE_RAM(u32, 0x01B80000u) = ++n;
+		}
+	}
+#endif
 	if (gate_holds && kind <= G_QUEUES)
 		return 0; /* held: the recording has not reached this update's checks yet */
 	{
