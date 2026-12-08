@@ -403,3 +403,4 @@ at these updates, each fixed in turn:
   0x00116660) and moves every attached enemy, effect and item by it in a later pass (0x00116360, called at
   0x00116E24), ended layer or not, so the last step stayed. GAME LOGIC ARCADE calls `layer_pass` there: the pass,
   then a cleared step for each layer not running.
+  Format 59 on run 5: the enemy pool matches through 85,442 (85,238 before); the bullet pool parts first, at 85,257.
