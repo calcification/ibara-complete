@@ -86,22 +86,51 @@ def read_run(path: Path):
     return rows
 
 
-def pad_current(r) -> int:
+CONTINUE_FRAMES = 30  # a run of at least this many frames at one tick is a continue screen (a slowdown holds one)
+
+
+def start_kept(rows):
+    """Per frame, whether the arcade's Start (in1 bit 0x80) goes to the PS2: a held Start counts only if it was pressed
+    on a continue screen or the update that ends it. The arcade copies Start into the player's input in play too and ignores it; the PS2 pauses
+    on it, and the paused frame has no update but takes the rank creep (run 5, update 63,874: Start tapped after a
+    continue, the PS2's rank 0x10 below the arcade's from then on)."""
+    n = len(rows)
+    cont = [False] * n
+    i = 0
+    while i < n:
+        j = i
+        while j + 1 < n and rows[j + 1]["tick"] == rows[i]["tick"] and rows[j + 1]["scene"] == rows[i]["scene"]:
+            j += 1
+        if j - i + 1 >= CONTINUE_FRAMES:
+            cont[i:j + 1] = [True] * (j - i + 1)
+        i = j + 1
+    out, keep = [], False
+    for k, r in enumerate(rows):
+        held = bool(r["in1"][0] & 0x80)
+        if held and not (k and rows[k - 1]["in1"][0] & 0x80):
+            # a new press: on a continue screen or the update that ends one (the arcade's input bytes show the press
+            # there first; the PS2 accepts it then, a frame late, format 44), or in play (dropped, held frames too)
+            keep = cont[k] or (k > 0 and cont[k - 1])
+        out.append(held and keep)
+    return out
+
+
+def pad_current(r, start=True) -> int:
     raw = ~r["port_d"] & 0x7F
     cur = raw & 0x0F
     for arc, pad in PAD_BUTTONS:
         if raw & arc:
             cur |= pad
-    if r["in1"][0] & 0x80:  # Start, only where the arcade took it (the PS2 pauses on a Start the arcade ignores)
+    if start and r["in1"][0] & 0x80:  # Start where the arcade took it (start_kept)
         cur |= 0x2000
     return cur
 
 
-def pad_blocks(rows):
+def pad_blocks(rows, kept=None):
     """The pad block's (current, pressed, repeat) for port 0 at every frame."""
     out, prev, count = [], 0, [-1] * 8
-    for r in rows:
-        cur = pad_current(r)
+    for k, r in enumerate(rows):
+        cur = pad_current(r, kept[k] if kept is not None else True)
         rep = 0
         for b in range(8):
             if cur >> b & 1:
@@ -261,7 +290,8 @@ def read_gates(path: Path, frames: int):
 
 def convert(rows, template: bytes, limit=None, gate_calls=None, textures=None, p2pos=None, frames0=None, players=None,
             p1start=None, camera0=None, residue=None):
-    blocks = pad_blocks(rows)
+    kept = start_kept(rows)
+    blocks = pad_blocks(rows, kept)
     first = next(i for i in range(1, len(rows)) if rows[i - 1]["scene"] == 2 and rows[i]["scene"] == 2
                  and rows[i]["tick"] != rows[i - 1]["tick"])
     start = rows[first - 1]  # the state at the start of the first Stage 1 update
@@ -289,7 +319,7 @@ def convert(rows, template: bytes, limit=None, gate_calls=None, textures=None, p
         check = None
         if u and u % CHECK_EVERY == 0:
             check = (before["score"], before["seed"], before["scene"] << 24 | (before["tick"] & 0xFFFFFF))
-        b = rows[i]["in1"]
+        b = rows[i]["in1"] if kept[i] else bytes(x & 0x7F for x in rows[i]["in1"])
         f = [*blocks[i], 0, 0, 0, word(b[0]), word(b[1]), word(b[2]), word(b[3]), word(b[0]), 0, 0, 0, 0, 0]
         delta = (before["rank"] - rank_prev) & 0xFFFFFFFF
         f += [delta & 0xFFFF, delta >> 16, 0]

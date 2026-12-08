@@ -384,3 +384,13 @@ at these updates, each fixed in turn:
   48); the residue (patcher `grid_residue`, tag IBARA-GRID-07, mame_rows.lua's `# residue` line, the replay header)
   grows from 936 to 1,320 bytes. A `# residue` line from before format 58 is refused: run mame_rows.lua again
   (`ROWS_STOP_AT=2` reaches it in a minute).
+- **63,874 (Stage 6), converter only.** Rank fell 0x10 more on the PS2 and stayed lower (rows otherwise equal to
+  85,239). A MAME watchpoint on rank (0x0C27DFF8) shows one creep step per update (0x0C060360) and one per frame of
+  the continue screen; a PS2 frame trace (RPL_XTRACE_FRAMES) shows update 63,874 taking two frames, both with a
+  creep step. Neither a loader hold (hold_rank unchanged) nor the disc wait ($gp-28080) nor a SLOWDOWN ARCADE hold:
+  the player tapped Start in play, seven updates after a continue. The arcade copies Start into the player's input
+  byte and ignores it; the converter passed it on, the PS2 opened its pause, and the playback closed it (rpl_pause_menu)
+  after the frame had lost its update but before its creep. The converter now passes a Start only when it is pressed
+  on a continue screen (a run of 30 or more frames at one tick) or in the update that ends one, where the arcade's
+  input bytes first show it and the PS2 accepts it (format 44); a press in play is dropped with its held frames.
+  Runs 1 and 4 have no such press (only the two before Stage 1, which the replay does not carry).
