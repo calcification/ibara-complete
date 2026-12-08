@@ -7,13 +7,16 @@ then STATUS.md (every finding, in order, with the evidence) and README.md (how r
 
 | Run | What | Updates | State |
 | --- | --- | ---: | --- |
-| run 1 | Stage 1–3, type A, recompiler on | 29,927 | to the end at format 51 (items' +0x40 at rank 0x10 left, documented) |
-| run 4 | Stage 1–4, type D, `-nodrc`, empty NVRAM | 35,611 | to the end at format 55 |
+| run 1 | Stage 1–3, type A, recompiler on | 29,927 | to the end at format 61 (rank 0x10 from 26,011 in free-rank traces and the items' +0x40 after it, documented) |
+| run 4 | Stage 1–4, type D, `-nodrc`, empty NVRAM | 35,611 | to the end at format 61: every row column and every pool |
 | run 5 | Stage 1 to the ending, type D, `-nodrc`, empty NVRAM, 13 continues, 677,039 | 88,655 | **to the end at format 61**: every row column and every pool (players, both shot lists, enemies, bullets, items, effects) at every update compared |
 
 Run 5's only leftover: the players pool on some continues' own update (the two machines sample either side of the
-press: not a game difference). Runs 1 and 4 have not been replayed since format 55 / 51: reconvert them at the current
-format and check they still play to the end (run 4's `# residue` line must be remade, `ROWS_STOP_AT=2`).
+press: not a game difference). All three runs were reconverted and replayed at format 61 (2026-12-08). Their
+working folders: `$S/run5`, `$S/run4` (run file `$S/p57/run4.txt`, `$S/p57/inp/nodrc1.inp`, `--players-from
+$S/p57/typeD_ecc.ps2 --nodrc --empty-nvram`), `$S/run1w` (`$S/p56/run1.txt`, `$S/p56/inp/run1.inp`, `--frames0 1190
+--nvram $S/run1/nv0`, recompiler on); template `$S/card2/N1.card`. An arcade pools file made before shotsc was
+traced (13 columns, not 15) reads shotsc as empty: remake it with mame_rows.lua.
 
 ## The method in one paragraph
 
@@ -231,7 +234,6 @@ release. Then:
 
 ## Open items, roughly in order
 
-1. Reconvert runs 1 and 4 at the current format; check they play to the end.
-2. The converter for every case (above), with the user's feature runs.
-3. Player 2 support (run 3).
-4. The rank 0x10 creep (only if RANK ARCADE's live rank matters).
+1. The converter for every case (above), with the user's feature runs.
+2. Player 2 support (run 3).
+3. The rank 0x10 creep (only if RANK ARCADE's live rank matters).

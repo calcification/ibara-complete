@@ -466,3 +466,13 @@ counted there) holds; every dump pair on hand (updates 5,921, 12,962..12,965, 21
   MAME has saved into gives another attract demo and other bytes) has 92 of the 256 records nonzero, slot 1 at
   0x0400 / 0x0008, the arcade's start.
 
+## Runs 1 and 4 at format 61
+
+Both reconverted (new `# residue` lines, 2,344 bytes; run 1's arcade rows, pools, gates and textures remade with
+today's scripts) and replayed to the end (2026-12-08). Run 4: every row column and all seven pools match at all
+35,611 updates except the players pool at its four continues' own updates (15,877, 18,847, 22,123, 24,827). Its old
+arcade pools file had six pools (made before shotsc was traced), which reads as an empty shotsc: remade. Run 1: as
+before format 61, the free-rank trace's rank is 0x10 lower from 26,011 (the long pass at a death, above) and the
+items differ from 26,018 to 26,960 with it; everything else matches, the players pool apart from 16,009, 19,119
+and 26,011 (sampling).
+
