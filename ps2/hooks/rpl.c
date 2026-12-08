@@ -76,7 +76,7 @@ static const u32 pool_def[7][3] = { /* base, stride, records: players, shotsb, e
 /* tools/pool_state.py FIELDS: the PS2 offset | layout << 12 (0: the word; 1: its bytes swapped; 2: its halves
  * swapped), 0xFFFF ends a list */
 static const u16 pool_fields[7][16] = {
-	/* players */ {0x008, 0x010, 0x014, 0x22C, 0x2268, 0x126C, 0x280, 0xFFFF},
+	/* players */ {0x008, 0x010, 0x014, 0x22C, 0x1268, 0x126C, 0x280, 0xFFFF},
 	/* shotsb */ {0x000, 0x004, 0x008, 0x00C, 0x010, 0x014, 0x018, 0x01C, 0x020, 0x202C, 0xFFFF},
 	/* enemies */ {0x004, 0x008, 0x024, 0x028, 0x1098, 0x109C, 0xFFFF},
 	/* bullets */ {0x000, 0x004, 0x008, 0x010, 0x028, 0x02C, 0x030, 0x034, 0xFFFF},
@@ -138,6 +138,24 @@ static void trace_pools(u32 u)
 		for (p = 0; p < 6u; p++)
 			for (k = 0; k < pool_def[p][1] * pool_def[p][2] / 4u; k++)
 				*d++ = EE_RAM(u32, pool_def[p][0] + 4u * k);
+	}
+#endif
+#ifdef RPL_XTRACE_POOLS_SHOTSC_AT
+	/* TEST: the seventh pool (shotsc, 0x5000 bytes) whole at updates SHOTSC_AT and SHOTSC_AT + 1, after the AT blocks:
+	 * at 0x01B75000 + b * 0x5010 (the update, the tick, two spare words, the records), for tools/pool_state.py detail */
+	{
+		u32 b2;
+		for (b2 = 0; b2 < 2u; b2++) {
+			volatile u32 *d = (volatile u32 *)(0x01B75000u + b2 * 0x5010u);
+			u32 k;
+			if (u != RPL_XTRACE_POOLS_SHOTSC_AT + b2)
+				continue;
+			d[0] = u;
+			d[1] = EE_RAM(u32, TICK) & 0xFFFFFFu;
+			d += 4;
+			for (k = 0; k < pool_def[6][1] * pool_def[6][2] / 4u; k++)
+				*d++ = EE_RAM(u32, pool_def[6][0] + 4u * k);
+		}
 	}
 #endif
 }

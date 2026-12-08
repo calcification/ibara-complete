@@ -60,7 +60,7 @@ POOLS = [  # name, PS2 base, PS2 stride, arcade base, arcade stride, records
 AT_POOLS = 6  # the pools a RPL_XTRACE_POOLS_AT block copies (not shotsc)
 KINDS = "wbh"
 FIELDS = {  # PS2 offset:arcade offset:layout
-    "players": "8:8:w 10:10:w 14:14:w 22c:22c:w 268:260:h 26c:264:b 280:270:w",
+    "players": "8:8:w 10:10:w 14:14:w 22c:22c:w 268:260:b 26c:264:b 280:270:w",
     "shotsb": "0:0:w 4:4:w 8:8:w c:c:w 10:10:w 14:14:w 18:18:w 1c:1c:w 20:20:w 2c:2c:h",
     "enemies": "4:4:w 8:8:w 24:24:w 28:28:w 98:98:b 9c:9c:b",
     "bullets": "0:0:w 4:4:w 8:8:w 10:10:w 28:28:w 2c:2c:w 30:30:w 34:34:w",
@@ -70,7 +70,7 @@ FIELDS = {  # PS2 offset:arcade offset:layout
 }
 ALL_FIELDS = {  # every field that held the same value on both machines in the discovery samples
     "players": "8:8:w 10:10:w 14:14:w 22c:22c:w 230:230:w 234:234:w 238:238:w 23c:23c:w 240:240:w 244:244:w "
-               "248:248:w 268:260:h 26c:264:b 280:270:w",
+               "248:248:w 268:260:b 26c:264:b 280:270:w",
     "shotsb": FIELDS["shotsb"],
     "enemies": "4:4:w 8:8:w c:c:w 24:24:w 28:28:w 2c:2c:w 30:30:w 38:38:w 40:40:w 44:44:w 48:48:w 50:50:w "
                "98:98:b 9c:9c:b",
@@ -113,6 +113,7 @@ def record_hash(slot, values):
 
 
 DUMP_AT, DUMP_STRIDE = 0x01B00000, 0x1D400
+SHOTSC_AT, SHOTSC_STRIDE = 0x01B75000, 0x5010  # RPL_XTRACE_POOLS_SHOTSC_AT
 
 
 def dump_bases(block):
@@ -236,6 +237,22 @@ def detail(a):
                 print(f"  {name}: {len(ps)} / {len(ar)} live, {len(bad)} differ (PS2/arcade at the PS2's offsets; ~ a field"
                       " outside the fingerprint)")
                 print("\n".join(bad[:a.show]))
+    for k in range(2):  # RPL_XTRACE_POOLS_SHOTSC_AT: shotsc whole at two updates
+        block = SHOTSC_AT + k * SHOTSC_STRIDE
+        u, tick = struct.unpack_from("<2I", ram, block)
+        if not u and not tick:
+            continue
+        if tick not in dump or "shotsc" not in dump[tick]:
+            print(f"update {u} (tick {tick}): shotsc not in the arcade dump")
+            continue
+        ps, ar = ps2_records(ram, "shotsc", block + 16, True), arcade_records(dump[tick]["shotsc"], "shotsc", True)
+        print(f"update {u} (tick {tick})")
+        bad = []
+        for s in sorted(set(ps) | set(ar)):
+            if s not in ps or s not in ar:
+                bad.append(f"    slot {s}: live on {'the PS2' if s in ps else 'the arcade'} only")
+        print(f"  shotsc: {len(ps)} / {len(ar)} live" + ("" if bad else ", the same slots"))
+        print("\n".join(bad[:a.show]))
     return 0
 
 
