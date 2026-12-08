@@ -188,8 +188,9 @@ Run 5's tick0 is 320 (update = tick − 320); run 1's 322. Arcade dumps and watc
 
 The user will record runs that feature: player 1 and player 2, two players at once, every ship type, every option
 formation, the secret extends, boss milking (long boss fights), and anything else unusual. What the converter does
-now: player 1 or player 2 alone (`--side`, else detected; run 6 is the side 2 check, STATUS.md "Run 6"); ship by
-the buttons held at Start and at continues; KEY CONFIG; continues and late credits; Start only on continue screens.
+now: player 1 or player 2 alone (`--side`, else detected; runs 6 and 7, STATUS.md); any fighter type from any
+template (the ship word comes from the arcade's start record; types A, C and D checked); ship by the buttons held
+at Start and at continues; KEY CONFIG; continues and late credits; Start only on continue screens.
 To add:
 - Two players at once: both sides' inputs, a join's ship choice and its residue (the absent player's record is
   cleared only for one-player games: CLEAR_P2 in arcade_sync.lua).

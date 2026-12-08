@@ -495,3 +495,18 @@ Runs 1, 4 and 5 reconvert byte-identical. Run 6 plays all 13,202 updates (25 che
 enemies, bullets, types, rank and scroll match at every update, and all seven pools match except the players pool
 at the continues' own updates (7,166 and 9,362), as with runs 1, 4 and 5. replay_check counts 68 loader gates as
 unmatched, as with runs 1 and 4. The first replay, made with the template's speed, parted at update 41 (y).
+
+## Run 7: player 2, type C (no format change)
+
+Run 7: type C on side 2, `-nodrc`, empty NVRAM, three continues, 27,477 frames. mame_to_replay.py now takes the
+ship word (+0x04, side * 4 + type) from the arcade's start record with the other start fields: the type A (N1) and
+type D template records differ only there and in fields already taken from the arcade (+0x0C, +0x18, +0x1C), so
+`--players-from` is no longer needed for any type. Runs 1, 4, 5 and 6 reconvert byte-identical with or without it.
+
+Run 7 plays all 22,630 updates (44 checks, no divergence): every row column matches at every update, and all seven
+pools match except the players pool at the three continues' own updates (6,698, 17,926, 19,866). The PS2 pool trace
+held updates 809 on only (its ring of 8,192 updates had wrapped before the first savestate poll), so the pools were
+not compared for 1..808; the rows were. replay_check counts 124 loader gates as unmatched, as with the other runs.
+
+Note for the pipeline: stopping it during the arcade stage leaves a short gates.txt that the next run reuses ("the
+gate log follows the run to frame N"): delete the work folder's arcade outputs before running again.
