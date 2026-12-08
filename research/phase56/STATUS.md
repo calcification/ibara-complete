@@ -358,7 +358,7 @@ python3 research/phase56/cost_study.py $F --train run1,wlong,bond0,... --test ru
 research/phase56/stage6_route.sh NAME SIDE RANK   # a Stage 6 fixture route (research/phase22/cv1000_stage6.lua, IBARA_POST_RELEASE=600)
 ```
 
-## Run 5: Type D, empty NVRAM, -nodrc (formats 56, 57, 58)
+## Run 5: Type D, empty NVRAM, -nodrc (formats 56 to 60)
 
 The user's fifth run: ship type D (shot and bomb held at Start and at each continue), recorded with `-nodrc` from an
 empty NVRAM folder, Stage 1 to the ending in 95,958 frames, about 13 continues, 677,039 points. All its frames play
@@ -404,3 +404,21 @@ at these updates, each fixed in turn:
   0x00116E24), ended layer or not, so the last step stayed. GAME LOGIC ARCADE calls `layer_pass` there: the pass,
   then a cleared step for each layer not running.
   Format 59 on run 5: the enemy pool matches through 85,442 (85,238 before); the bullet pool parts first, at 85,257.
+- **85,257 (Stage 6 boss), format 60.** Three bullets took angle index 0 and 8 on the PS2 and 0x1B on the arcade.
+  A MAME breakpoint on the bullet spawn (0x0C0A81B0, `$S/lua/bpspawn.lua`, ticks 85,575..85,576: a spawn's writes
+  land a tick before the update's dump label) gives the caller 0x0C09FF84 and r7 = 0xD8: the angle is the +0x8A of
+  the child's parent. The kind-0 children of a pair (0x0C09F920, port 0x00163140) copy their parent's +0x86 into
+  +0x8A each update (0x0C09FBD0, port 0x00162790), parent = 0x0C0A03F0 (port 0x00127F80: +0x7C, the IDs at +0x82
+  must match). On the PS2 the copy never ran: the children's +0x7C was 0 where the arcade has 0x5B (the spawner,
+  slot 91, a kind-2 whose +0x86 turns). A watchpoint on child 1's +0x7C shows the arcade storing the spawner's slot
+  (r4); the port turns the spawner's address into a slot (t0) and divides by 180 again (0x00163290 `srl a3,a0,7`
+  after a second multiply), so any spawner below slot 180 reads as slot 0. GAME LOGIC ARCADE stores t0
+  (`move a3,t0`). The other site with the same double divide (0x001989A8) leaves the second quotient dead. The
+  enemies' +0x82 IDs differ by a constant on every record (0x0E59 against 0xEDEB): the counter's start, harmless,
+  as the lookup compares a child with its parent on one machine.
+
+**Run 5 at format 60 plays all 88,655 updates in step with the arcade** (2026-12-08): every row column (seed, scene,
+tick, x, y, score, enemies, bullets, types, rank, scroll) matches throughout; the shot, enemy, bullet, item and
+effect pools match at every update compared. Left: the players pool's fingerprint (13 single updates, each a
+continue's own update, sampled either side of the press; and five stretches, below) and shotsc's at 12,964..13,142.
+
