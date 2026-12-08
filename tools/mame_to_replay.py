@@ -383,7 +383,9 @@ def convert(rows, template: bytes, limit=None, gate_calls=None, textures=None, p
         # its position and its history
         # and its speed +0x18 / +0x1C (per ship word, side * 4 + type: side 2's are slower, 0x28000 for type D
         # against side 1's 0x38000, run 6)
-        for off in (0x08, 0x0C, 0x10, 0x14, 0x18, 0x1C, *range(0x22C, 0x24C, 4)):
+        # and its ship word +0x04 (side * 4 + type, the same on both machines; the type A and type D templates'
+        # records differ only there and in fields written here, so any template serves any type: run 7, type C)
+        for off in (0x04, 0x08, 0x0C, 0x10, 0x14, 0x18, 0x1C, *range(0x22C, 0x24C, 4)):
             struct.pack_into("<I", h, base + off, p1start[off // 4])
         # the shot level, bomb stock and pieces (+0x254..+0x257, the PS2's +0x25B..+0x25E): the arcade's join clears
         # them and adds 20 pieces only with its attract flag 0x0C21CA15 set (run 1 was coined in the demo and starts
