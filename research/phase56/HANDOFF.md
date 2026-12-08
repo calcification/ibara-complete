@@ -188,10 +188,9 @@ Run 5's tick0 is 320 (update = tick − 320); run 1's 322. Arcade dumps and watc
 
 The user will record runs that feature: player 1 and player 2, two players at once, every ship type, every option
 formation, the secret extends, boss milking (long boss fights), and anything else unusual. What the converter does
-now: player 1 only; ship by the buttons held at Start and at continues; KEY CONFIG; continues and late credits; Start
-only on continue screens. To add:
-- Player 2 (run 3 was recorded on side 2): a player 2 template card, the start side in the header (H_START_SIDE),
-  side 2 inputs in the stream, mame_rows.lua's player record for side 2.
+now: player 1 or player 2 alone (`--side`, else detected; run 6 is the side 2 check, STATUS.md "Run 6"); ship by
+the buttons held at Start and at continues; KEY CONFIG; continues and late credits; Start only on continue screens.
+To add:
 - Two players at once: both sides' inputs, a join's ship choice and its residue (the absent player's record is
   cleared only for one-player games: CLEAR_P2 in arcade_sync.lua).
 - Each type / formation: one short run each; check the player record at the first update (pool_state raw players).
@@ -234,6 +233,5 @@ release. Then:
 
 ## Open items, roughly in order
 
-1. The converter for every case (above), with the user's feature runs.
-2. Player 2 support (run 3).
-3. The rank 0x10 creep (only if RANK ARCADE's live rank matters).
+1. The converter for every case (above), with the user's feature runs. Player 2 alone is done (run 6).
+2. The rank 0x10 creep (only if RANK ARCADE's live rank matters).

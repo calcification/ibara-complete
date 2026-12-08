@@ -10,7 +10,9 @@
 -- Columns: update seed scene tick x y score enemies bullets enemy_type_sum rank(hex) lives script(hex) clock refresh
 --
 -- The header's "# p1start" line is player 1's record (0x280 bytes, words) at the start of the first update: the
--- position and its history that tools/mame_to_replay.py --arcade-start writes into the replay's start state. "# camera0"
+-- position and its history that tools/mame_to_replay.py --arcade-start writes into the replay's start state; "# p2start"
+-- player 2's (a side 2 run starts from it; the rows' x, y, score and lives follow player 2 when only player 2 is in at
+-- the start). "# camera0"
 -- is the camera then; "# residue" the slot bytes no spawn clears (bullets +0x51, list-B shots +0x30, enemies +0x98,
 -- P2's position, enemies +0x86 and +0x8A, the 0x50 shots' +0x4C and +0x4E as halfwords; hex, in apply_kuro_patch.py grid_residue's order), which a coin after the
 -- attract demo has from the demo, not the boot (run 4).
@@ -83,6 +85,7 @@ local function pools_row(n)
   return text, dump
 end
 local refresh, base, last, prev_scene, prev_tick = 0, nil, nil, nil, nil
+local ROWP = P1  -- the player the rows follow: player 2's record when only player 2 is in at the start (a side 2 run)
 
 local function row(n)
   local en, ty, bu = 0, 0, 0
@@ -94,8 +97,8 @@ local function row(n)
     if sp:read_u32(BULLETS + k * 0x54) & 0x80000000 ~= 0 then bu = bu + 1 end
   end
   local r = {n = n, seed = sp:read_u32(SEED), row = string.format("%d %08x %d %d %d %d %d %d %d %d %x %d %08x %d %d\n", n, sp:read_u32(SEED),
-    sp:read_u8(SCENE), sp:read_u32(LOGIC), sp:read_u32(P1 + 0x10) >> 16, sp:read_u32(P1 + 0x14) >> 16,
-    sp:read_u32(P1 + SCORE), en, bu, ty, sp:read_u32(RANK), sp:read_u8(P1 + LIVES), sp:read_u32(SCRIPT),
+    sp:read_u8(SCENE), sp:read_u32(LOGIC), sp:read_u32(ROWP + 0x10) >> 16, sp:read_u32(ROWP + 0x14) >> 16,
+    sp:read_u32(ROWP + SCORE), en, bu, ty, sp:read_u32(RANK), sp:read_u8(ROWP + LIVES), sp:read_u32(SCRIPT),
     sp:read_i16(CLOCK), refresh)}
   if pools_out then r.pools, r.dump = pools_row(n) end
   return r
@@ -114,6 +117,7 @@ end
 local at_end = os.getenv("ROWS_AT_END") == "1"
 local pending
 
+local p2_prev  -- player 2's record then ('# p2start': a side 2 run's start state)
 local p1_prev  -- player 1's record (0x280 bytes as words) at the end of the frame before: the start state
 local camera_prev  -- the camera scroll (0x0C3929E0, PS2 0x00338DD4) then: ground enemies are placed against it
 local residue_prev  -- the slot bytes no spawn clears, in apply_kuro_patch.py grid_residue's order (after its grid masks)
@@ -134,8 +138,10 @@ emu.register_frame_done(function()
     -- the replay starts at the first update that begins in Stage 1 (rpl.c game_start): the previous frame's state
     if prev_scene == 2 and scene == 2 and tick ~= prev_tick then
       base = prev_tick
+      if sp:read_u32(P1) & 0x80000000 == 0 and sp:read_u32(P1 + 0x280) & 0x80000000 ~= 0 then ROWP = P1 + 0x280 end
       out:write(string.format("# start refresh %d tick %d%s\n", refresh - 1, base, at_end and " rows at end" or ""))
       if p1_prev then out:write("# p1start ", p1_prev, "\n") end
+      if p2_prev then out:write("# p2start ", p2_prev, "\n") end
       if camera_prev then out:write(string.format("# camera0 %08x\n", camera_prev)) end
       if residue_prev then out:write("# residue ", residue_prev, "\n") end
       last = tick
@@ -156,6 +162,9 @@ emu.register_frame_done(function()
     local w = {}
     for o = 0, 0x27C, 4 do w[#w + 1] = string.format("%08x", sp:read_u32(P1 + o)) end
     p1_prev = table.concat(w, " ")
+    w = {}
+    for o = 0, 0x27C, 4 do w[#w + 1] = string.format("%08x", sp:read_u32(P1 + 0x280 + o)) end
+    p2_prev = table.concat(w, " ")
     camera_prev = sp:read_u32(0x0C3929E0)
     residue_prev = residue()
   end

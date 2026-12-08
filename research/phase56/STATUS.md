@@ -476,3 +476,22 @@ before format 61, the free-rank trace's rank is 0x10 lower from 26,011 (the long
 items differ from 26,018 to 26,960 with it; everything else matches, the players pool apart from 16,009, 19,119
 and 26,011 (sampling).
 
+
+## Run 6: player 2 (no format change)
+
+Run 6 is the user's first player 2 run: type D on side 2, `-nodrc`, empty NVRAM, two continues (frames 10,280 and
+12,698), ending in Stage 2. mame_to_replay.py now converts side 2 runs (format 61, nothing replay-visible changed):
+- `--side {1,2}`, else taken from the `# p1start` / `# p2start` lines' active bits, else from the scores; the
+  header's start side (H_START_SIDE) says which.
+- Side 2's inputs go in stream fields 3-5 (port 1 pad block) and 11-15 (P2 input words); P1's are zero.
+- Header players0: the P2 record is built from the template's P1 record (ship word 4 + type, P2's colour at
+  +0x288) and then given the arcade's own P2 start fields (`# p2start`, new in mame_rows.lua): position, speed
+  (+0x18/+0x1C: the PS2's speed table gives side 2 slower speeds, 0x28000 for type D, which the template's side 1
+  0x38000 does not), and the +0x22C..+0x24B and +0x25B fields. The P1 record is zeroed apart from the arcade's idle
+  P1 position.
+- mame_rows.lua: the rows (x, y, score, lives) follow P2 when P1 is not active and P2 is.
+
+Runs 1, 4 and 5 reconvert byte-identical. Run 6 plays all 13,202 updates (25 checks, no divergence): x, y, score,
+enemies, bullets, types, rank and scroll match at every update, and all seven pools match except the players pool
+at the continues' own updates (7,166 and 9,362), as with runs 1, 4 and 5. replay_check counts 68 loader gates as
+unmatched, as with runs 1 and 4. The first replay, made with the template's speed, parted at update 41 (y).

@@ -65,6 +65,7 @@ DEFAULT_KEYS = (0, 0, 2, 1, 0, 0, 0, 0, 3, 4, 2, 1, 0, 0, 0, 4, 0, 0, 2, 1, 0, 0
 H_CAMERA0 = 2392  # format 4: the camera scroll at the start (rpl.c camera0)
 H_PLAYERS0 = 96  # 2 x 0x290: the start state a playback writes over both player records
 P2_POS = H_PLAYERS0 + 0x290 + 0x10  # P2's +0x10 / +0x14, its position
+P2_COLOUR = 0x00C8C8FF  # player 2's record +0x288 (player 1's 0x00FFC8C8), from a PS2 recording on side 2
 REPEAT_DELAY, REPEAT_RATE = 17, 5
 # arcade PORT_D button -> pad block bit: the PS2 mapper (0x00112A80) reads the pad bits 0x80, 0x40, 0x10, 0x20, ... through
 # KEY CONFIG (0x004E4FD0, the header's DEFAULT_KEYS: 0, 0, 2, 1) into 0x10 shot, 0x20 bomb; button 3 (0x40 on the
@@ -91,7 +92,7 @@ def read_run(path: Path):
 CONTINUE_FRAMES = 30  # a run of at least this many frames at one tick is a continue screen (a slowdown holds one)
 
 
-def start_kept(rows):
+def start_kept(rows, side=0):
     """Per frame, whether the arcade's Start (in1 bit 0x80) goes to the PS2: a held Start counts only if it was pressed
     on a continue screen or the update that ends it. The arcade copies Start into the player's input in play too and ignores it; the PS2 pauses
     on it, and the paused frame has no update but takes the rank creep (run 5, update 63,874: Start tapped after a
@@ -106,10 +107,10 @@ def start_kept(rows):
         if j - i + 1 >= CONTINUE_FRAMES:
             cont[i:j + 1] = [True] * (j - i + 1)
         i = j + 1
-    out, keep = [], False
+    out, keep, inp = [], False, "in2" if side else "in1"
     for k, r in enumerate(rows):
-        held = bool(r["in1"][0] & 0x80)
-        if held and not (k and rows[k - 1]["in1"][0] & 0x80):
+        held = bool(r[inp][0] & 0x80)
+        if held and not (k and rows[k - 1][inp][0] & 0x80):
             # a new press: on a continue screen or the update that ends one (the arcade's input bytes show the press
             # there first; the PS2 accepts it then, a frame late, format 44), or in play (dropped, held frames too)
             keep = cont[k] or (k > 0 and cont[k - 1])
@@ -117,22 +118,22 @@ def start_kept(rows):
     return out
 
 
-def pad_current(r, start=True) -> int:
-    raw = ~r["port_d"] & 0x7F
+def pad_current(r, start=True, side=0) -> int:
+    raw = ~(r["port_l"] if side else r["port_d"]) & 0x7F  # PORT_L: player 2's directions and buttons
     cur = raw & 0x0F
     for arc, pad in PAD_BUTTONS:
         if raw & arc:
             cur |= pad
-    if start and r["in1"][0] & 0x80:  # Start where the arcade took it (start_kept)
+    if start and r["in2" if side else "in1"][0] & 0x80:  # Start where the arcade took it (start_kept)
         cur |= 0x2000
     return cur
 
 
-def pad_blocks(rows, kept=None):
-    """The pad block's (current, pressed, repeat) for port 0 at every frame."""
+def pad_blocks(rows, kept=None, side=0):
+    """The pad block's (current, pressed, repeat) for the side's port at every frame."""
     out, prev, count = [], 0, [-1] * 8
     for k, r in enumerate(rows):
-        cur = pad_current(r, kept[k] if kept is not None else True)
+        cur = pad_current(r, kept[k] if kept is not None else True, side)
         rep = 0
         for b in range(8):
             if cur >> b & 1:
@@ -291,9 +292,10 @@ def read_gates(path: Path, frames: int):
 
 
 def convert(rows, template: bytes, limit=None, gate_calls=None, textures=None, p2pos=None, frames0=None, players=None,
-            p1start=None, camera0=None, residue=None):
-    kept = start_kept(rows)
-    blocks = pad_blocks(rows, kept)
+            p1start=None, camera0=None, residue=None, side=0, p2start=None):
+    kept = start_kept(rows, side)
+    blocks = pad_blocks(rows, kept, side)
+    inp = "in2" if side else "in1"
     first = next(i for i in range(1, len(rows)) if rows[i - 1]["scene"] == 2 and rows[i]["scene"] == 2
                  and rows[i]["tick"] != rows[i - 1]["tick"])
     start = rows[first - 1]  # the state at the start of the first Stage 1 update
@@ -317,12 +319,14 @@ def convert(rows, template: bytes, limit=None, gate_calls=None, textures=None, p
             tex = tex_events.get(u, [])
             if len(tex) > 128:
                 raise ValueError(f"update {u}: {len(tex)} texture events (rpl.c holds 128)")
-        gaps = gap_runs([(*blocks[k], 0, 0, 0) for k in range(last + 1, i)])
+        gaps = gap_runs([(0, 0, 0, *blocks[k]) if side else (*blocks[k], 0, 0, 0) for k in range(last + 1, i)])
         check = None
         if u and u % CHECK_EVERY == 0:
             check = (before["score"], before["seed"], before["scene"] << 24 | (before["tick"] & 0xFFFFFF))
-        b = rows[i]["in1"] if kept[i] else bytes(x & 0x7F for x in rows[i]["in1"])
-        f = [*blocks[i], 0, 0, 0, word(b[0]), word(b[1]), word(b[2]), word(b[3]), word(b[0]), 0, 0, 0, 0, 0]
+        b = rows[i][inp] if kept[i] else bytes(x & 0x7F for x in rows[i][inp])
+        words = [word(b[0]), word(b[1]), word(b[2]), word(b[3]), word(b[0])]
+        # pad blocks of ports 0 and 1, then players 1 and 2's input words: the side's own, the other's zero
+        f = [0, 0, 0, *blocks[i], 0, 0, 0, 0, 0, *words] if side else [*blocks[i], 0, 0, 0, *words, 0, 0, 0, 0, 0]
         delta = (before["rank"] - rank_prev) & 0xFFFFFFFF
         f += [delta & 0xFFFF, delta >> 16, 0]
         rank_prev = before["rank"]
@@ -343,6 +347,7 @@ def convert(rows, template: bytes, limit=None, gate_calls=None, textures=None, p
     struct.pack_into("<I", h, 12, HEAD_SIZE)
     if struct.unpack_from("<I", h, H_MODE)[0] != 0 or struct.unpack_from("<I", h, H_START_SIDE)[0] != 0:
         raise ValueError("the template must be an Arcade-mode replay started on side 1")
+    struct.pack_into("<I", h, H_START_SIDE, side)
     struct.pack_into("<I", h, H_VERSION, FORMAT)
     struct.pack_into("<I", h, H_LENGTH, len(s.out))
     struct.pack_into("<I", h, H_UPDATES, len(updates))
@@ -359,15 +364,31 @@ def convert(rows, template: bytes, limit=None, gate_calls=None, textures=None, p
     struct.pack_into("<I", h, H_GAME_OPTS, 7)  # GAME LOGIC and SLOWDOWN: ARCADE
     if players is not None:  # the start state's player records from another replay (the run's fighter type)
         h[H_PLAYERS0:H_PLAYERS0 + len(players)] = players
+    if side:  # a side 2 run: player 2's record is the side 1 template's player 1, on side 2 (the ship word side * 4 +
+        # type, the colour +0x288 as a PS2 recording on side 2 has it: $S/sync/M1.card); player 1 stays out (zero)
+        rec = bytearray(h[H_PLAYERS0:H_PLAYERS0 + 0x290])
+        struct.pack_into("<I", rec, 0x04, 4 + (struct.unpack_from("<I", rec, 0x04)[0] & 3))
+        struct.pack_into("<I", rec, 0x288, P2_COLOUR)
+        h[H_PLAYERS0:H_PLAYERS0 + 0x290] = bytes(0x290)
+        h[H_PLAYERS0 + 0x290:H_PLAYERS0 + 0x520] = rec
+    if side:  # the arcade's player 2 at the start into the PS2's (below, as player 1's in a side 1 run); player 1's
+        # position as the boot left it on the arcade (turrets that switch to the absent player aim at it: format 43)
+        if p1start is not None:
+            struct.pack_into("<2I", h, H_PLAYERS0 + 0x10, p1start[4], p1start[5])
+        p1start, base = p2start, H_PLAYERS0 + 0x290
+    else:
+        base = H_PLAYERS0
     if p1start is not None:  # the arcade's player 1 at the start (mame_rows.lua p1start): its entry counters +0x08 /
         # +0x0C (9 / 0 on the arcade, 5 / 2 in a PS2 recording: the player record parted for updates 1..7 of run 4),
         # its position and its history
-        for off in (0x08, 0x0C, 0x10, 0x14, *range(0x22C, 0x24C, 4)):
-            struct.pack_into("<I", h, H_PLAYERS0 + off, p1start[off // 4])
+        # and its speed +0x18 / +0x1C (per ship word, side * 4 + type: side 2's are slower, 0x28000 for type D
+        # against side 1's 0x38000, run 6)
+        for off in (0x08, 0x0C, 0x10, 0x14, 0x18, 0x1C, *range(0x22C, 0x24C, 4)):
+            struct.pack_into("<I", h, base + off, p1start[off // 4])
         # the shot level, bomb stock and pieces (+0x254..+0x257, the PS2's +0x25B..+0x25E): the arcade's join clears
         # them and adds 20 pieces only with its attract flag 0x0C21CA15 set (run 1 was coined in the demo and starts
         # with 20, run 4 with none); a PS2 recording's set-up always added 20 (format 54)
-        h[H_PLAYERS0 + 0x25B:H_PLAYERS0 + 0x25F] = p1start[0x254 // 4].to_bytes(4, "big")
+        h[base + 0x25B:base + 0x25F] = p1start[0x254 // 4].to_bytes(4, "big")
     if camera0 is not None:  # the arcade's camera at the start (mame_rows.lua camera0): ground enemies sit against it
         struct.pack_into("<I", h, H_CAMERA0, camera0)
     if residue is not None:  # format 53: the run's own start residue (a coin after the attract demo leaves the
@@ -381,7 +402,7 @@ def convert(rows, template: bytes, limit=None, gate_calls=None, textures=None, p
         struct.pack_into("<I", h, H_RESIDUE_SET, 1)
         h[H_RESIDUE0:H_RESIDUE0 + RESIDUE_SIZE] = residue
         p2pos = struct.unpack_from(">2I", residue, 544)
-    if p2pos is not None:  # format 43: the boot's P2 position, which turrets that switch to P2 aim at
+    if p2pos is not None and not side:  # format 43: the boot's P2 position, which turrets that switch to P2 aim at
         struct.pack_into("<2I", h, P2_POS, *p2pos)
     data = bytes(h) + bytes(s.out)
     data = data[:4] + struct.pack("<I", adler(data[8:])) + data[8:]
@@ -462,6 +483,8 @@ def main() -> int:
                     "'# camera0', the slot bytes no spawn clears from '# residue'")
     ap.add_argument("--ibara-rom", type=Path, help="the ibara set: the start state takes P2's position from the boot "
                     "copy (a run coined before the attract's first demo; format 43)")
+    ap.add_argument("--side", type=int, choices=(1, 2), help="the side the run was played on (default: from "
+                    "--arcade-start's start records, else 2 when only player 2 scored)")
     a = ap.parse_args()
     rows = read_run(a.run)
     card = bytearray(a.template.read_bytes())
@@ -503,13 +526,14 @@ def main() -> int:
         full, sz, pcl = reps[-1]  # the newest (the folder name ends in its date)
         players = pc.read(pcl, sz)[H_PLAYERS0:H_PLAYERS0 + 2 * 0x290]
         print(f"player records from {full} (fighter type {struct.unpack_from('<I', players, 4)[0]})")
-    p1start = camera0 = residue = None
+    p1start = p2start = camera0 = residue = None
     if a.arcade_start:
         line = next((l for l in open(a.arcade_start) if l.startswith("# p1start ")), None)
         if line is None:
             raise SystemExit("--arcade-start: no '# p1start' line (rows from an older mame_rows.lua?)")
         p1start = [int(x, 16) for x in line.split()[2:]]
-        print(f"player 1 starts at ({p1start[4] / 65536:.2f}, {p1start[5] / 65536:.2f}) (arcade)")
+        line = next((l for l in open(a.arcade_start) if l.startswith("# p2start ")), None)
+        p2start = [int(x, 16) for x in line.split()[2:]] if line else None
         line = next((l for l in open(a.arcade_start) if l.startswith("# camera0 ")), None)
         camera0 = int(line.split()[2], 16) if line else None
         if camera0 is None:
@@ -522,13 +546,26 @@ def main() -> int:
             print("--arcade-start: no '# residue' line; the start residue is the boot copy's")
         else:
             print("start residue: the run's own")
+    if a.side:
+        side = a.side - 1
+    elif p2start is not None:
+        side = int(not p1start[0] & 0x80000000 and bool(p2start[0] & 0x80000000))
+    else:
+        side = int(rows[-1]["score"] == 0 and rows[-1]["score2"] > 0)
+    if side and a.arcade_start and p2start is None:
+        raise SystemExit("--arcade-start: a side 2 run needs the '# p2start' line (run mame_rows.lua again)")
+    st = p2start if side else p1start
+    if st is not None:
+        print(f"player {side + 1} starts at ({st[4] / 65536:.2f}, {st[5] / 65536:.2f}) (arcade)")
+    print(f"side {side + 1}")
     data, info = convert(rows, c.read(cl, size), a.updates, gate_calls, textures, p2pos, a.frames0, players, p1start,
-                         camera0, residue)
+                         camera0, residue, side, p2start)
     write_file(card, c, target[1], target[2], "REPLAY.DAT", data)
     icon = files.get(target[0] + "/icon.sys")
     if icon:  # the browser title: the template's would name its own run
         write_file(card, c, target[1], target[2], "icon.sys",
-                   browser_title(c.read(icon[1], icon[0]), info["end"]["scene"], info["end"]["score"]))
+                   browser_title(c.read(icon[1], icon[0]), info["end"]["scene"],
+                                 info["end"]["score2" if side else "score"]))
     a.out.write_bytes(bytes(card))
     check = Card(bytes(card))
     for full, size, cl, _ in check.walk():
