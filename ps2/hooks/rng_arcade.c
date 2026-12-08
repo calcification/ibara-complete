@@ -674,6 +674,17 @@ __asm__(".set push\n.set noreorder\n"
 #define LAYER_PASS_BEFORE 0x00000000u /* nop (the layer loop's delay slot) */
 #define LAYER_PASS_AFTER 0x00000000u  /* nop */
 #define LAYER_PASS_NEXT 0x938391F0u   /* lbu v1,-28176(gp) */
+/* A pair spawner (arcade 0x0C09F920, port 0x00163140) links its first record to the spawner: +0x7C = the spawner's
+ * slot, which the arcade's kind-0 children follow each update (0x0C09FBD0: +0x8A = the parent's +0x86, the angle their
+ * bullets take). The port turns the spawner's address into a slot and then divides by the record size again
+ * (0x00163290: srl a3,a0,7 after the second multiply), so every spawner below slot 180 reads as slot 0: run 5's
+ * Stage 6 children of slot 91 (update 85,231) never found their parent, kept old angles, and their bullets at 85,257
+ * flew the wrong way. With GAME LOGIC ARCADE the store takes the slot itself (t0). Replay format 60. */
+#define SPAWNER_SLOT 0x00163290u
+#define SPAWNER_SLOT_PORT 0x000439C2u   /* srl a3,a0,7 */
+#define SPAWNER_SLOT_ARC 0x0100382Du    /* move a3,t0 */
+#define SPAWNER_SLOT_BEFORE 0x00872021u /* addu a0,a0,a3 */
+#define SPAWNER_SLOT_AFTER 0xA627007Cu  /* sh a3,124(s1) */
 void layer_pass(void);
 __asm__(".set push\n.set noreorder\n"
 	".globl layer_pass\nlayer_pass:\n"
@@ -1494,6 +1505,14 @@ void rng_arcade_frame(void)
 		    EE_RAM(u32, GROUP_RESERVE + 4u) == GROUP_RESERVE_AFTER &&
 		    EE_RAM(u32, GROUP_RESERVE) == (arc ? GROUP_RESERVE_PORT : call)) {
 			EE_RAM(u32, GROUP_RESERVE) = arc ? call : GROUP_RESERVE_PORT;
+			changed = 1;
+		}
+	}
+	{ /* a pair's first record links to its spawner's slot */
+		const u32 arc = on;
+		if (EE_RAM(u32, SPAWNER_SLOT - 4u) == SPAWNER_SLOT_BEFORE && EE_RAM(u32, SPAWNER_SLOT + 4u) == SPAWNER_SLOT_AFTER &&
+		    EE_RAM(u32, SPAWNER_SLOT) == (arc ? SPAWNER_SLOT_PORT : SPAWNER_SLOT_ARC)) {
+			EE_RAM(u32, SPAWNER_SLOT) = arc ? SPAWNER_SLOT_ARC : SPAWNER_SLOT_PORT;
 			changed = 1;
 		}
 	}
