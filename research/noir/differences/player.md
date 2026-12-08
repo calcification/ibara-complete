@@ -1,0 +1,223 @@
+# Black Label: player side (static reading)
+
+Sources: BL recompiled SH-3 code (gen/ibarablk_drc, `blk_f_0CXXXXXX`), arcade (gen/ibara_drc), Arrange (gen/ibaraarr_drc plus record names in arrange_patch.c), Noir hooks (ps2/hooks/*.c, scripts/build_ee_hooks.py), and earlier notes (research/phase16, phase36-41, replay_late, research/noir).
+Confidence tags: [read] = read in code; [inferred] = deduced; [unknown] = not checked.
+BL P1 record is 0C29D1D8 with stride 0x2A0. Arcade P1 is 0C283794 with stride 0x280. PS2 uses stride 0x290.
+Data tables in BL ROM (0C17xxxx/0C18xxxx) could not be read statically, because the program in U4 is compressed. Table *contents* are therefore not given; table addresses are.
+
+---
+
+## 1. Per-frame player order
+BL 0C075AA0 (play state, BL only) [read]:
+- Invincibility +0x288 counts down. The blink colour comes from 0C17F4F4.
+- +0xC holds the frame counter mod 4.
+- Each frame then runs, in order: move (0C073260), shot input (0C0734D0), weapon change, bomb/Hadou trigger (0C073600).
+- Noir: the PS2 retail order is assumed to be the same [unknown]. Order matters for sync only if the hooks reorder anything; none do.
+
+## 2. Ship speed and movement
+BL 0C073260 (arcade 0C0621D0) [read]:
+- Speed is set at respawn from table 0C1740D0[ship&7] into +0x18 and +0x1C.
+- Diagonal speed uses cos(0x40) through 0C069B20.
+- Clamps: x from 0x100000 to 0x1300000; y relative to the camera 0C3C4048.
+- **New in BL:** +0x271 is a slow-down counter. While the shot is held (+0x270 == 8) it counts up to 4, otherwise it counts down to 0. Speed is multiplied by (1 − n/10), so the ship slows to 60% within 4 frames of auto-fire starting and recovers over 4 frames after release. The arcade has no such slowdown.
+- Arrange: arr_move has no slowdown [inferred from the record list; not re-read].
+- Noir: no hook. The held "boost to 13.5 px/frame when held = 8" in phase16 is the *shot* speed, not the ship. No slowdown is found in bl_player.c, bl_ship.c or the KURO table. [inferred]
+- GAP: **missing**. Ship position drifts whenever auto-fire is used, so this matters for sync. Implement in the PS2 move routine (the equivalent of arr_move) as a per-side counter in a spare record byte.
+- Start y: BL 469 vs PS2 480 (research/noir run 0). **wrong**, high.
+
+## 3. Shot input, fire rate, shot cap
+Shot input, BL 0C0734D0 [read]:
+- Sets +0x25F = 0. No shots while the select flag 0C3C86AC is set.
+- Held counter +0x270 runs 0..8 and resets on release.
+- A press, or held bit 0x40 while held < 8, fires when the cooldown +0x262 is 0, then sets the cooldown to 2.
+- At held = 8, +0x261 counts and the ship fires every 2nd frame.
+- **No rank call.** Arcade 0C0623D0 calls harder(16) per press.
+
+Shot spawner, BL 0C073830 (arcade 0C0627D0) [read]:
+- Slot cap: 10 when both players are in, **32 when held > 7, otherwise 16**.
+- Pattern table 0C17F388[ship&7][shot level].
+- **One random() call per shot.** The shot +0xC is random plus a base, and the angle comes from 0C17E28E[r/5].
+- Held = 8 multiplies shot speed by 1.5.
+- Pool 0C2A6D9C, 0x680 per side, record size 0x34.
+- Arcade: same random per shot, plus harder(10n) and caps of 10/16.
+
+Noir:
+- Held fire every 2 frames (0x0013B310), done.
+- No per-shot rank (0x0013ADE4, 0x0013B410), done.
+- Shot cap 32 via 0x0013AD14 **always**. GAP: **wrong** while tapping (BL is 16). This changes which shots spawn, and so the RNG draws and the damage. High.
+- RNG per shot: kept as in retail [inferred]. Sync depends on the same number of shots being spawned.
+
+## 4. Shot levels, P items, shot damage
+- Shot level +0x25B goes −1 on death in both BL respawn and arcade [read].
+- Small P raises the level to a maximum of 6, and the secret is removed (Noir K06, done).
+- Fragment rank (0x0012F4A8) and item rank are patched in Noir (done).
+- Piercing shots stop at the first part hit (K60, 0x0012B5B4), done.
+- Damage per shot comes from 0C17F388 (unread). Phase 38 boss times match within 1.6%, so damage is close [inferred].
+
+## 5. Options (pods)
+
+Data layout [read]:
+- Pod records: 0C2974C8 + side*0x90, stride 0x30, 3 pods.
+- Pod kind = 2*weapon | side, stored on the record and in +0x26C..0x26E.
+- Pod count is +0x289.
+- Pod formation modes +0x269..0x26B come from 0C17F51B[w*12 + pod*4] via 0C077140.
+
+Movement and aim, BL 0C0779B0 [read]:
+- Mode 3 and mode 4 set fixed target angles from 0C182816 / 0C182810.
+- Mode 2 copies the stick direction.
+- Otherwise the target angle comes from table 0C182834 (selected by ship bit 2 and pod index), indexed by stick direction (+0x24C & 0xF), and is written to pod +0x26.
+- Turning towards the target:
+  - Gap > 0x100: step of ((gap − 0x100) >> 4) | 1, which is 1/16 of the gap.
+  - Gap ≤ 0x100: step of 1.
+  - For pods whose mode is non-zero and not aiming, the step runs only on frames where 0C2B039C & 1 is set, so every other frame.
+- Held = 8 (auto-fire): calls 0C0769D0 to pick a target. If the result is ≤ 0xBF, it calls atan2 0C068E60 from the pod to the enemy (enemy pool 0C286578, stride 0xB4) and stores the angle.
+- These match the phase16 findings (±1 per frame, every other frame, and 1/16 of the gap).
+- Homing idle (no target) is 288/224, with the centre pod opposite the stick (phase36/39).
+
+Gaining pods: pickup 0C07D100 [read]:
+- With 0 pods: creates all 3 pods of the item's weapon, sets count = 3 and +0x26F = w, and sets the formation via 0C077140.
+- If the weapon is not yet in stock, it is added to the stock and the global count 0C297498 goes up.
+- A weapon already owned gives score (0C07D2E0) and harder(0x80000) through 0C071C90.
+- A pickup never changes the current weapon while pods exist.
+- The item becomes a popup (type 8). Sound 0x5F.
+- Arrange arr_item1 is the same, but with per-side stock.
+
+Losing pods [read]: all pods are lost on death. Respawn sets kinds to 0xFF and count to 0. Arrange restores pods; BL does not.
+
+Pod fire:
+- Pod shot pool 0C2380D0, 0x9C0 per side = 3 × 16 slots × 0x34. Update in 0C075DC0.
+- Pod dispatch is BL 0C18270C vs PS2 0x002102D0 (phase16).
+- No rank calls (Noir nops the seven sites, done).
+
+Noir:
+- pod_mode_entry (0x001342D8): aims while held = 8, done.
+- bl_homing_idle (0x00134368), K61, done.
+- Sparks forced onto the Arrange path, done.
+- bl_pod_formation[7][3] exists in bl_player.c but is **compiled out** (BL_POD_FORMATION is not defined). GAP: **missing**. Pod angles drive where pod shots go, so this matters for sync. High.
+- Remaining measured gaps: homing launches −19.7% and 5-way −11.9% (phase40/41), from slot residence and spark slots. **wrong**, high.
+- Target cursor 0x00338B98 must be in the replay start state (replay_late/POD_CONTACT.md).
+
+## 6. Weapon stock and weapon change
+BL weapon change [read]:
+- Newly pressed bit 0x80 at +0x24E, and the global count 0C297498 must be > 1.
+- Next weapon: 0C17F4FC[w*4+3], repeated until stock 0C22E028[next] != 0.
+- Resets the 3 pod records (kind, +0x8, +0xC, +0x2A, +0x2B = 0) and reloads the formation from 0C17F51B.
+- Sound 0x4A; +0x272 = 4.
+- **The stock is one global array shared by both players.**
+
+Noir:
+- Arrange per-player stock at +0x270..0x278. Next table 0x00212FD0 = [1,4,0,5,3,6,2]. Change bit 0x40 (K04). Formation-change button off (0x001399A0). Done.
+- GAP: the stock is per player, not shared. **wrong** in 2P only. Medium, since replays are 1P.
+
+## 7. Bombs
+BL trigger 0C073600 (arcade 0C062550) [read]:
+- Charge +0x268 counts while bomb (+0x24C & 0x20) is held. It returns early if the charge > 15, or if bombs and fragments are both 0.
+- A bomb fires on release (+0x252 bit 0x20) while the charge ≤ 15.
+- A full fragment gauge (40) is spent first, otherwise one bomb.
+- With 0 bombs, the fragments are spent as partial power (+0x266 = fragment count).
+- Full power is 40. +0x286 = 1.
+- Calls 0C07B620, a voice from 0C17E288[side], and a per-ship jump on +4 & 7.
+- Arcade: same structure plus harder() calls.
+
+Bomb stock:
+- Maximum is 4 (respawn clamp) [read].
+- Bombs per ship: Noir K26, done.
+- Noir BL_SHIP_PATCHES skip harder() on bombing, done.
+
+Bomb length and invincibility:
+- Protection lasts while the bomb object is alive (power +0x266 decays). The exact length is in the per-ship handlers, which were not read [unknown].
+- XTC wipe happens 16 frames after the power drops (xtc.c).
+
+## 8. Hadou cannon
+- Triggered when charge = 16 (bomb held 16 frames). It costs a full gauge or one bomb [read].
+- BL 0C078E40 [read]:
+  - Allocates 21 slots in pool 0C229004 (stride 0x50, 0x2800 per side). **If allocation fails, the charge resets and nothing fires.**
+  - Creates 5 piercing records (flags 0xC0800000), +0x2C = 0x40000, +0x4A = 20. Sound 0x55.
+- Update 0C078F70 [read]: sound 0x56, **random(0x5F) ×8 per call** (uses the RNG), and +0x268 resets at the end.
+- No rank effect is seen in the trigger. Arcade adds harder() [read].
+- Cancel items: Noir patches 0x0012AE50/70 (done).
+- GAP: the RNG count in the Hadou update must match the PS2 [unknown]. The allocation-failure path should be checked. Medium.
+
+## 9. Auto-bomb
+- BL: no auto-bomb found. The death entry 0C077190 goes straight to dying [read].
+- Noir auto_bomb.c is an optional extra (option bits 0/1/2):
+  - Hooks the contact calls (0x0012AB7C, ...).
+  - Forces a release, calls rpl_bomb_trigger, then sets bombs = 0 and fragments = 0, so it spends the whole stock.
+- GAP: **not BL**. It must be off in BL/Noir replays that are compared against BL. High if it is on.
+
+## 10. Death
+Death entry 0C077190 [read]:
+- If already dying, or lives == 7 (invincible flag), it sets +0x288 = 16 and returns.
+- Otherwise: state |= 0x10, flags set as in arcade, voice 0x58.
+
+Dying 0C077230 [read]:
+- Runs the drops, the explosion 0C0BD6F0, voice 0x47 and sound 0x80.
+- 0C079FE0 spawns 128 blast records (flags 0xCC808000).
+
+Death drops 0C075C00 (arcade 0C0649F0) [read]:
+- y is clamped to 0x1740000..0x28C0000.
+- **2 RNG calls per item**: random(0x20000) + 0x58000, and (random(0x180) − 0xC0) << 8.
+- Always drops item type 4.
+- In 1P: one item from 0C17F56C[w*8] for each owned weapon other than the current one.
+- If no weapon was dropped, also drops type 0xD.
+- If lives == 0, also drops types 4 and 5.
+- Arcade instead drops 4 + 0xD always, one item per option slot, and 4/5/1 in some cases.
+- Arrange arr_death_drops differs too (option restore).
+
+What is lost: all pods; the whole weapon stock in 1P; one shot level. Medals are not touched in the player code read [inferred].
+
+Hit and graze, 0C06EF50 [read]:
+- A real hit erases the bullet even while invincible (0C0BC240).
+
+GAP:
+- Noir's death drops and stock clearing are unverified [unknown]. If the PS2 keeps the Arrange option restore, it is **wrong**.
+- The RNG count per death drop must match. High.
+
+## 11. Respawn, lives, continue
+Respawn BL 0C06D170 (arcade 0C05B260, Arrange 0C7C03D4) [read]:
+- x = 0xFFD00000. Pods cleared; shot level −1; cooldown +0x262 = 6.
+- **+40 fragments on respawn**: this gives +1 bomb, or a full gauge if bombs = 4. Arcade gives +20 fragments; Arrange gives +1 bomb.
+- In 1P the stock and the count 0C297498 are cleared. +0x26F = 0xFF.
+- **Invincibility 240 frames** (arcade 240).
+- If the select flag is set, rank = 0C237C0C.
+- Extends and continue were not read [unknown]. Lives are at +0x25A.
+- GAP: Noir's respawn bomb gain (+1 bomb via fragments), stock clear and pod loss are unverified. High.
+
+## 12. XTC graze
+BL hit/graze 0C06EF50 [read]:
+- One side per call, side = (tick halfword at 0C2380B2 + 1) & 1.
+- The graze box applies when held > 4 and pod count != 0, expanded by rank × held.
+- On graze: effect, score +10 (or +110 at rank 0), quarters +0x280 (capped at 39996).
+- When quarters & 3 == 0: timer +0x284 = 0x80 and the popup position is saved.
+- Sound 0x59.
+- **Enemy contact** (0C06ECD0) with the graze box plays sound 0x59 only, **with no points**.
+- Arcade gives a plain +10 graze.
+- The XTC timer 0C071110 is called from 0C076EF0 (not read).
+
+Noir xtc.c:
+- Formula and constants match.
+- Side alternation is its own toggle (xtc.side), **not tied to the tick parity**.
+- GAP: the retail +10 graze at 0x0012A92C (bullet) and 0x0012ABD8 (enemy contact) is **still active**. BL scores grazes only through XTC, and gives nothing for enemy contact. **wrong**, high (score sync).
+- GAP: XTC parity must follow game tick + 1. **wrong**, high.
+
+---
+
+## Gap list
+
+| feature | BL | Noir now | gap | priority | where to implement |
+|---|---|---|---|---|---|
+| Retail graze score | none outside XTC; enemy contact 0 pts | +10 at 0x0012A92C and 0x0012ABD8 still active | wrong | high | build_ee_hooks.py bl_mode: nop both adds |
+| XTC side parity | (tick+1)&1 from 0C2380B2 | own toggle in xtc.c | wrong | high | xtc.c xtc_frame: derive side from game tick |
+| Ship slowdown while auto-firing | +0x271 ramp 0..4, speed × (1−n/10) | none found | missing | high | PS2 move routine (arr_move equivalent), bl_player.c |
+| Shot slot cap | 16 tapping, 32 held, 10 in 2P | 32 always (0x0013AD14) | wrong | high | hook at 0x0013AD14: choose cap by held counter |
+| Pod formation per weapon | 0C17F51B via 0C077140 | table in bl_player.c compiled out | missing | high | enable BL_POD_FORMATION; check values with a BL RAM dump |
+| Pod fire volume (homing, 5-way) | reference | −19.7% / −11.9% | wrong | high | pod slot residence and spark slots (phase40/41) |
+| Death: pods/stock lost, weapon drops | all pods lost; 1P stock cleared; other weapons dropped; 2 RNG per item | unverified (Arrange restores pods) | unknown | high | PS2 death-drop and respawn hooks (arr_death_drops / arr_respawn equivalents) |
+| Respawn bomb gain | +40 fragments (+1 bomb, max 4) | unverified | unknown | high | respawn hook |
+| Start y | 469 | 480 | wrong | high | respawn / stage-start hook |
+| RNG cadence | seed every 2 updates; RNG per shot, per drop, Hadou ×8 | per update | wrong | high | RNG hook (research/noir) |
+| Auto-bomb | not in BL | option, spends all stock | extra | high if on | auto_bomb.c: force off in BL replays |
+| Hadou alloc-fail reset, RNG ×8 | read | unverified | unknown | medium | Hadou routine |
+| Shared weapon stock (2P) | global 0C22E028 | per player | wrong | medium | weapon stock hooks |
+| Held fire, no rank on shots/pods/bombs, pod aim, homing idle, piercing, shot levels, sparks | read | done | done | – | – |
+| Extends / continue | not read | – | unknown | medium | – |

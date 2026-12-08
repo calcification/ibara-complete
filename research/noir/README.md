@@ -54,6 +54,15 @@ What changed for Black Label:
 | `research/phase56/run_pipeline.py` | Noir from the log's set line: MAME on `ibarablk`, rows and pools only (no gate or texture log yet), N0 savestates |
 | `research/noir/drive_test.lua` | A scripted Black Label game under the recorder (coin, start, select, sweeps with shot held, bombs), for testing without a player |
 
+### MAME build: the 0.289 release, not a later checkout
+
+Build MAME at the tag `mame0289` as research/phase56/README.md gives it (SOURCES lists every `src/mame/cave/cv1k*.cpp`;
+`REGENIE=1` when switching versions). Later development checkouts time the CV1000 screen at 60.018 Hz instead of
+60.024 Hz, and a user's `.inp` then stops after one frame. With the 0.289 build, run 1
+(`ibarablk_run_20261208_154549`, 81,942 frames, all six stages, spread D) replays its log exactly.
+
+**The differences guide:** [DIFFERENCES.md](DIFFERENCES.md), what Black Label does that Noir does not, in sync order.
+
 ### Black Label addresses (checked in MAME 0.289)
 
 From the routine matcher's RAM map (research/phase11/out/ibara_vs_ibarablk_ram_map.csv), then checked by watching
