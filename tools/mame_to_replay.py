@@ -45,6 +45,7 @@ CHECK_EVERY = 512
 # struct rpl_head offsets
 H_VERSION, H_LENGTH, H_UPDATES, H_MODE, H_STAGE = 8, 16, 20, 24, 28
 H_END_SCORE, H_END_SEED, H_END_TICK = 32, 36, 40
+H_FIGHTER = 56  # fighter[2]: CONFIG > FIGHTER TYPE per side, ship * 4 + type (Noir's select screen writes it)
 H_SEED0, H_FRAMES0, H_RANK0 = 64, 68, 80
 H_TICK0 = 1412
 H_START_SIDE, H_END_SCORE2, H_AUTO_BOMB, H_GAME_OPTS = 2400, 2404, 2408, 2412
@@ -72,6 +73,14 @@ REPEAT_DELAY, REPEAT_RATE = 17, 5
 PAD_BUTTONS = ((0x10, 0x20), (0x20, 0x10), (0x40, 0x80))
 
 
+def run_set(path: Path) -> str:
+    """The arcade set a log was recorded on: ibara (tools/mame_record.lua) or ibarablk (tools/mame_record_bl.lua)."""
+    for line in path.read_text().splitlines()[:8]:
+        if line.startswith("# set "):
+            return line.split()[2]
+    return "ibara"
+
+
 def read_run(path: Path):
     rows = []
     for line in path.read_text().splitlines():
@@ -81,7 +90,9 @@ def read_run(path: Path):
         rows.append(dict(frame=int(f[0]), scene=int(f[1]), tick=int(f[2]), seed=int(f[3], 16), score=int(f[4]),
                          score2=int(f[5]), rank=int(f[6], 16), in1=bytes.fromhex(f[7]), in2=bytes.fromhex(f[8]),
                          port_c=int(f[9], 16), port_d=int(f[10], 16), port_l=int(f[11], 16),
-                         frames=int(f[12]) if len(f) > 12 else None))
+                         frames=int(f[12]) if len(f) > 12 else None,
+                         select=int(f[13], 16) if len(f) > 15 else None,  # tools/mame_record_bl.lua (Black Label)
+                         fighter=(int(f[14]), int(f[15])) if len(f) > 15 else None))
     for i, r in enumerate(rows):
         if r["frame"] != i:
             raise ValueError(f"frame {r['frame']} at line {i}: the log is not one line per frame")
@@ -291,7 +302,7 @@ def read_gates(path: Path, frames: int):
 
 
 def convert(rows, template: bytes, limit=None, gate_calls=None, textures=None, p2pos=None, frames0=None, players=None,
-            p1start=None, camera0=None, residue=None):
+            p1start=None, camera0=None, residue=None, noir=False, game_opts=None):
     kept = start_kept(rows)
     blocks = pad_blocks(rows, kept)
     first = next(i for i in range(1, len(rows)) if rows[i - 1]["scene"] == 2 and rows[i]["scene"] == 2
@@ -341,8 +352,16 @@ def convert(rows, template: bytes, limit=None, gate_calls=None, textures=None, p
     if len(h) == HEAD_SIZE52:  # no start residue: the boot copy's (residue_set 0)
         h += bytes(4 + RESIDUE_SIZE)
     struct.pack_into("<I", h, 12, HEAD_SIZE)
-    if struct.unpack_from("<I", h, H_MODE)[0] != 0 or struct.unpack_from("<I", h, H_START_SIDE)[0] != 0:
-        raise ValueError("the template must be an Arcade-mode replay started on side 1")
+    mode = 2 if noir else 0
+    if struct.unpack_from("<I", h, H_MODE)[0] != mode or struct.unpack_from("<I", h, H_START_SIDE)[0] != 0:
+        raise ValueError("the template must be a" + (" Noir" if noir else "n Arcade") + "-mode replay started on side 1")
+    if noir:  # the ship and type Black Label's select screen chose (+0x04: ship * 4 + type), the PS2's fighter words
+        fighter = start["fighter"]
+        tf = struct.unpack_from("<I", h, H_FIGHTER)[0]
+        if players is None and fighter[0] != tf:
+            print(f"warning: the run's fighter is {fighter[0]}, the template's {tf}: the start state's player record "
+                  "is the template's (use --players-from with a Noir replay played with the run's fighter)")
+        struct.pack_into("<2I", h, H_FIGHTER, fighter[0], 0)
     struct.pack_into("<I", h, H_VERSION, FORMAT)
     struct.pack_into("<I", h, H_LENGTH, len(s.out))
     struct.pack_into("<I", h, H_UPDATES, len(updates))
@@ -356,7 +375,9 @@ def convert(rows, template: bytes, limit=None, gate_calls=None, textures=None, p
     struct.pack_into("<I", h, H_RANK0 + 8, start["rank"])
     struct.pack_into("<I", h, H_TICK0, start["tick"])
     struct.pack_into("<I", h, H_END_SCORE2, end["score2"])
-    struct.pack_into("<I", h, H_GAME_OPTS, 7)  # GAME LOGIC and SLOWDOWN: ARCADE
+    # Arcade: GAME LOGIC and SLOWDOWN ARCADE. Noir: SLOWDOWN ARCADE only, until Noir has arcade game logic of its own
+    # (the Arcade fixes' start residue is the ibara set's and some of it is not gated by mode: game_start.c)
+    struct.pack_into("<I", h, H_GAME_OPTS, game_opts if game_opts is not None else 4 if noir else 7)
     if players is not None:  # the start state's player records from another replay (the run's fighter type)
         h[H_PLAYERS0:H_PLAYERS0 + len(players)] = players
     if p1start is not None:  # the arcade's player 1 at the start (mame_rows.lua p1start): its entry counters +0x08 /
@@ -390,6 +411,43 @@ def convert(rows, template: bytes, limit=None, gate_calls=None, textures=None, p
     return data, info
 
 
+def write_raw_page_bytes(card: bytearray, c: Card, abs_cluster: int, offset: int, blob: bytes):
+    """Write blob at offset within absolute cluster abs_cluster (one page at most), and fix that page's ECC."""
+    page, off_in = offset // c.page_len, offset % c.page_len
+    assert off_in + len(blob) <= c.page_len
+    base = (abs_cluster * c.ppc + page) * c.raw
+    card[base + off_in:base + off_in + len(blob)] = blob
+    if c.raw > c.page_len:
+        chunk = bytes(card[base:base + c.page_len])
+        card[base + c.page_len:base + c.page_len + 12] = b"".join(ecc(chunk[j:j + 128]) for j in range(0, 512, 128))
+
+
+def grow_chain(card: bytearray, c: Card, chain: list, extra: int) -> list:
+    """Append extra free clusters to a file's FAT chain (a converted run is longer than the template's file: a
+    Noir template recorded on the PS2 is a short game). Free entries are 0x7FFFFFFF; a link is 0x80000000 | next,
+    the end 0xFFFFFFFF. Each FAT write goes through to the card bytes with its page's ECC."""
+    def fat_slot(rel):
+        i = rel // c.per
+        ind = struct.unpack_from("<I", c.cluster(c.ifc[i // c.per]), (i % c.per) * 4)[0]
+        return ind, (rel % c.per) * 4
+
+    used = set(chain)
+    free = []
+    for rel in range(c.alloc_end):
+        if rel not in used and c.fat(rel) == 0x7FFFFFFF:
+            free.append(rel)
+            if len(free) == extra:
+                break
+    if len(free) < extra:
+        raise ValueError(f"the card has {len(free)} free clusters, the file needs {extra} more")
+    links = chain + free
+    for a, b in zip(links, links[1:] + [None]):
+        ind, off = fat_slot(a)
+        write_raw_page_bytes(card, c, ind, off, struct.pack("<I", 0xFFFFFFFF if b is None else 0x80000000 | b))
+    c.d = bytes(card)  # the reader sees the new FAT
+    return links
+
+
 def write_file(card: bytearray, c: Card, folder_cl: int, folder_len: int, name: str, data: bytes):
     """Replace a file on the card in place (no longer than its clusters); fixes the size and the page ECC."""
     raw = c.read(folder_cl, folder_len * 512)
@@ -401,8 +459,8 @@ def write_file(card: bytearray, c: Card, folder_cl: int, folder_len: int, name: 
         raise ValueError(f"{name} not found")
     file_cl = struct.unpack_from("<I", e, 0x10)[0]
     chain = c.chain(file_cl)
-    if len(data) > len(chain) * c.csize:
-        raise ValueError("the new file is longer than the template's")
+    if len(data) > len(chain) * c.csize:  # grow the file: free clusters go on the end of its chain
+        chain = grow_chain(card, c, chain, -(-len(data) // c.csize) - len(chain))
 
     def put(rel_chain, offset, blob):
         for k in range(0, len(blob), c.page_len):
@@ -420,7 +478,7 @@ def write_file(card: bytearray, c: Card, folder_cl: int, folder_len: int, name: 
     put(c.chain(folder_cl), k * 512, bytes(entry))
 
 
-def browser_title(icon_sys: bytes, end_scene: int, score: int) -> bytes:
+def browser_title(icon_sys: bytes, end_scene: int, score: int, mode: str = "ARCADE") -> bytes:
     """icon.sys with the title the game's own save writes (ps2/hooks/endrun.c): "イバラ　リプレイ" and, on the
     second line, "ARCADE ST<n> <score>" in full-width Shift-JIS; the stage is the end scene - 1, as rpl_offer_info."""
     def fw(text):
@@ -434,7 +492,7 @@ def browser_title(icon_sys: bytes, end_scene: int, score: int) -> bytes:
                 out += b"\x81\x40"
         return out
     stage = end_scene - 1 if end_scene >= 2 else 1
-    title = "イバラ　リプレイ".encode("shift_jis") + fw(f"ARCADE ST{stage} {score}")
+    title = "イバラ　リプレイ".encode("shift_jis") + fw(f"{mode} ST{stage} {score}")
     if len(title) > 67:
         raise ValueError("the browser title is longer than icon.sys holds")
     out = bytearray(icon_sys)
@@ -462,7 +520,14 @@ def main() -> int:
                     "'# camera0', the slot bytes no spawn clears from '# residue'")
     ap.add_argument("--ibara-rom", type=Path, help="the ibara set: the start state takes P2's position from the boot "
                     "copy (a run coined before the attract's first demo; format 43)")
+    ap.add_argument("--game-opts", type=int, help="the replay's GAME SETTING bits (1 GAME LOGIC, 2 RANK, 4 SLOWDOWN "
+                    "ARCADE; default 7, Noir 4)")
     a = ap.parse_args()
+    noir = run_set(a.run) == "ibarablk"
+    if noir:
+        print("a Black Label run (tools/mame_record_bl.lua): a Noir replay")
+        if a.ibara_rom or a.arcade_start or a.gates or a.textures:
+            raise SystemExit("--ibara-rom, --arcade-start, --gates and --textures are for ibara runs only (so far)")
     rows = read_run(a.run)
     card = bytearray(a.template.read_bytes())
     c = Card(bytes(card))
@@ -497,9 +562,10 @@ def main() -> int:
     if a.players_from:
         pc = Card(a.players_from.read_bytes())
         reps = sorted((full, sz, pcl) for full, sz, pcl, _ in pc.walk()
-                      if sz is not None and full.endswith("/REPLAY.DAT") and full.split("/")[0][12:14] == "RA")
+                      if sz is not None and full.endswith("/REPLAY.DAT")
+                      and full.split("/")[0][12:14] == ("RN" if noir else "RA"))
         if not reps:
-            raise SystemExit("--players-from: no Arcade replay on that card")
+            raise SystemExit(f"--players-from: no {'Noir' if noir else 'Arcade'} replay on that card")
         full, sz, pcl = reps[-1]  # the newest (the folder name ends in its date)
         players = pc.read(pcl, sz)[H_PLAYERS0:H_PLAYERS0 + 2 * 0x290]
         print(f"player records from {full} (fighter type {struct.unpack_from('<I', players, 4)[0]})")
@@ -523,12 +589,13 @@ def main() -> int:
         else:
             print("start residue: the run's own")
     data, info = convert(rows, c.read(cl, size), a.updates, gate_calls, textures, p2pos, a.frames0, players, p1start,
-                         camera0, residue)
+                         camera0, residue, noir, a.game_opts)
     write_file(card, c, target[1], target[2], "REPLAY.DAT", data)
     icon = files.get(target[0] + "/icon.sys")
     if icon:  # the browser title: the template's would name its own run
         write_file(card, c, target[1], target[2], "icon.sys",
-                   browser_title(c.read(icon[1], icon[0]), info["end"]["scene"], info["end"]["score"]))
+                   browser_title(c.read(icon[1], icon[0]), info["end"]["scene"], info["end"]["score"],
+                                 "NOIR" if noir else "ARCADE"))
     a.out.write_bytes(bytes(card))
     check = Card(bytes(card))
     for full, size, cl, _ in check.walk():

@@ -458,3 +458,11 @@ continue's own update, sampled either side of the press; and five stretches, bel
   MAME has saved into gives another attract demo and other bytes) has 92 of the 256 records nonzero, slot 1 at
   0x0400 / 0x0008, the arcade's start.
 
+
+## Noir session (branch `claude/kind-darwin-wx2mu8`, 2026-12-08): Black Label runs
+
+The second session's work: Noir against MAME's Black Label (`ibarablk`), the same method. Everything is in
+research/noir/README.md. Shared files touched: tools/mame_rows.lua (set-aware; the ibara rows, pools and table are
+unchanged, checked by the tests), tools/mame_to_replay.py (a `# set ibarablk` log makes a Noir replay; a replay longer
+than the template's file now grows it on the card), research/phase56/run_pipeline.py (Noir from the log's set line).
+No hook change and no new replay format yet; this branch's formats will be numbered 1001, 1002, ...

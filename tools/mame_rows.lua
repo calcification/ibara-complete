@@ -19,12 +19,27 @@
 -- and the fingerprint sum in hex; players shotsb enemies bullets items effects shotsc), as rpl.c RPL_XTRACE_POOLS does.
 -- POOLS_DUMP="n0 n1[,n0 n1...]" also writes those pools whole for updates n0..n1 to FILE.dump ("tick pool words..."
 -- lines, for tools/pool_state.py detail). ROWS_STOP_AT=n ends the run after row n.
-assert(emu.romname() == "ibara", "run the original Ibara arcade set (ibara)")
+--
+-- Black Label (ibarablk, research/noir): the same rows from Black Label's RAM, for a Noir replay made from a
+-- tools/mame_record_bl.lua run. Its addresses are the ibara ones moved by the routine matcher
+-- (research/phase11/out/ibara_vs_ibarablk_ram_map.csv); the player record is 0x2A0 bytes with lives at +0x25A and the
+-- score at +0x290 (checked in MAME). Its players pool fingerprint is not comparable with the PS2's yet (other
+-- fields), and no '# residue' line is written (the residue is the ibara set's, Arcade only).
+local BL = emu.romname() == "ibarablk"
+assert(BL or emu.romname() == "ibara", "run the original Ibara arcade set (ibara) or Black Label (ibarablk)")
 local sp = manager.machine.devices[":maincpu"].spaces["program"]
 local SEED, SCENE, LOGIC, RANK = 0x0C1F6178, 0x0C392B08, 0x0C21F880, 0x0C27DFF8
 local SCRIPT, CLOCK = 0x0C2859A0, 0x0C283CA4
 local P1, SCORE, LIVES = 0x0C283794, 0x270, 0x26C
 local ENEMIES, BULLETS = 0x0C26CD40, 0x0C27E0FC
+local SHOTSB, SHOTSC, ITEMS, EFFECTS, CAMERA, PSTRIDE = 0x0C21F8A0, 0x0C217A04, 0x0C38C064, 0x0C275E1C, 0x0C3929E0, 0x280
+if BL then
+  SEED, SCENE, LOGIC, RANK = 0x0C207578, 0x0C3C4170, 0x0C2380B0, 0x0C297A3C
+  SCRIPT, CLOCK = 0x0C2ABAA4, 0x0C29D728
+  P1, SCORE, LIVES = 0x0C29D1D8, 0x290, 0x25A
+  ENEMIES, BULLETS = 0x0C286578, 0x0C297B40
+  SHOTSB, SHOTSC, ITEMS, EFFECTS, CAMERA, PSTRIDE = 0x0C2380D0, 0x0C229004, 0x0C3BC7CC, 0x0C28F65C, 0x0C3C4048, 0x2A0
+end
 local out = assert(io.open(assert(os.getenv("ROWS"), "set ROWS to the output file"), "w"))
 local pools_out = os.getenv("POOLS") and assert(io.open(os.getenv("POOLS"), "w"))
 local dump_out, dump_ranges = nil, {}
@@ -51,6 +66,12 @@ local POOL_DEF = {
   {"effects", 0x0C275E1C, 0x38, 576, {0x000, 0x004, 0x008, 0x00C, 0x010, 0x014}},
   {"shotsc", 0x0C217A04, 0x50, 256, {0x000}},
 }
+if BL then  -- Black Label's bases (research/noir); the player record is 0x2A0 bytes, its score at +0x290
+  local bases = {P1, SHOTSB, ENEMIES, BULLETS, ITEMS, EFFECTS, SHOTSC}
+  for i, p in ipairs(POOL_DEF) do p[2] = bases[i] end
+  POOL_DEF[1][3] = PSTRIDE
+  POOL_DEF[1][5] = {0x008, 0x010, 0x014, 0x22C, 0x3260, 0x1264, 0x290}
+end
 
 local function pools_row(n)
   local cols = {tostring(n)}
@@ -137,7 +158,7 @@ emu.register_frame_done(function()
       out:write(string.format("# start refresh %d tick %d%s\n", refresh - 1, base, at_end and " rows at end" or ""))
       if p1_prev then out:write("# p1start ", p1_prev, "\n") end
       if camera_prev then out:write(string.format("# camera0 %08x\n", camera_prev)) end
-      if residue_prev then out:write("# residue ", residue_prev, "\n") end
+      if residue_prev and not BL then out:write("# residue ", residue_prev, "\n") end
       last = tick
       if at_end then pending = row(tick - base) else put(row(tick - base)) end
     end
@@ -154,10 +175,10 @@ emu.register_frame_done(function()
   end                           -- frame that has begun the next update's draws does not)
   if not base and scene == 2 then
     local w = {}
-    for o = 0, 0x27C, 4 do w[#w + 1] = string.format("%08x", sp:read_u32(P1 + o)) end
+    for o = 0, PSTRIDE - 4, 4 do w[#w + 1] = string.format("%08x", sp:read_u32(P1 + o)) end
     p1_prev = table.concat(w, " ")
-    camera_prev = sp:read_u32(0x0C3929E0)
-    residue_prev = residue()
+    camera_prev = sp:read_u32(CAMERA)
+    if not BL then residue_prev = residue() end
   end
   prev_scene, prev_tick = scene, tick
   refresh = refresh + 1

@@ -123,7 +123,7 @@ Route M1 is the user's Dyne P2 Arcade replay (format 24, 20,508 updates).
 | Whole runs end to end in MAME | 2 | Not started; needs runs recorded on the final rules |
 | Slowdown vs MAME, update by update | 3 | Measured on lockstep runs (research/phase54). Format 28 fixed SLOWDOWN ARCADE's upload schedule origin (it started at a stage's first prediction, 353 / 498 updates late): M1 Stage 1 99.71% of updates agree (held refreshes 65 PS2 / 72 arcade), Stage 2 99.31% (58 / 46), no extra PS2 slowdown events. N1 (phase 55): Stage 1 100% over 5288 updates (no holds either side), Stage 4 99.76% (18 / 18), Stage 5 99.86% (28 / 25), no extra PS2 events; Stage 3 100% (264 updates); Stage 6 99.56% (77 / 73, 72 both; 94.60% before format 31: the arcade preloads the boss's 103 images with an FF0C the PS2 script does not have, and streams them every 7 updates; phase 55). Remaining: the model's own error (bias about -0.2 ms on M1, +0.2 to +0.6 ms on N1 Stages 4-5); Stage 2 not measured |
 | PCB input player built, tested, PCB runs captured | 3, 4 | PC side checked in MAME; hardware not built or tested |
-| Noir lockstep vs MAME's Black Label | 5 | Not started; no Black Label parity work yet (largest unknown) |
+| Noir lockstep vs MAME's Black Label | 5 | Workflow ready (research/noir, branch `claude/kind-darwin-wx2mu8`): Black Label recorder `tools/mame_record_bl.lua`, Noir conversion and comparison through run_pipeline.py; a scripted test run splits at update 1 (start y), 2 (seed cadence), 32 (scroll), 36 (first spawn). Waiting for the player's first Black Label run |
 | Final replay format, patches, tests | 6 | Last |
 
 Every new lockstep stretch also gets a slowdown comparison (research/phase54: `--define SLOWDOWN_TRACE` on the trace

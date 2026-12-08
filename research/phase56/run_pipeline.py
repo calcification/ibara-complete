@@ -21,6 +21,11 @@ skipped when its outputs are already there (delete them to redo a stage):
            x/run/pools.txt.
   compare  tools/arcade_sync.py and tools/pool_state.py diff: compare.txt, printed.
 
+Black Label runs (tools/mame_record_bl.lua, research/noir) are found from the log's '# set ibarablk' line: the
+arcade stage plays the run on ibarablk (--bl-rom) and writes the rows and pools only (no loader gate or texture log
+for Black Label yet), the card stage makes a Noir replay (--template: a card with a player 1 Noir replay), and the PS2
+stages read the NOIR replay.
+
 Only player 1 runs (mame_to_replay.py's template is a player 1 recording). MAME's recompiler (DRC) timing is not
 repeatable: a run recorded with it may leave its own playback (research/phase56/STATUS.md, "Run 3"); check with
 tools/mame_playlog.lua first. A 15-minute PS2 replay and a 10-to-40-minute MAME pass are normal.
@@ -43,9 +48,15 @@ def run(cmd, log=None, env=None, cwd=None):
                               env={**os.environ, **(env or {})}, cwd=cwd)
 
 
+def is_noir(a) -> bool:
+    """A Black Label run: tools/mame_record_bl.lua's log (a Noir replay)."""
+    return any(l.startswith("# set ibarablk") for l in a.run.read_text().splitlines()[:8])
+
+
 def mame_base(a, nv):
-    rompath = a.ibara_rom if a.ibara_rom.is_dir() else a.ibara_rom.parent
-    return [a.mame, "ibara", "-rompath", rompath, "-nvram_directory", nv, "-cfg_directory", a.work / "cfg",
+    rom = a.bl_rom if a.noir else a.ibara_rom
+    rompath = rom if rom.is_dir() else rom.parent
+    return [a.mame, "ibarablk" if a.noir else "ibara", "-rompath", rompath, "-nvram_directory", nv, "-cfg_directory", a.work / "cfg",
             "-input_directory", a.inp.parent, "-playback", a.inp.name, "-exit_after_playback", "-noreadconfig",
             "-noplugins", "-video", "none", "-sound", "none", "-nothrottle", "-skip_gameinfo", "-autoboot_delay", "0",
             "-snapshot_directory", a.work / "snap"] + (["-nodrc"] if a.nodrc else [])
@@ -53,7 +64,7 @@ def mame_base(a, nv):
 
 def stage_arcade(a):
     w = a.work
-    outs = [w / "arc_rows.txt", w / "gates.txt", w / "textures.txt"]
+    outs = [w / "arc_rows.txt"] + ([] if a.noir else [w / "gates.txt", w / "textures.txt"])
     if all(p.exists() and p.stat().st_size for p in outs):
         print("arcade: done already")
         return
@@ -63,18 +74,20 @@ def stage_arcade(a):
         nv0.mkdir(exist_ok=True)
     elif not a.nvram and not nv0.exists():
         nv0.mkdir()
-        rompath = a.ibara_rom if a.ibara_rom.is_dir() else a.ibara_rom.parent
-        run([a.mame, "ibara", "-rompath", rompath, "-nvram_directory", nv0, "-cfg_directory", w / "cfg", "-noreadconfig",
+        rom = a.bl_rom if a.noir else a.ibara_rom
+        rompath = rom if rom.is_dir() else rom.parent
+        run([a.mame, "ibarablk" if a.noir else "ibara", "-rompath", rompath, "-nvram_directory", nv0, "-cfg_directory", w / "cfg", "-noreadconfig",
              "-noplugins", "-video", "none", "-sound", "none", "-nothrottle", "-skip_gameinfo", "-seconds_to_run", "60",
              "-snapshot_directory", w / "snap"], log=w / "nv0.log", cwd=w)  # -seconds_to_run saves a snapshot
     jobs = []
-    for name, script, env, extra in (
+    for name, script, env, extra in (x for x in (
             ("rows", ROOT / "tools/mame_rows.lua",
              {"ROWS": str(w / "arc_rows.txt"), "POOLS": str(w / "arc_pools.txt"), "ROWS_AT_END": "1",
               **({"POOLS_DUMP": a.pools_dump} if a.pools_dump else {})}, []),
             ("gates", ROOT / "research/phase56/mame_gates.lua", {"GATES": str(w / "gates.txt")},
              ["-debug", "-debugger", "none"]),
-            ("textures", ROOT / "research/phase56/mame_textures.lua", {"QOUT": str(w / "textures.txt")}, [])):
+            ("textures", ROOT / "research/phase56/mame_textures.lua", {"QOUT": str(w / "textures.txt")}, []))
+            if not (a.noir and x[0] != "rows")):
         nv = w / f"nv_{name}"  # each playback starts from its own copy: MAME writes the NVRAM back at exit
         shutil.rmtree(nv, ignore_errors=True)
         shutil.copytree(nv0, nv)
@@ -94,13 +107,16 @@ def stage_card(a):
     if out.exists():
         print("card: done already")
         return
-    cmd = [PY, ROOT / "tools/mame_to_replay.py", a.run, a.template, out, "--gates", a.work / "gates.txt",
-           "--textures", a.work / "textures.txt", "--ibara-rom", a.ibara_rom]
+    cmd = [PY, ROOT / "tools/mame_to_replay.py", a.run, a.template, out]
+    if not a.noir:  # Black Label: no gate, texture or residue data yet (research/noir)
+        cmd += ["--gates", a.work / "gates.txt", "--textures", a.work / "textures.txt", "--ibara-rom", a.ibara_rom]
+    if a.updates:
+        cmd += ["--updates", a.updates]
     if a.frames0 is not None:
         cmd += ["--frames0", a.frames0]
     if a.players_from:
         cmd += ["--players-from", a.players_from]
-    if any(l.startswith("# p1start ") for l in open(a.work / "arc_rows.txt")):
+    if not a.noir and any(l.startswith("# p1start ") for l in open(a.work / "arc_rows.txt")):
         cmd += ["--arcade-start", a.work / "arc_rows.txt"]
     if run(cmd).returncode:
         raise SystemExit("card: mame_to_replay.py failed")
@@ -135,9 +151,10 @@ def stage_ps2(a):
          "--out", w / "play", "--keep", "--poll", "60", "--limit", str(a.limit)], log=w / "ps2.log",
         env={"WORK": str(a.pcsx2_work)}, cwd=ROOT)
     print("\n".join((w / "ps2.log").read_text().strip().splitlines()[-3:]))
-    if not (w / "play/A0.p2s").exists():
+    letter = "N" if a.noir else "A"  # replay_check.py names its savestates by the mode's letter
+    if not (w / f"play/{letter}0.p2s").exists():
         raise SystemExit(f"ps2: the replay left no savestate (see {w / 'ps2.log'})")
-    states = sorted((w / "play").glob("A0_*.p2s")) + [w / "play/A0.p2s"]
+    states = sorted((w / "play").glob(f"{letter}0_*.p2s")) + [w / f"play/{letter}0.p2s"]
     version = int(next(l for l in (ROOT / "tools/mame_to_replay.py").read_text().splitlines()
                        if l.startswith("FORMAT = ")).split("=")[1])
     if run([PY, ROOT / "research/phase55/run_export.py", w / "x", *states, "--recorded-version", version],
@@ -182,12 +199,17 @@ def main():
     ap.add_argument("--pools-dump", help='mame_rows.lua POOLS_DUMP: update ranges "n0 n1, n2 n3" to dump whole')
     ap.add_argument("--limit", type=int, default=900, help="replay_check.py --limit (seconds)")
     ap.add_argument("--stage", default=",".join(STAGES), help="comma-separated stages to run, in order")
+    ap.add_argument("--updates", type=int, help="convert only the first N updates (mame_to_replay.py --updates)")
     a = ap.parse_args()
+    a.noir = is_noir(a)
+    if a.noir:
+        print("a Black Label run: Noir")
     a.work = a.work.resolve()
     a.work.mkdir(parents=True, exist_ok=True)
     a.inp = a.inp.resolve()
     for s in a.stage.split(","):
-        need = {"arcade": ["mame"], "card": ["template"], "disc": ["bl_rom", "iso"]}.get(s, [])
+        need = {"arcade": ["mame"] + (["bl_rom"] if a.noir else []), "card": ["template"],
+                "disc": ["bl_rom", "iso"]}.get(s, [])
         missing = [n for n in need if getattr(a, n) is None]
         if missing:
             raise SystemExit(f"stage {s} needs --{', --'.join(m.replace('_', '-') for m in missing)}")
