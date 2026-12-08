@@ -256,6 +256,41 @@ def detail(a):
     return 0
 
 
+def raw(a):
+    """one record's words side by side, PS2 (little-endian words at the PS2's offsets) against the arcade dump (MAME's
+    32-bit reads), '<' where they differ as words: a byte or halfword field shows its layout, not a difference"""
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+    from p2s_tools import load_ee
+    ram = load_ee(Path(a.state))
+    _, _, ps_stride, _, ar_stride, _ = POOLS[NAMES.index(a.pool)]
+    dump = {}
+    for line in open(a.dump):
+        w = line.split()
+        if w[1] == a.pool:
+            dump[int(w[0])] = [int(x, 16) for x in w[2:]]
+    blocks = [(DUMP_AT + k * DUMP_STRIDE, dump_bases(DUMP_AT + k * DUMP_STRIDE).get(a.pool)) for k in range(4)]
+    blocks += [(SHOTSC_AT + k * SHOTSC_STRIDE, SHOTSC_AT + k * SHOTSC_STRIDE + 16) for k in range(2)]
+    for block, base in blocks:
+        u, tick = struct.unpack_from("<2I", ram, block)
+        if (not u and not tick) or u != a.update or base is None:
+            continue
+        if (a.pool == "shotsc") != (block >= SHOTSC_AT):
+            continue
+        if tick not in dump:
+            print(f"update {u} (tick {tick}): not in the arcade dump")
+            continue
+        print(f"update {u} (tick {tick}) {a.pool} slot {a.slot}: offset PS2 arcade")
+        rec = base + a.slot * ps_stride
+        for o in range(0, max(ps_stride, ar_stride), 4):
+            p = f"{struct.unpack_from('<I', ram, rec + o)[0]:08x}" if o < ps_stride else "--------"
+            i = (a.slot * ar_stride + o) // 4
+            r = f"{dump[tick][i]:08x}" if o < ar_stride and i < len(dump[tick]) else "--------"
+            print(f"  {o:03x} {p} {r}{'' if p == r else ' <'}")
+        return 0
+    print(f"update {a.update}: no PS2 copy of {a.pool} (RPL_XTRACE_POOLS_AT / _SHOTSC_AT)")
+    return 1
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -268,8 +303,14 @@ def main():
     t.add_argument("state")
     t.add_argument("dump")
     t.add_argument("--show", type=int, default=20)
+    r = sub.add_parser("raw", help="one record's words side by side")
+    r.add_argument("state")
+    r.add_argument("dump")
+    r.add_argument("pool", choices=NAMES)
+    r.add_argument("update", type=int)
+    r.add_argument("slot", type=int)
     a = ap.parse_args()
-    return diff(a) if a.cmd == "diff" else detail(a)
+    return diff(a) if a.cmd == "diff" else detail(a) if a.cmd == "detail" else raw(a)
 
 
 if __name__ == "__main__":
