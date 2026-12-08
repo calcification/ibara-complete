@@ -661,6 +661,41 @@ __asm__(".set push\n.set noreorder\n"
 	"1:	j 0x0012D280\n" /* a0 = 106 from the delay slot; returns to the factory */
 	"	nop\n"
 	".set pop\n");
+/* Enemies, effects and items on a background layer (word 0 bit 4, the layer in +0xB0 / +0x38) move by its scroll. The
+ * arcade moves them inside the layer's own update (0x0C0AEA10), so only while the layer runs: Stage 6's boss layer 1
+ * passes its limit (+0x20) at run 5's update 85,238, ends, and its parts stop following the scroll. The port's layer
+ * update (0x001165C4, 0x00116660) stores the step in +0x4C / +0x50 and a later pass (0x00116360, called at 0x00116E24
+ * after the 8 layers) moves every attached record by it, ended layer or not: an ended layer's last step stays, and
+ * the boss parts slid on (0x19A00 an update). With GAME LOGIC ARCADE the call goes through layer_pass, which runs the
+ * pass and then clears the step of each layer not running (a layer that starts again stores a new step before the
+ * next pass). Replay format 59. */
+#define LAYER_PASS 0x00116E24u
+#define LAYER_PASS_PORT 0x0C0458D8u   /* jal 0x00116360 */
+#define LAYER_PASS_BEFORE 0x00000000u /* nop (the layer loop's delay slot) */
+#define LAYER_PASS_AFTER 0x00000000u  /* nop */
+#define LAYER_PASS_NEXT 0x938391F0u   /* lbu v1,-28176(gp) */
+void layer_pass(void);
+__asm__(".set push\n.set noreorder\n"
+	".globl layer_pass\nlayer_pass:\n"
+	"	addiu $29, $29, -16\n"
+	"	sd $31, 0($29)\n"
+	"	jal 0x00116360\n"
+	"	nop\n"
+	"	lui $8, 0x0047\n"
+	"	addiu $8, $8, 0x0A40\n" /* the 8 layer records, 0x54 apart */
+	"	li $9, 8\n"
+	"1:	lw $10, 0($8)\n"
+	"	bnez $10, 2f\n"
+	"	nop\n"
+	"	sw $0, 76($8)\n"
+	"	sw $0, 80($8)\n"
+	"2:	addiu $9, $9, -1\n"
+	"	bnez $9, 1b\n"
+	"	addiu $8, $8, 84\n"
+	"	ld $31, 0($29)\n"
+	"	jr $31\n"
+	"	addiu $29, $29, 16\n"
+	".set pop\n");
 /* A six-piece burst (0x0019F454, arcade 0x0C0900E0, an enemy's counter +0x99 reaching 8) aims piece i at
  * table[i] + rand_n(15) - 8. Both tables hold two angles (448, 64): pieces 2..5 read past them. The arcade's reads
  * (halfwords, 0x0C1C2B42 + 4i) land on its constant data, 4, 0, 0, -4; the port's (words, $gp-29968 + 4i) on its
@@ -1459,6 +1494,16 @@ void rng_arcade_frame(void)
 		    EE_RAM(u32, GROUP_RESERVE + 4u) == GROUP_RESERVE_AFTER &&
 		    EE_RAM(u32, GROUP_RESERVE) == (arc ? GROUP_RESERVE_PORT : call)) {
 			EE_RAM(u32, GROUP_RESERVE) = arc ? call : GROUP_RESERVE_PORT;
+			changed = 1;
+		}
+	}
+	{ /* an ended layer moves nothing */
+		const u32 arc = on;
+		const u32 call = 0x0C000000u | (((u32)layer_pass >> 2) & 0x03FFFFFFu);
+		if (EE_RAM(u32, LAYER_PASS - 4u) == LAYER_PASS_BEFORE && EE_RAM(u32, LAYER_PASS + 4u) == LAYER_PASS_AFTER &&
+		    EE_RAM(u32, LAYER_PASS + 8u) == LAYER_PASS_NEXT &&
+		    EE_RAM(u32, LAYER_PASS) == (arc ? LAYER_PASS_PORT : call)) {
+			EE_RAM(u32, LAYER_PASS) = arc ? call : LAYER_PASS_PORT;
 			changed = 1;
 		}
 	}

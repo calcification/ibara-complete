@@ -394,3 +394,12 @@ at these updates, each fixed in turn:
   on a continue screen (a run of 30 or more frames at one tick) or in the update that ends one, where the arcade's
   input bytes first show it and the PS2 accepts it (format 44); a press in play is dropped with its held frames.
   Runs 1 and 4 have no such press (only the two before Stage 1, which the replay does not carry).
+- **85,239 (Stage 6 boss), format 59.** Six boss parts (slots 4, 6, 7, 9, 24, 25, on background layer 1) kept
+  following the scroll on the PS2 (0x19A00 an update) and stopped on the arcade. A MAME watchpoint on slot 9's x shows
+  two writers until tick 85,557 (the layer's mover 0x0C0AEA10, then the part's own step 0x0C06FF7E) and only the
+  second after. A per-frame log of layer 1 (0x0C26CAE0 + 76) shows why: its x (+0x08) passed its limit (+0x20,
+  0x16C00000) at tick 85,557 and its word 0 went to 0. The arcade moves a layer's records inside that layer's update,
+  so an ended layer moves nothing. The port stores each running layer's step in +0x4C / +0x50 (0x001165C4,
+  0x00116660) and moves every attached enemy, effect and item by it in a later pass (0x00116360, called at
+  0x00116E24), ended layer or not, so the last step stayed. GAME LOGIC ARCADE calls `layer_pass` there: the pass,
+  then a cleared step for each layer not running.
