@@ -444,6 +444,14 @@ tick, x, y, score, enemies, bullets, types, rank, scroll) matches throughout; th
 effect pools match at every update compared. Left: the players pool's fingerprint (13 single updates, each a
 continue's own update, sampled either side of the press; and five stretches, below) and shotsc's at 12,964..13,142.
 
+**Run 5 at format 61 matches everywhere** (2026-12-08): every row column and all seven pools at all 88,655 updates,
+except the players pool at the 13 continues' own updates (13,175 ... 82,685, each a continue's tick − 320: the
+sampling artefact). The player's +0x268 fingerprint word now has its own layout ('m', test builds only): PS2 +0x268
+is the arcade's +0x261 (the charge, 0x0C062550 counts it to 15) and PS2 +0x26B the arcade's +0x263, so neither 'h'
+(which made the five stretches at 21,780 ... 53,313) nor 'b' (which made 72 stretches from 5,921 once the charge
+counted there) holds; every dump pair on hand (updates 5,921, 12,962..12,965, 21,780, 39,795, 50,427, 52,321,
+85,255..85,258) matches with 'm'.
+
 - **12,964 (Stage 2), format 61.** A shot of the 0x50 pool (slot 3, kind 7.1, a type D triple shot) lived an
   update longer on the PS2 (shotsc 12,964..13,142; no row column moved). A type D pod (pool slot 1, PS2 0x0011ACD0,
   arcade 0x0C0686B0) fires three shots at the angles +0x44, +0x4C and +0x4E and refills them with draws; its spawn

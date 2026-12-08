@@ -3,17 +3,16 @@
 For any session working on the PS2 port's GAME LOGIC ARCADE (and RNG / RANK / SLOWDOWN ARCADE). Read this first,
 then STATUS.md (every finding, in order, with the evidence) and README.md (how runs are recorded and checked).
 
-## Where things stand (2026-12-08, replay format 60)
+## Where things stand (2026-12-08, replay format 61)
 
 | Run | What | Updates | State |
 | --- | --- | ---: | --- |
 | run 1 | Stage 1–3, type A, recompiler on | 29,927 | to the end at format 51 (items' +0x40 at rank 0x10 left, documented) |
 | run 4 | Stage 1–4, type D, `-nodrc`, empty NVRAM | 35,611 | to the end at format 55 |
-| run 5 | Stage 1 to the ending, type D, `-nodrc`, empty NVRAM, 13 continues, 677,039 | 88,655 | **to the end at format 60**: every row column and the shot, enemy, bullet, item and effect pools at every update |
+| run 5 | Stage 1 to the ending, type D, `-nodrc`, empty NVRAM, 13 continues, 677,039 | 88,655 | **to the end at format 61**: every row column and every pool (players, both shot lists, enemies, bullets, items, effects) at every update compared |
 
-Run 5's last leftovers: the shotsc pool from 12,964 to 13,142 (one shot more on the PS2, no effect on anything else;
-being dumped) and the players pool on each continue's own update (the two machines sample either side of the press:
-not a game difference). Runs 1 and 4 have not been replayed since format 55 / 51: reconvert them at the current
+Run 5's only leftover: the players pool on some continues' own update (the two machines sample either side of the
+press: not a game difference). Runs 1 and 4 have not been replayed since format 55 / 51: reconvert them at the current
 format and check they still play to the end (run 4's `# residue` line must be remade, `ROWS_STOP_AT=2`).
 
 ## The method in one paragraph
@@ -64,8 +63,10 @@ Each session is its own container (own disk, PCSX2, MAME), so the one-PCSX2 rule
 - Test-only options (`#ifdef` TEST/TRACE defines) change nothing when off: after `python3 scripts/build_ee_hooks.py`,
   `git status` must not show ps2/prebuilt/kuro.json changed by a trace-only edit.
 - After any change to ps2/hooks, run the release sequence before committing the patches.
-- After building a trace disc, `git checkout ps2/prebuilt/kuro.json` (the build refreshes it). Delete trace
-  images when done: each is 3.9 GB.
+- After building a trace disc by hand, put ps2/prebuilt/kuro.json back: `git checkout` it when the release is
+  committed, else copy back the file you saved before the build (the build rewrites it; a release not yet
+  committed would be lost). run_pipeline.py's disc stage does this itself. Delete trace images when done: each is
+  3.9 GB.
 - One PCSX2 at a time. MAME runs may run in parallel. Do not run release ISO builds while PCSX2 runs (a container was
   killed for memory once).
 - In shell `rm`, quote paths as `"${S:?}/..."`. No foreground `sleep`.
@@ -162,8 +163,11 @@ Run 5's tick0 is 320 (update = tick − 320); run 1's 322. Arcade dumps and watc
   60: a pair's parent link); reads a variable from small data instead of the table (format 51); an add through a
   register nothing set on the arcade, which the port fixed (format 56: the arcade's bug must be kept).
 - **Slot residue.** Fields no spawn clears keep what the boot or the attract demo left on the arcade and zero on the
-  PS2 (formats 32, 36, 40, 48, 53, 58). The replay header carries the arcade's start residue (mame_rows.lua `# residue`,
-  1,320 bytes); a new field means a bigger residue, the patcher's grid tag, and every run's `# residue` remade.
+  PS2 (formats 32, 36, 40, 48, 53, 58, 61). The replay header carries the arcade's start residue (mame_rows.lua
+  `# residue`, 2,344 bytes); a new field means a bigger residue, the patcher's grid tag, and every run's `# residue`
+  remade (`ROWS_STOP_AT=5` in a new folder with an **empty** NVRAM folder: a folder MAME has saved into plays
+  another attract demo and gives other bytes). The tell: a watch shows the field written once, at tick 0, by pc
+  0xA0000098 (the boot's flash copy), and the PS2's game start clears that pool or never sets the field.
 - **Loading and textures.** The arcade never waits on loads; the PS2 does (formats 38, 39, 41, 42, 49, 57). The
   pipeline's gate and texture logs give the arcade's answers.
 - **Order of passes.** The port moves things in a different pass than the arcade (format 59: an ended background
@@ -172,8 +176,10 @@ Run 5's tick0 is 320 (update = tick − 320); run 1's 322. Arcade dumps and watc
   it ends a continue screen), ship selection at Start and continues (format 52), KEY CONFIG. No hook change, no new
   format unless the replay's content changes.
 - **Not splits.** The players pool on a continue's own update (sampled either side of the press); fingerprint fields
-  with the wrong layout (the player's +0x268 was 'h', is bytes: fixed); rank creep from a long main-loop pass after
-  a death (run 1, rank 0x10, only in live RANK ARCADE).
+  with the wrong layout (the player's +0x268 word: PS2 +0x268 is the arcade's +0x261 charge and +0x26B its +0x263,
+  layout 'm' since format 61; 'h' and 'b' each made false stretches); rank creep from a long main-loop pass after a
+  death (run 1, rank 0x10, only in live RANK ARCADE). Before chasing a pool stretch with no row difference, check
+  the field's layout with `pool_state.py raw` on two or three dump pairs where the value is nonzero.
 
 ## Making the converter cover everything (next, with the user's runs)
 
@@ -225,8 +231,7 @@ release. Then:
 
 ## Open items, roughly in order
 
-1. Run 5's shotsc stretch (12,964..13,142): dumped with RPL_XTRACE_POOLS_SHOTSC_AT; see STATUS.md.
-2. Reconvert runs 1 and 4 at the current format; check they play to the end.
-3. The converter for every case (above), with the user's feature runs.
-4. Player 2 support (run 3).
-5. The rank 0x10 creep (only if RANK ARCADE's live rank matters).
+1. Reconvert runs 1 and 4 at the current format; check they play to the end.
+2. The converter for every case (above), with the user's feature runs.
+3. Player 2 support (run 3).
+4. The rank 0x10 creep (only if RANK ARCADE's live rank matters).
