@@ -340,9 +340,10 @@ struct grid_slot {
 	u8 p2pos[8];      /* the second player's record +0x10 / +0x14, its position (big-endian words) */
 	u8 enemy86[384];  /* the enemies' +0x86, the turrets' aim angle (big-endian halfwords; format 48) */
 	u8 enemy8a[384];  /* the enemies' +0x8A, the orbit angle of type 0x41's parts (big-endian halfwords; format 58) */
+	u8 shotc4c[1024]; /* the 0x50 shots' +0x4C and +0x4E, a pod's second and third angles (big-endian halfwords; format 61) */
 };
-const struct grid_slot grid_residue __attribute__((aligned(16))) = {"IBARA-GRID-07", {0}, {0}, {0}, {0}, {0}, {0}, {0}};
-_Static_assert(sizeof(struct grid_slot) - __builtin_offsetof(struct grid_slot, bullet51) == 1320u &&
+const struct grid_slot grid_residue __attribute__((aligned(16))) = {"IBARA-GRID-08", {0}, {0}, {0}, {0}, {0}, {0}, {0}, {0}};
+_Static_assert(sizeof(struct grid_slot) - __builtin_offsetof(struct grid_slot, bullet51) == 2344u &&
 	       __builtin_offsetof(struct grid_slot, bullet51) == 16u + 256u, "rpl.c residue0, rpl_residue");
 /* rpl.c: the start residue from bullet51 on: an arcade replay's own (format 53: a coin after the attract demo), else
  * the boot copy's (grid_residue.bullet51 on) */
@@ -354,6 +355,7 @@ const u8 *rpl_residue(void);
 #define RES_P2POS 544u
 #define RES_ENEMY86 552u
 #define RES_ENEMY8A 936u
+#define RES_SHOTC4C 1320u
 
 /* The arcade's bullets (0x0C27E0FC) lie in the boot loader's program copy too, and no spawn clears +0x51, the
  * emitter states' fire counter (0x00124FC4 here): a new emitter counts on from the byte the boot (or the slot's last
@@ -377,12 +379,21 @@ void rng_arcade_bullet_residue(void)
  * 36) the game start writes the boot's bytes; zeros without the patcher's data, as the port. */
 void rng_arcade_shot_residue(void)
 {
-	u32 i;
+	u32 i, k;
 	const u8 *r = residue() + RES_SHOTB30;
 	if (kuro_on || EE_RAM(u32, ARRANGE))
 		return;
 	for (i = 0; i < 96u; i++)
 		EE_RAM(u8, 0x0044D6C0u + i * 0x34u + 0x30u) = r[i];
+	/* format 61: the 0x50 shots (arcade 0x0C217A04, 256 x 0x50, flash 0x017A04 on; PS2 0x0044EA40, which the game
+	 * start clears) keep the boot copy too. A type D pod (0x0011ACD0, arcade 0x0C0686B0) fires its triple shot at
+	 * the angles +0x44, +0x4C and +0x4E, and its spawn sets only +0x44: +0x4C and +0x4E start as the slot left them
+	 * (the shots there write +0x48..+0x4A), and a slot no pod held has the boot's bytes. Run 5, update 12,964: slot
+	 * 1's pod starts its third shot at 8 on the arcade and 0 on the PS2, which then drifts and dies an update later. */
+	r = residue() + RES_SHOTC4C;
+	for (i = 0; i < 256u; i++, r += 4)
+		for (k = 0; k < 2u; k++)
+			EE_RAM(u16, 0x0044EA40u + i * 0x50u + 0x4Cu + 2u * k) = (u16)(r[2u * k] << 8 | r[2u * k + 1u]);
 }
 /* The arcade's enemies (0x0C26CD40, 192 x 0xB4, flash 0x06CD40 on) and players (0x0C283794, 2 x 0x280) lie in the
  * same boot copy. No spawn clears an enemy's +0x98, the counter after which the type-10 routine 0x0C077A20 (PS2

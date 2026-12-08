@@ -12,7 +12,7 @@
 -- The header's "# p1start" line is player 1's record (0x280 bytes, words) at the start of the first update: the
 -- position and its history that tools/mame_to_replay.py --arcade-start writes into the replay's start state. "# camera0"
 -- is the camera then; "# residue" the slot bytes no spawn clears (bullets +0x51, list-B shots +0x30, enemies +0x98,
--- P2's position, enemies +0x86 and +0x8A as halfwords; hex, in apply_kuro_patch.py grid_residue's order), which a coin after the
+-- P2's position, enemies +0x86 and +0x8A, the 0x50 shots' +0x4C and +0x4E as halfwords; hex, in apply_kuro_patch.py grid_residue's order), which a coin after the
 -- attract demo has from the demo, not the boot (run 4).
 --
 -- POOLS=FILE also writes each row's pool fingerprints (tools/pool_state.py: update, then per pool the live count
@@ -41,9 +41,9 @@ local function dumping(n)
   return false
 end
 -- tools/pool_state.py POOLS and FIELDS: base, stride, records, then the arcade offset | layout << 12 (0: the word;
--- 1: bytes swapped against the PS2's; 2: halves swapped)
+-- 1: bytes swapped against the PS2's; 2: halves swapped; 3: the first half's bytes swapped; the arcade side reads the word)
 local POOL_DEF = {
-  {"players", 0x0C283794, 0x280, 2, {0x008, 0x010, 0x014, 0x22C, 0x1260, 0x1264, 0x270}},
+  {"players", 0x0C283794, 0x280, 2, {0x008, 0x010, 0x014, 0x22C, 0x3260, 0x1264, 0x270}},
   {"shotsb", 0x0C21F8A0, 0x34, 96, {0x000, 0x004, 0x008, 0x00C, 0x010, 0x014, 0x018, 0x01C, 0x020, 0x202C}},
   {"enemies", 0x0C26CD40, 0xB4, 192, {0x004, 0x008, 0x024, 0x028, 0x1098, 0x109C}},
   {"bullets", 0x0C27E0FC, 0x54, 256, {0x000, 0x004, 0x008, 0x010, 0x028, 0x02C, 0x030, 0x034}},
@@ -125,6 +125,7 @@ local function residue()
   b[#b + 1] = string.format("%08x%08x", sp:read_u32(P1 + 0x290), sp:read_u32(P1 + 0x294))
   for i = 0, 191 do b[#b + 1] = string.format("%04x", sp:read_u16(ENEMIES + i * 0xB4 + 0x86)) end
   for i = 0, 191 do b[#b + 1] = string.format("%04x", sp:read_u16(ENEMIES + i * 0xB4 + 0x8A)) end
+  for i = 0, 255 do b[#b + 1] = string.format("%08x", sp:read_u32(0x0C217A04 + i * 0x50 + 0x4C)) end
   return table.concat(b)
 end
 emu.register_frame_done(function()

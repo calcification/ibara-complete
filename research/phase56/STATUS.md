@@ -347,8 +347,30 @@ arcade counts):
 
 Too small alone for a new replay format; fold it in with the next refit.
 
-**Next:** the user's next whole run (to the end) measured the same way (`CONTINUES` from its log), then the same
-leave-one-out over eleven sources with the deadline shift; a change only if it wins on the runs it has not seen.
+**Run 5 as an eleventh source** (2026-12-08). Probed `-drc`, the arcade parts from the replay at update 21,022 (a draw
+that reads the frame counter: `-drc` and `-nodrc` time the frames differently, and `RANK_TRACE` does not help), so
+the first 21,022 updates (window `run5:0:21342`, 194 held). Leave-one-out over all eleven (lam 300):
+
+| Held out | Current | Refit on the PS2's counts | + flag bits | + the arcade's draw counts |
+| --- | ---: | ---: | ---: | ---: |
+| run4 | **98.88%** | 98.60% | 98.48% | 98.77% |
+| run1 | 99.51% | 99.83% | 99.77% | **99.84%** |
+| run5 | 99.07% | 99.41% | 99.42% | **99.50%** |
+| wlong | **99.05%** | 98.49% | | |
+| bond0 | **98.00%** | 97.83% | | |
+| bond08 | **94.33%** | 92.83% | | |
+| bond10 | **95.33%** | 90.00% | | |
+| bond20 | **96.99%** | 96.16% | | |
+| bond30 | **93.50%** | 91.50% | | |
+| dyne0 | **87.83%** | 77.17% | | |
+| dyne10 | **87.33%** | 77.33% | | |
+
+On run 5 the current model holds 118 updates where the arcade held 194 (57 of them the same ones, mean cost error
+-0.125 ms: it runs slightly fast). The refit wins on two of the three runs neither model saw (run1, run5) by 0.3 points
+and loses run4 by 0.3; it loses every Stage 6 route by 1 to 10 points, where the current model was trained. The
+deadline shift on run 5 is flat (99.07, 99.08, 99.07 for 0, +0.1, +0.2 ms). **No change**: nothing wins
+everywhere, and the differences on whole runs are a few hundredths of the updates. The next candidate is a refit
+that keeps the Stage 6 routes in training and adds runs 1, 4 and 5, checked on the user's next run.
 
 ```sh
 F=$S/fit   # features2.lua over arcade_sync.lua (FEATURES=$F/qNAME_feat.csv AREA=$F/pNAME.csv IBARA_PROBE=$F/pNAME_probe.txt)
@@ -358,7 +380,7 @@ python3 research/phase56/cost_study.py $F --train run1,wlong,bond0,... --test ru
 research/phase56/stage6_route.sh NAME SIDE RANK   # a Stage 6 fixture route (research/phase22/cv1000_stage6.lua, IBARA_POST_RELEASE=600)
 ```
 
-## Run 5: Type D, empty NVRAM, -nodrc (formats 56 to 60)
+## Run 5: Type D, empty NVRAM, -nodrc (formats 56 to 61)
 
 The user's fifth run: ship type D (shot and bomb held at Start and at each continue), recorded with `-nodrc` from an
 empty NVRAM folder, Stage 1 to the ending in 95,958 frames, about 13 continues, 677,039 points. All its frames play
@@ -421,4 +443,18 @@ at these updates, each fixed in turn:
 tick, x, y, score, enemies, bullets, types, rank, scroll) matches throughout; the shot, enemy, bullet, item and
 effect pools match at every update compared. Left: the players pool's fingerprint (13 single updates, each a
 continue's own update, sampled either side of the press; and five stretches, below) and shotsc's at 12,964..13,142.
+
+- **12,964 (Stage 2), format 61.** A shot of the 0x50 pool (slot 3, kind 7.1, a type D triple shot) lived an
+  update longer on the PS2 (shotsc 12,964..13,142; no row column moved). A type D pod (pool slot 1, PS2 0x0011ACD0,
+  arcade 0x0C0686B0) fires three shots at the angles +0x44, +0x4C and +0x4E and refills them with draws; its spawn
+  sets only +0x44. The arcade's pod started at (8, 0x400, 8), the PS2's at (8, 0, 0), and the third shot drifted.
+  Watches on slot 48 (`research/phase56/tools/mame_watch.lua`, `WP="0C21894F 4 0 33E4"`) show the shots there
+  writing only +0x48..+0x4A (counter, 0, 0x15, at the same offsets as the port) and +0x4B..+0x4E written once, at
+  tick 0 by the boot (pc 0xA0000098): the boot loader's copy of the flash, through its mirror, over the work RAM,
+  as the bullets', list-B shots' and enemies' bytes before it. The 0x50 pool lies at 0x0C217A04 (flash 0x017A04
+  on); the PS2 clears its own (0x0044EA40) at a game's start. RNG ARCADE now writes each record's +0x4C and +0x4E
+  at the start (`rng_arcade_shot_residue`); the residue (patcher tag IBARA-GRID-08, mame_rows.lua's `# residue`,
+  the replay header) grows from 1,320 to 2,344 bytes. Run 5's `# residue` (from an empty NVRAM folder: a folder
+  MAME has saved into gives another attract demo and other bytes) has 92 of the 256 records nonzero, slot 1 at
+  0x0400 / 0x0008, the arcade's start.
 

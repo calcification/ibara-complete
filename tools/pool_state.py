@@ -58,9 +58,9 @@ POOLS = [  # name, PS2 base, PS2 stride, arcade base, arcade stride, records
     ("shotsc", 0x0044EA40, 0x50, 0x0C217A04, 0x50, 256),  # the 0x50 shots of 0x0012AF90 (arcade 0x0C068F68 spawns)
 ]
 AT_POOLS = 6  # the pools a RPL_XTRACE_POOLS_AT block copies (not shotsc)
-KINDS = "wbh"
+KINDS = "wbhm"  # the word; bytes in memory order; halves swapped; the first half's bytes swapped, the second's not
 FIELDS = {  # PS2 offset:arcade offset:layout
-    "players": "8:8:w 10:10:w 14:14:w 22c:22c:w 268:260:b 26c:264:b 280:270:w",
+    "players": "8:8:w 10:10:w 14:14:w 22c:22c:w 268:260:m 26c:264:b 280:270:w",
     "shotsb": "0:0:w 4:4:w 8:8:w c:c:w 10:10:w 14:14:w 18:18:w 1c:1c:w 20:20:w 2c:2c:h",
     "enemies": "4:4:w 8:8:w 24:24:w 28:28:w 98:98:b 9c:9c:b",
     "bullets": "0:0:w 4:4:w 8:8:w 10:10:w 28:28:w 2c:2c:w 30:30:w 34:34:w",
@@ -70,7 +70,7 @@ FIELDS = {  # PS2 offset:arcade offset:layout
 }
 ALL_FIELDS = {  # every field that held the same value on both machines in the discovery samples
     "players": "8:8:w 10:10:w 14:14:w 22c:22c:w 230:230:w 234:234:w 238:238:w 23c:23c:w 240:240:w 244:244:w "
-               "248:248:w 268:260:b 26c:264:b 280:270:w",
+               "248:248:w 268:260:m 26c:264:b 280:270:w",
     "shotsb": FIELDS["shotsb"],
     "enemies": "4:4:w 8:8:w c:c:w 24:24:w 28:28:w 2c:2c:w 30:30:w 38:38:w 40:40:w 44:44:w 48:48:w 50:50:w "
                "98:98:b 9c:9c:b",
@@ -101,6 +101,8 @@ def hswap(v):
 
 def canon(v, kind):
     """a PS2 word in the arcade's layout"""
+    if kind == 3:  # PS2 bytes b0..b3 in memory, the arcade's b1 b0 b2 b3
+        return (v >> 8 & 0xFF) << 24 | (v & 0xFF) << 16 | (v >> 16 & 0xFF) << 8 | v >> 24
     return v if kind == 0 else bswap(v) if kind == 1 else hswap(v)
 
 

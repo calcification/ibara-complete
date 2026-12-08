@@ -39,7 +39,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from mc_read import Card, ecc  # noqa: E402
 from replay_check import MAGIC, adler  # noqa: E402
 
-FORMAT = 60
+FORMAT = 61
 FIELDS = 19
 CHECK_EVERY = 512
 # struct rpl_head offsets
@@ -55,7 +55,9 @@ H_RESIDUE_SET = HEAD_SIZE52  # format 53: 1 when the next RESIDUE_SIZE bytes hol
 H_RESIDUE0 = H_RESIDUE_SET + 4
 RESIDUE_SIZE57 = 936  # formats 53..57 (no enemy +0x8A)
 HEAD_SIZE57 = H_RESIDUE0 + RESIDUE_SIZE57
-RESIDUE_SIZE = 1320  # apply_kuro_patch.py grid_residue's bytes after its grid masks: mame_rows.lua's '# residue' line
+RESIDUE_SIZE60 = 1320  # formats 58..60 (no 0x50 shots' +0x4C / +0x4E)
+HEAD_SIZE60 = H_RESIDUE0 + RESIDUE_SIZE60
+RESIDUE_SIZE = 2344  # apply_kuro_patch.py grid_residue's bytes after its grid masks: mame_rows.lua's '# residue' line
 HEAD_SIZE = H_RESIDUE0 + RESIDUE_SIZE
 # KEY CONFIG as a fresh PS2 save has it (read from a savestate): the mapping the pad words below assume, for a
 # template from before format 52
@@ -329,12 +331,12 @@ def convert(rows, template: bytes, limit=None, gate_calls=None, textures=None, p
     s.flush_run()
     end = rows[updates[-1] - 1]  # the state at the start of the last update
     size = struct.unpack_from("<I", template, 12)[0]
-    if struct.unpack_from("<I", template, 0)[0] != MAGIC or size not in (HEAD_SIZE51, HEAD_SIZE52, HEAD_SIZE57, HEAD_SIZE):
+    if struct.unpack_from("<I", template, 0)[0] != MAGIC or size not in (HEAD_SIZE51, HEAD_SIZE52, HEAD_SIZE57, HEAD_SIZE60, HEAD_SIZE):
         raise ValueError("the template replay is not a format 12+ replay")
     h = bytearray(template[:size])
     if size == HEAD_SIZE51:  # an older template: the default KEY CONFIG
         h += struct.pack("<32I", *DEFAULT_KEYS)
-    if len(h) == HEAD_SIZE57:  # a format 53..57 template: its residue goes, the boot copy's plays (residue_set 0)
+    if len(h) in (HEAD_SIZE57, HEAD_SIZE60):  # a format 53..60 template: its residue goes, the boot copy's plays
         h = h[:HEAD_SIZE52]
     if len(h) == HEAD_SIZE52:  # no start residue: the boot copy's (residue_set 0)
         h += bytes(4 + RESIDUE_SIZE)
@@ -373,7 +375,9 @@ def convert(rows, template: bytes, limit=None, gate_calls=None, textures=None, p
         if len(residue) != RESIDUE_SIZE:
             raise ValueError(f"the start residue holds {len(residue)} bytes, not {RESIDUE_SIZE}"
                              + (" (a '# residue' line from before format 58: run mame_rows.lua again)"
-                                if len(residue) == RESIDUE_SIZE57 else ""))
+                                if len(residue) == RESIDUE_SIZE57 else
+                                " (a '# residue' line from before format 61: run mame_rows.lua again)"
+                                if len(residue) == RESIDUE_SIZE60 else ""))
         struct.pack_into("<I", h, H_RESIDUE_SET, 1)
         h[H_RESIDUE0:H_RESIDUE0 + RESIDUE_SIZE] = residue
         p2pos = struct.unpack_from(">2I", residue, 544)

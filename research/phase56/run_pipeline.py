@@ -111,11 +111,13 @@ def stage_disc(a):
     if iso.exists() and syms.exists():
         print("disc: done already")
         return
+    kuro = ROOT / "ps2/prebuilt/kuro.json"
+    kept = kuro.read_bytes()  # the build rewrites the release image's symbols: keep what was there (a release not
+    # committed yet included), not git's copy
     r = run([PY, ROOT / "research/phase55/build_trace_disc.py", a.iso, iso, syms, "--small", "--bl-rom", a.bl_rom,
              "--ibara-rom", a.ibara_rom, "--define", "RPL_TEST_FREE_RANK", "--define", "RPL_XTRACE_LOADER",
              "--define", "RPL_XTRACE_POOLS"], log=a.work / "disc.log", cwd=ROOT)
-    # the build refreshes the committed release image's symbols: put them back
-    subprocess.run(["git", "checkout", "ps2/prebuilt/kuro.json"], cwd=ROOT)
+    kuro.write_bytes(kept)
     if r.returncode or not iso.exists():
         raise SystemExit(f"disc: build failed (see {a.work / 'disc.log'})")
 
