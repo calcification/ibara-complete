@@ -48,6 +48,14 @@ BAKE_BASE = 0x01F00000
 BAKE_END = 0x01F1F000
 assert BAKE_END <= 0x01F1FFF0 - 0x800, "baked block must stay below the select-art tag"
 BAKE_WARN = 0.90  # build_hook prints a warning past this share of the baked block
+# The baked image's low-RAM part (research/noir/README.md "Code space"): a hook's "overlay_sources" are linked to run at
+# OVL_BASE..OVL_END (the PNACH cave, free at runtime: "cave_free" below), carried in the executable as a segment at
+# OVL_LOAD (free at boot; the game's stage data reaches it only later) and copied down by boot_ovl.S, the executable's
+# entry point, before the game's entry RETAIL_ENTRY runs. A PT_LOAD at OVL_BASE itself kills PCSX2 v1.7.4000.
+OVL_BASE = 0x000C0000
+OVL_END = 0x00100000
+OVL_LOAD = 0x01800000
+RETAIL_ENTRY = 0x00100008  # SLPM_663.01's e_entry, the jump at the end of boot_ovl.S
 
 # Facts a hook may depend on. Only "verified" facts allow a PNACH group to be emitted.
 FACTS = {
@@ -642,6 +650,8 @@ HOOKS["kuro"] = {
     "test_id": "K20",
     "title": "Instant KURO: one executable, Black Label switched at runtime (frontend executable)",
     "description": "Baked into the launcher's frontend executable; see ps2/hooks/kuro.c.",
+    # run from low RAM (OVL_BASE, boot_ovl.S): the Noir-only code and the select screen's tables (research/noir)
+    "overlay_sources": ["bl_select_data.c", "bl_select.c", "bl_tex.c", "bl_rankbar.c", "bl_boss_roses.c", "bl_enemy.c"],
     "sources": ["video.c", "options.c", "kuro.c", "xtc.c", "spawnlog.c", "bl_enemy.c", "bl_boss_roses.c", "bl_player.c",
                 "bl_ship.c", "bl_tex.c", "bl_rankbar.c", "bl_select.c", "bl_select_data.c", "bl_glow_data.c", "game_start.c", "rpl.c", "mcfile.c", "endrun.c", "replaymenu.c", "auto_bomb.c", "boss_health.c", "settings.c", "practice_loadout.c", "game_options.c", "rank_arcade.c", "rng_arcade.c",
                 "arcade_slowdown.c", "arcade_cost.c", "arcade_ship.c"],
@@ -768,6 +778,11 @@ def build_hook(key: str, work: Path, base: int = CAVE_BASE, end_limit: int = CAV
         if rose_probe or damage_audit:
             raise ValueError("BL_POD_AUDIT shares the rose probe's / damage audit's player hook and RAM")
         sources.append("pod_rate_probe.c")
+    # only the baked executable has an entry point to copy a low-RAM part: a build at the PNACH cave (CAVE_BASE is
+    # OVL_BASE) keeps those sources inline, as before
+    overlay = h.get("overlay_sources", []) if base == BAKE_BASE else []
+    if overlay:
+        sources = [s for s in sources if s not in overlay] + ["boot_ovl.S"]
     objs = []
     stub_src = work / f"{key}_stubs.S"
     lines = [f'#include "{PS2 / "hooks" / "stub.S"}"']
@@ -778,20 +793,29 @@ def build_hook(key: str, work: Path, base: int = CAVE_BASE, end_limit: int = CAV
         defsyms += ["--defsym", f"{sym}=0x{original:08X}"]
     stub_src.write_text("\n".join(lines) + "\n")
     defines = [f"-D{d}" for d in [*h.get("defines", []), *EXTRA_DEFINES]]
-    for src in [stub_src] + [PS2 / "hooks" / s for s in sources]:
-        obj = work / (src.stem + ".o")
+    for src in [stub_src] + [PS2 / "hooks" / s for s in sources] + [PS2 / "hooks" / s for s in overlay]:
+        obj = work / (("ovl_" if src.name in overlay else "") + src.stem + ".o")  # link.ld places ovl_*.o at OVL_BASE
         extra = LEAF_CFLAGS if src.name in LEAF_SOURCES else []
         run([CROSS + "gcc", *CFLAGS, *extra, *defines, "-c", str(src), "-o", str(obj)])
         objs.append(str(obj))
     elf = work / f"{key}.elf"
     run([CROSS + "ld", "-EL", "-m", "elf32ltsmipn32", "-T", str(PS2 / "link.ld"), "--defsym", f"CAVE_BASE=0x{base:08X}",
+         "--defsym", f"OVL_BASE=0x{OVL_BASE:08X}", "--defsym", f"OVL_LOAD=0x{OVL_LOAD:08X}",
          *defsyms, "-o", str(elf), *objs])
     secs, syms = read_elf_sections(elf)
     end = syms["__cave_end"]
     if not (base <= syms["__cave_start"] and end <= end_limit):
         raise AssertionError(f"{key}: image {syms['__cave_start']:08X}-{end:08X} outside cave")
+    ovl_size = syms["__ovl_end"] - syms["__ovl_start"] if overlay else 0
+    if overlay and not (syms["__ovl_start"] == OVL_BASE and syms["__ovl_end"] <= OVL_END):
+        raise AssertionError(f"{key}: low-RAM part {syms['__ovl_start']:08X}-{syms['__ovl_end']:08X} outside "
+                             f"{OVL_BASE:08X}-{OVL_END:08X}")
+    if not overlay and any(OVL_BASE <= a < OVL_END and a < base for _n, a, b, _m in secs if b):
+        raise AssertionError(f"{key}: sections at the low-RAM part without overlay sources")
     words = []  # (place, addr, value)
     for name, addr, blob, mutable in secs:
+        if name == ".ovl" and not overlay:
+            continue
         blob = blob + b"\0" * (-len(blob) % 4)
         for i in range(0, len(blob), 4):
             words.append((0 if mutable else 2, addr + i, struct.unpack_from("<I", blob, i)[0]))
@@ -858,11 +882,15 @@ def build_hook(key: str, work: Path, base: int = CAVE_BASE, end_limit: int = CAV
         built_tmp = {"words": words, "syms": syms}
         set_sym_word(built_tmp, "kuro_tab", table)
         set_sym_word(built_tmp, "kuro_tab_n", len(rows))
+    if overlay:
+        print(f"{key}: low-RAM part {ovl_size} of {OVL_END - OVL_BASE} bytes at {OVL_BASE:08X} "
+              f"(carried at {OVL_LOAD:08X}); baked block {end - base} bytes", file=sys.stderr)
     if base == BAKE_BASE and end - base > BAKE_WARN * (end_limit - base):
         print(f"WARNING {key}: baked image uses {end - base} of {end_limit - base} bytes "
               f"({100 * (end - base) / (end_limit - base):.0f} %)", file=sys.stderr)
     listing = run([CROSS + "objdump", "-d", "-m", "mips:5900", str(elf)])
-    return {"key": key, "words": words, "sites": sites, "syms": syms, "size": end - base, "base": base, "listing": listing}
+    return {"key": key, "words": words, "sites": sites, "syms": syms, "size": end - base, "base": base, "listing": listing,
+            "entry": syms["kuro_boot"] if overlay else None}
 
 
 def pending(h: dict) -> list[str]:
@@ -948,11 +976,22 @@ def bake_elf(retail: bytes, built: dict, extra: list | None = None) -> bytes:
     extra = list(extra or [])
     if phoff != 0x34 or phoff + (phnum + 1 + len(extra)) * phentsize > first_data + SHIFT:
         raise AssertionError("bake: unexpected retail ELF layout")
-    words = sorted((a, v) for _p, a, v in built["words"])
-    lo, hi = words[0][0], words[-1][0] + 4
-    image = bytearray(hi - lo)
-    for a, v in words:
-        struct.pack_into("<I", image, a - lo, v)
+    def block(ws):
+        lo_, hi_ = ws[0][0], ws[-1][0] + 4
+        img = bytearray(hi_ - lo_)
+        for a, v in ws:
+            struct.pack_into("<I", img, a - lo_, v)
+        return lo_, img
+    allw = sorted((a, v) for _p, a, v in built["words"])
+    low = [(a, v) for a, v in allw if OVL_BASE <= a < OVL_END]  # the low-RAM part: carried at OVL_LOAD (boot_ovl.S)
+    words = [(a, v) for a, v in allw if not OVL_BASE <= a < OVL_END]
+    lo, image = block(words)
+    if low:
+        entry, = struct.unpack_from("<I", src, 0x18)
+        if not built.get("entry") or entry != RETAIL_ENTRY or low[0][0] != OVL_BASE:
+            raise AssertionError("bake: a low-RAM part needs boot_ovl.S's entry and the retail entry 0x00100008")
+        ovl_lo, ovl_image = block(low)
+        extra = [(OVL_LOAD, bytes(ovl_image))] + extra
     out = bytearray(src[:first_data]) + bytearray(SHIFT) + src[first_data:]
     while len(out) % 16:
         out.append(0)
@@ -971,6 +1010,8 @@ def bake_elf(retail: bytes, built: dict, extra: list | None = None) -> bytes:
         out += data
     out[phoff:phoff + len(table)] = table
     struct.pack_into("<H", out, 0x2C, phnum + 1 + len(extra))
+    if low:  # the executable starts at boot_ovl.S, which copies the low-RAM part down and goes on to the game's entry
+        struct.pack_into("<I", out, 0x18, built["entry"])
     if shoff and shnum:
         struct.pack_into("<I", out, 0x20, shoff + SHIFT)
         for i in range(shnum):
@@ -992,6 +1033,8 @@ def export_bake(built: dict) -> dict:
     syms = built.get("syms", {})
     if "kuro_tab" in syms:
         out["syms"] = {k: f"{syms[k]:08X}" for k in KURO_EXPORTED_SYMS}
+    if built.get("entry"):
+        out["entry"] = f"{built['entry']:08X}"
     out["toolchain"] = toolchain_id()
     return out
 
@@ -1000,7 +1043,8 @@ def import_bake(spec: dict) -> dict:
     return {"base": int(spec["base"], 16),
             "words": [(0, int(a, 16), int(v, 16)) for a, v in spec["words"]],
             "sites": [(int(a, 16), int(o, 16), int(n, 16)) for a, o, n in spec["sites"]],
-            "syms": {k: int(v, 16) for k, v in spec.get("syms", {}).items()}}
+            "syms": {k: int(v, 16) for k, v in spec.get("syms", {}).items()},
+            "entry": int(spec["entry"], 16) if spec.get("entry") else None}
 
 
 VIDEO_HOOK_PROFILES = {"auto"}

@@ -36,13 +36,26 @@ MIN_COPY = 22  # short retail matches keep the replay hooks within the literal b
 OP_COPY, OP_DATA = 0, 1
 
 
+OVL_BASE, OVL_END = 0x000C0000, 0x00100000  # scripts/build_ee_hooks.py: the image's low-RAM part
+
+
 def hook_image() -> bytes:
-    """Our committed hook image as one byte string (zero-filled gaps), from ps2/prebuilt/kuro.json."""
+    """Our committed hook image as one byte string (zero-filled gaps), from ps2/prebuilt/kuro.json, laid out as the
+    executable carries it (build_ee_hooks.py bake_elf): the baked block, then (16-byte aligned) its low-RAM part."""
     words = [(int(a, 16), int(v, 16)) for a, v in json.loads(HOOK_IMAGE.read_text())["words"]]
-    base = min(a for a, _v in words)
-    out = bytearray(max(a for a, _v in words) + 4 - base)
-    for a, v in words:
-        struct.pack_into("<I", out, a - base, v)
+
+    def block(ws):
+        if not ws:
+            return bytearray()
+        base = min(a for a, _v in ws)
+        out = bytearray(max(a for a, _v in ws) + 4 - base)
+        for a, v in ws:
+            struct.pack_into("<I", out, a - base, v)
+        return out
+    out = block([w for w in words if not OVL_BASE <= w[0] < OVL_END])
+    low = block([w for w in words if OVL_BASE <= w[0] < OVL_END])
+    if low:
+        out += bytes(-len(out) % 16) + low
     return bytes(out)
 
 

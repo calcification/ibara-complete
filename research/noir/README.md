@@ -111,8 +111,19 @@ Run 0 is a test of the tools, not the reference: the work starts on the player's
   (`!kuro_on`), and their start residue is read from the ibara set. Some of it (game_start.c's residue calls) is
   gated only by the GAME LOGIC bit, so a Noir replay must not set it: converted Noir replays carry SLOWDOWN ARCADE
   only (GAME SETTING 4) until Noir gets its own arcade rules, under their own option bit and formats.
-- **Code space.** The KURO image is 124,772 of 126,976 bytes (98%, build_ee_hooks.py's warning on this build): Noir
-  fixes will need room (the Arcade fixes' trampolines are the model; the patcher's run limit is 28 KB).
+- **Code space.** The baked block at 0x01F00000 (124 KB) was 98% full. The image now has a low-RAM part: a hook's
+  `overlay_sources` (build_ee_hooks.py) are linked to run at 0x000C0000-0x000FFFFF (the first PNACH builds' cave,
+  256 KB, no game code addresses it), carried in the executable as a segment at 0x01800000 (free at boot), and copied
+  down by ps2/hooks/boot_ovl.S, now the executable's entry point, which flushes the caches and jumps to the game's
+  entry 0x00100008. A segment loaded at 0x000C0000 directly kills PCSX2 v1.7.4000 during LoadExecPS2, hence the copy.
+  The Noir-only files moved there (bl_select_data, bl_select, bl_tex, bl_rankbar, bl_boss_roses, bl_enemy: 53,888
+  bytes); the baked block is 71,124 bytes (56%), and about 208 KB is free in the low part. **Put new Noir code in
+  `overlay_sources`.** Checked: a Noir replay and an Arcade replay recorded on the build before the move play to a
+  matching end on the new one; the test run splits at the same update; at the end of both playbacks every word of the
+  low part's code and tables is intact (only its variables changed); the patches reproduce the ROM-filled builds byte
+  for byte; make_patch.py lays out the image as the executable carries it (a literal run crosses from the baked block
+  into the low part). Not yet checked: real hardware (OPL / MemCard PRO loaders keep code in low RAM, normally below
+  0x000A0000), and Stages 2-6 with the low part in place.
 - **Formats.** This branch numbers its formats 1001, 1002, ... (research/phase56/HANDOFF.md, "Two sessions in
   tandem") and renumbers them when merged.
 
