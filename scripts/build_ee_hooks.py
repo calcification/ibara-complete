@@ -229,6 +229,10 @@ BL_SYM_PATCHES += BL_ROSE_PATCHES
 # BL stage-2 boss core (type 45 subtype 0x45; ps2/hooks/bl_enemy.c bl_s2_core_fire): a hold-off before it fires and
 # BL's fire-timer factor. The part handler's `jal 0x00122120` (delay slot `sw v0,56(s1)` stays).
 BL_SYM_PATCHES.append((0x001A1AD8, 0x0C048848, "jal", "bl_s2_core_fire"))
+# BL stage-2 boss arm (type 45 subtype 0x3D; PS2 0x001A35E0, BL 0C0B0760): BL's two 5-bullet bursts use a wider
+# fan, {0, +-30, +-60} (BL 0C189D4C) where the PS2 has {0, +-16, +-32} (0x00205710, shared with another emitter):
+# t1 points at bl_s2_fan instead. Their angles are in the data patch below.
+BL_SYM_PATCHES += [(0x001A3788, 0x3C090020, "hi", "bl_s2_fan"), (0x001A379C, 0x25295710, "lo", "bl_s2_fan")]
 
 # The PS2's twelve enemy-shot emitters' refusal gates (`lw v0,$gp-28076`), in the order of bl_enemy.c's
 # noir_fire_gate_0..11, and the word each `j` there takes as its delay slot (the gate branch's slot instruction:
@@ -454,6 +458,11 @@ HOOKS = {
         # only). Arrange's own handler at 0x0012FB00 already runs that byte to 6, so the level-6 tables exist.
         # KURO: 0x0012FA5C `slti v0,v1,5` -> 6.
         + [(0x0012FA5C, 0x28620005, 0x28620006)]
+        # BL's stage-2 boss arm (0C0B0760) turns each of its two bursts a further 0x22 away from the arm's heading
+        # (-0x22 for the first, +0x22 for the second), for both the muzzle position and the heading; the PS2
+        # (0x001A35E0) takes the burst's angle offset from the table at $gp-0x7538, {-32, 32}, read only there.
+        # Run 1 update 14516: both bursts came out turned and placed apart. KURO: the table -> {-66, 66}.
+        + [(0x003387B8, 0x0020FFE0, 0x0042FFBE)]
         # BL has one mode: the single loop, playlist record 7 (BL table 0C173A94 indexed by a mode byte left at 0;
         # research/phase25). PS2 Arcade's GAME START opens a NORMAL / HARDER / EXTENDED submenu (menu state 3) whose
         # choice indexes the same table (0x001CE68C: 7 / 8 / 9). KURO runs the submenu's confirm path (0x001CACE4)

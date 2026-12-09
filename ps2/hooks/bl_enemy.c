@@ -88,6 +88,10 @@ u32 bl_s2_core_fire(u32 part, u32 factor, u32 base)
 	return bl_fire_timer(part, 0x14u, base);
 }
 
+/* BL's stage-2 boss arm bursts (BL pattern 0C189D4C, read in MAME): 5 bullets at 0, -30, +30, -60, +60 around the
+ * heading, in the PS2 emitter's layout (count, then the offsets). Pointed at from 0x001A3788 / 0x001A379C. */
+const s16 bl_s2_fan[6] __attribute__((aligned(4))) = {5, 0, -30, 30, -60, 60};
+
 static u16 bc_hp[EN_COUNT]; /* HP last frame, 0 when not alive */
 static u8 bc_cyc[EN_COUNT]; /* +0x98 last frame (CYCLE parts) */
 static u8 bc_live[EN_COUNT]; /* alive last frame (FREE parts) */
