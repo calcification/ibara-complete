@@ -490,6 +490,9 @@ HOOKS = {
         # run 1), and the parts start their wind-up only after. Run 1 update 16939. KURO: `beqz v1` -> `b`.
         + [(0x0019E034, 0x10600FF4, 0x10000FF4)]
         + [(0x0019E464, 0x24420001, 0x10000E9C), (0x0019E468, 0xA222009C, 0x00000000)]  # bl_s3_volley's exit
+        # The stage-3 boss part 0x28's fire timer in its +0x9F 2 state: BL (0C0B1BC6) factor 0x32, the PS2 0x3C
+        # (run 1 update 17053: BL fired at count 50). KURO: `li a1,0x3c` -> `li a1,0x32`.
+        + [(0x0019F118, 0x2405003C, 0x24050032)]
         # BL's stage-2 boss arm (0C0B0760) turns each of its two bursts a further 0x22 away from the arm's heading
         # (-0x22 for the first, +0x22 for the second), for both the muzzle position and the heading; the PS2
         # (0x001A35E0) takes the burst's angle offset from the table at $gp-0x7538, {-32, 32}, read only there.
