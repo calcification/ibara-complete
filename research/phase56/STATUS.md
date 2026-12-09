@@ -38,7 +38,7 @@ continue screen ran 41 passes in the 42 frames before the accepting one. The PS2
 the death's frame and once in each of the 42 recorded frames: one step (0x10) more, kept until the death at 26,661
 resets rank. Run 3's 25 deaths all fit in their frame (0xDFFFF0 in the death's frame). A replay carries the recorded
 rank, so only RANK ARCADE's live rank (and RPL_TEST_FREE_RANK) sees this; it is one frame of creep and would need
-RANK ARCADE to know which updates the arcade ran long. Left as it is.
+RANK ARCADE to know which updates the arcade ran long. Left as it is. Closed (2026-12-09): the user does not need exact live rank.
 
 ## Effects from update 12,854: the six-piece burst's angles (format 51)
 

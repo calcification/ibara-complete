@@ -235,4 +235,4 @@ release. Then:
 ## Open items, roughly in order
 
 1. The converter for every case (above), with the user's feature runs. Player 2 alone is done (run 6).
-2. The rank 0x10 creep (only if RANK ARCADE's live rank matters).
+2. The rank 0x10 creep: closed, not to be fixed (the user, 2026-12-09: live rank does not matter that much).
