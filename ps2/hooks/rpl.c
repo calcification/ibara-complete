@@ -1117,8 +1117,10 @@ u32 rpl_pad(u32 port, u32 buttons)
 			/* GAME LOGIC ARCADE (format 45): the arcade's frame counter (0x0C286298) counts every refresh, the
 			 * continue screen's too, and a boss fires on its parity (0x0C092750, PS2 0x0019F72C: run 1's update
 			 * 16,422). Ours counts updates while a replay runs: count the countdown's frames after the first, which
-			 * leaves out the frame that accepts the continue a frame late (above). */
-			if (started && in_game && countdown_was && countdown && rank_arcade_active())
+			 * leaves out the frame that accepts the continue a frame late (above). Black Label (format 1017) counts
+			 * every refresh too (0x0C2B039C; a boss part fires on its parity at 0x0C0B45C0, run 1's update 16,582)
+			 * and takes no late frame: in Noir the acceptance frame counts as well. */
+			if (started && in_game && countdown_was && (countdown || kuro_on) && (rank_arcade_active() || kuro_on))
 				EE_RAM(u32, FRAMES) += 1u;
 			countdown_was = in_game ? countdown : 0u;
 		}
