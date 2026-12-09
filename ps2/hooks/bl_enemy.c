@@ -104,6 +104,37 @@ u32 bl_s2_burst(void)
 	return (12u - ((EE_RAM(u32, PS2_RANK_INV) >> stage) >> 21)) & 0xFFu;
 }
 
+/* BL's stage-3 boss part subtype 0x10 volley (BL 0C0B10FC, PS2 0x0019E45C): it aims at its target player from its
+ * muzzle (x + 6.0, y + the +0x9C-alternating offset; the PS2 aims from y without the offset) and fires seven rings of
+ * the 7-shot pattern, at 1.75, 2.25, 2.5, 2.75, 3.25 and twice 3.5, the sixth turned 8 one way and the seventh 8 the
+ * other (the PS2 fires the first five). Run 1 update 17007. Called from the handler with the part; the handler then
+ * leaves through its common exit. */
+#define PS2_PLAYER0 0x0044C380u
+#define S3_YTAB 0x003387C8u   /* $gp-0x7528: {-8.0, +8.0} (BL 0C1E4C48) */
+#define S3_PAT  0x002057F0u   /* the 7-shot ring (BL 0C189E48) */
+void bl_s3_volley(u32 part)
+{
+	static const u32 speed[7] = {0x1C000u, 0x24000u, 0x28000u, 0x2C000u, 0x34000u, 0x38000u, 0x38000u};
+	typedef u32 (*shoot_fn)(u32, u32, u32, s32, u32, u32);
+	u32 p, x, y, i;
+	s32 ang;
+
+	EE_RAM(u8, part + 0x9C) = (u8)(EE_RAM(u8, part + 0x9C) + 1u);
+	p = (u32)(s16)GAME_CALL2(0x00136E40u, part, 0u);
+	x = EE_RAM(u32, part + 0x24) + 0x60000u;
+	y = EE_RAM(u32, part + 0x28) + EE_RAM(u32, S3_YTAB + (EE_RAM(u8, part + 0x9C) & 1u) * 4u);
+	ang = (s16)GAME_CALL4(0x00136CB0u, x, y, EE_RAM(u32, PS2_PLAYER0 + p * 0x290u + 0x10u),
+	                      EE_RAM(u32, PS2_PLAYER0 + p * 0x290u + 0x14u));
+	for (i = 0; i < 7u; i++) {
+		if (i == 5u)
+			ang += 8;
+		else if (i == 6u)
+			ang -= 16;
+		y = EE_RAM(u32, part + 0x28) + EE_RAM(u32, S3_YTAB + (EE_RAM(u8, part + 0x9C) & 1u) * 4u);
+		((shoot_fn)0x00123950u)(1u, x, y, ang, speed[i], S3_PAT);
+	}
+}
+
 static u16 bc_hp[EN_COUNT]; /* HP last frame, 0 when not alive */
 static u8 bc_cyc[EN_COUNT]; /* +0x98 last frame (CYCLE parts) */
 static u8 bc_live[EN_COUNT]; /* alive last frame (FREE parts) */

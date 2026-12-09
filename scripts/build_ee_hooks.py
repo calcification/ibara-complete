@@ -239,6 +239,9 @@ BL_SYM_PATCHES.append((0x0012E64C, 0x0C045588, "jal", "noir_cancel_late"))
 # BL's stage-2 boss part 0x39 burst count (ps2/hooks/bl_enemy.c bl_s2_burst): `lw v1,$gp-0x6E3C` -> jal (the delay
 # slot `li a0,12` stays), `srl v1,v1,21` -> `move v1,v0`, `subu v1,a0,v1` -> nop; the `b` and its `sb v1,156(s1)` stay.
 BL_SYM_PATCHES.append((0x001A2C70, 0x8F8391C4, "jal", "bl_s2_burst"))
+# BL's stage-3 boss part 0x10 volley (ps2/hooks/bl_enemy.c bl_s3_volley): `lbu v0,156(s1)` -> jal (its delay slot
+# `move a0,s1` stays), `addiu v0,v0,1` -> `b 0x001A1ED8` (the handler's exit), `sb v0,156(s1)` -> nop.
+BL_SYM_PATCHES.append((0x0019E45C, 0x9222009C, "jal", "bl_s3_volley"))
 
 # The PS2's twelve enemy-shot emitters' refusal gates (`lw v0,$gp-28076`), in the order of bl_enemy.c's
 # noir_fire_gate_0..11, and the word each `j` there takes as its delay slot (the gate branch's slot instruction:
@@ -482,6 +485,11 @@ HOOKS = {
         # Noir runs Ibara's branch (the Arrange flag is 0), whose rank step then matches BL's with BL's amount.
         # Run 1 update 16690. KURO: `lui a0,2` -> `lui a0,0x40`.
         + [(0x0012F624, 0x3C040002, 0x3C040040)]
+        # The stage-3 boss core (BL 0C0B0BB0, PS2 0x0019DF..): at +0x9F 0, +0xA0 2 BL clears the flag 0x20000000
+        # and moves on at once; the PS2 waits there until its two parts clear the core's +0xA1 & 3 (40 updates in
+        # run 1), and the parts start their wind-up only after. Run 1 update 16939. KURO: `beqz v1` -> `b`.
+        + [(0x0019E034, 0x10600FF4, 0x10000FF4)]
+        + [(0x0019E464, 0x24420001, 0x10000E9C), (0x0019E468, 0xA222009C, 0x00000000)]  # bl_s3_volley's exit
         # BL's stage-2 boss arm (0C0B0760) turns each of its two bursts a further 0x22 away from the arm's heading
         # (-0x22 for the first, +0x22 for the second), for both the muzzle position and the heading; the PS2
         # (0x001A35E0) takes the burst's angle offset from the table at $gp-0x7538, {-32, 32}, read only there.
