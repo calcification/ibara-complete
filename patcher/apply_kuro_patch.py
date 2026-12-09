@@ -360,6 +360,7 @@ def main(argv):
     print("2/3 writing the new ISO ...")
     shutil.copyfile(source, output)
     art_at = sel_at = mus_at = grid_at = None
+    other_grid = False
     with source.open("rb") as src, output.open("r+b") as out:
         out.truncate(dst_size)
         for at, length, ops in records:
@@ -386,12 +387,17 @@ def main(argv):
             k = buf.find(GRID_TAG)
             if k >= 0:
                 grid_at = at + k
+            elif buf.find(b"IBARA-GRID-") >= 0:
+                other_grid = True
     print("3/3 verifying ...")
     if digest(output, "sha256", "SHA-256") != dst_sha:
         output.unlink()
         raise SystemExit("Verification failed; the output was deleted. Re-download the patch and try again.")
     if grid_at is None:
         output.unlink()
+        if other_grid:
+            raise SystemExit("The patch and apply_kuro_patch.py are from different versions; the output was deleted. "
+                             "Download the whole patcher folder from one commit and try again.")
         raise SystemExit("This patch has no place for the arcade's cover grid; the output was deleted.")
     inject_grid(output, grid_at, grid_residue(program))
     print("Arcade parity data read from your Ibara ROM set.")
