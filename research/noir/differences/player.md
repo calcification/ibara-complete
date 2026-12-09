@@ -181,7 +181,8 @@ Respawn BL 0C06D170 (arcade 0C05B260, Arrange 0C7C03D4) [read]:
 - **Invincibility 240 frames** (arcade 240).
 - If the select flag is set, rank = 0C237C0C.
 - Extends and continue were not read [unknown]. Lives are at +0x25A.
-- GAP: Noir's respawn bomb gain (+1 bomb via fragments), stock clear and pod loss are unverified. High.
+- Done (format 1009): the PS2 spawn 0x0012D520 adds 40 pieces in Noir (`addiu v1,v1,20` at 0x0012D5E0 -> 40), as BL. The same spawn starts a game, so a Noir game starts with 1 bomb and 0 pieces, as BL measured in MAME (run 1: the first bomb, about update 1500, has power 40; the PS2 had 0 bombs and 31 pieces, so its power-31 bomb ran its shots 36 frames short and split the run at update 1668). A Noir replay's start record takes BL's +0x25B..+0x25E (the same offsets on both).
+- GAP: Noir's stock clear and pod loss on respawn are unverified. High.
 
 ## 12. XTC graze
 BL hit/graze 0C06EF50 [read]:
@@ -216,7 +217,7 @@ Noir xtc.c:
 | Pod formation per weapon | 0C17F51B via 0C077140 | table in bl_player.c compiled out | missing | high | enable BL_POD_FORMATION; check values with a BL RAM dump |
 | Pod fire volume (homing, 5-way) | reference | −19.7% / −11.9% | wrong | high | pod slot residence and spark slots (phase40/41) |
 | Death: pods/stock lost, weapon drops | all pods lost; 1P stock cleared; other weapons dropped; 2 RNG per item | unverified (Arrange restores pods) | unknown | high | PS2 death-drop and respawn hooks (arr_death_drops / arr_respawn equivalents) |
-| Respawn bomb gain | +40 fragments (+1 bomb, max 4) | unverified | unknown | high | respawn hook |
+| Respawn bomb gain | +40 fragments (+1 bomb, max 4) | +40 (format 1009) | done | — | — |
 | Start y | 469 | 480 | wrong | high | respawn / stage-start hook |
 | RNG cadence | seed every 2 updates; RNG per shot, per drop, Hadou ×8 | per update | wrong | high | RNG hook (research/noir) |
 | Auto-bomb | not in BL | option, spends all stock | extra | high if on | auto_bomb.c: force off in BL replays |

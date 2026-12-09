@@ -377,6 +377,11 @@ HOOKS = {
         # BL rose merge 0C07D400 keeps the survivor's velocity; the PS2's 0x0012EA10 sets its +0x30 to 2.0 (run 1 update 1519).
         # KURO: `sw v1,48(a0)` -> nop.
         + [(0x0012EB64, 0xAC830030, 0x00000000)]
+        # BL respawn 0C06D170 adds 40 bomb fragments (a whole bomb, or a full gauge at 4 bombs); the PS2's 0x0012D550 adds
+        # Arcade's 20 (BOMB STOCK 1). The same spawn starts a game, so Noir also starts with one bomb, as BL (a replay's
+        # start record carries BL's bytes: mame_to_replay.py).
+        # KURO: 0x0012D5E0 `addiu v1,v1,20` -> 40.
+        + [(0x0012D5E0, 0x24630014, 0x24630028)]
         # BL rose launch: BL's spawns from a shot-down enemy give a rose +0x30 = 1.0 (0C07CDD8); the PS2's three rose calls
         # pass the Arrange flag << 16 (Arcade 0). KURO: `lw v0,$gp-28076` -> `li v0,1` (run 1 update 1517).
         + [(a, 0x8F829254, 0x24020001) for a in (0x0011F514, 0x00121F38, 0x001220E4)]

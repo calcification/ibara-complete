@@ -39,7 +39,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from mc_read import Card, ecc  # noqa: E402
 from replay_check import MAGIC, adler  # noqa: E402
 
-FORMAT = 1008  # this branch's formats (research/phase56/HANDOFF.md); the header layout is format 61's
+FORMAT = 1009  # this branch's formats (research/phase56/HANDOFF.md); the header layout is format 61's
 FIELDS = 19
 CHECK_EVERY = 512
 # struct rpl_head offsets
@@ -409,8 +409,12 @@ def convert(rows, template: bytes, limit=None, gate_calls=None, textures=None, p
         # the shot level, bomb stock and pieces (+0x254..+0x257, the PS2's +0x25B..+0x25E): the arcade's join clears
         # them and adds 20 pieces only with its attract flag 0x0C21CA15 set (run 1 was coined in the demo and starts
         # with 20, run 4 with none); a PS2 recording's set-up always added 20 (format 54)
-        if not noir:  # Black Label's record keeps them elsewhere (+0x25B shot, +0x25D bombs): the template's stay
+        if not noir:
             h[H_PLAYERS0 + 0x25B:H_PLAYERS0 + 0x25F] = p1start[0x254 // 4].to_bytes(4, "big")
+        else:  # Black Label keeps them at the PS2's own offsets (+0x25B shot, +0x25D bombs, +0x25E pieces): a game
+            # starts with one bomb and no pieces (format 1009; the template's 20 pieces made run 1's first bomb 31, not 40)
+            rec = b"".join(w.to_bytes(4, "big") for w in p1start)
+            h[H_PLAYERS0 + 0x25B:H_PLAYERS0 + 0x25F] = rec[0x25B:0x25F]
     if camera0 is not None:  # the arcade's camera at the start (mame_rows.lua camera0): ground enemies sit against it
         struct.pack_into("<I", h, H_CAMERA0, camera0)
     if residue is not None:  # format 53: the run's own start residue (a coin after the attract demo leaves the

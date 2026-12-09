@@ -96,7 +96,7 @@ Rank values are stored values: 0 is hardest, 0xFFFFFF easiest. "Harder by d" mea
 | R22 | Pod formation per weapon | per-weapon table, copied on every change | table compiled out (`BL_POD_FORMATION`) | dump BL's table, enable it | [read] |
 | R23 | Pod fire volume | reference | homing −19.7 %, 5-way −11.9 % (phases 40/41) | open | [run] |
 | R24 | Death | all pods lost, −1 shot level; one-player stock cleared, one item per other owned weapon (2 RNG each); always a type-4 drop, 0xD when no weapon dropped, 4 and 5 at 0 lives | unverified (Arrange gives pods back) | death hook | [read][booklet] |
-| R25 | Respawn | +40 fragments (= +1 bomb, max 4), 240 frames invincible | unverified | respawn hook | [read][booklet] |
+| R25 | Respawn | +40 fragments (= +1 bomb, max 4), 240 frames invincible; a game starts with 1 bomb, 0 fragments | fragments done (format 1009: 0x0012D5E0 adds 40; replays carry BL's start bytes); the rest unverified | respawn hook | [read][booklet][measured] |
 | R26 | Auto-bomb | not in BL | option spends the stock | forced off in Noir replays | [read] |
 | R27 | Stage 6 boss | `0C0A3800` is a 4,315-instruction rewrite; first core ~55 % longer | PS2 type-74 code | decode | [read][phase37] |
 | R28 | Streak secrets | streaks written, never read | the arcade type-0 secret may still fire | skip it | [read][?] |
