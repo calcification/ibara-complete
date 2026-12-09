@@ -33,3 +33,9 @@ eases rank through roses, its medals harden it, as in BL (phase 24).
 
 Note: without a bomb in stock after the press, holding the button fires a normal bomb and no Hadou (the first PS2
 tests here); with bombs in stock, Noir's Hadou charges and fires as BL's.
+
+**Update (format 1017).** BL's collision pass (0C06EAC0, 0C06EC14) sends types 0, 9 and 10 to the plain erase
+(0C0BC240 mode 0), which is the retail PS2 branch's own rule; the `0x0012AE70` patch above is dropped. Run 1
+update 5664: the player's death blast (128 type-0 objects) turned each bullet it touched into a rose on the PS2 and
+into nothing in BL. So a tap bomb's roses in BL must come from its own records (types 3, 5, 6, 7), not its type-0
+explosions [inferred from the code; not re-measured].

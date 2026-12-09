@@ -97,10 +97,11 @@ code]. Noir: done.
 | `0C090BE8`, `0C093406`, `0C096B96`, `0C098FB6`, `0C09B876`, `0C09EE56`, `0C0A2586`, `0C0B0066`, `0C0B4A56` | same family (`0C090B20`, `0C093370`, `0C096AD0`, `0C098E60`, `0C09B7A0`, `0C09ED80`, `0C0A2440`, `0C0AFF20`, `0C0B4940`) | the boss enemy's slot is freed (killed) and its word `+0x40` ≤ 49 999 (first three) or ≤ 99 999 (the rest). Most also require gauge state 3 | **−(0x40000 + 16 × [+0x40])**, at most about −0x1C6A00 |
 
 `+0x40` is copied at spawn from the type record (`+4`) by `0C0A9AE0` [read]. Its meaning (kill score or a time
-budget) is [unknown]. Noir: the PS2 has boss-death rank calls behind the Arrange flag (boss_parity: type 69's
-call at `0x00185A8C` is Arrange-only). Under KURO they are probably **skipped** [inferred]. Noir has **no** port of
-the −0x100000 part kills or the boss-kill formula -> **GAP (high, rank drift in every boss fight)**. This needs a
-per-boss map from PS2 death handlers to BL amounts.
+budget) is [unknown]. Noir (format 1017) [measured, run 1 update 6002]: the PS2's Arrange code has both rules, with the same limits and the
+same gauge test: its gauge state `0x00338B5C` is stepped by `0x00128960` exactly as BL's `0C0709B0` (1 at the boss
+portrait, 2 growing 1 px a frame to 222, 3 shown, 4 when the boss HP word `0x00338B60` is gone). Noir runs that machine
+(its sprites stay Arrange's) and the Arrange tests in front of the 14 part-kill calls and the 10 epilogues (KURO
+`li 1` for each `lw $gp-28076`). BL's 11 part-kill sites are 14 on the PS2 because its compiler duplicated shared tails.
 
 ### 3c. "The last boss's hadou sends rank from 0 to full"
 

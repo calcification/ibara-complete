@@ -196,7 +196,8 @@ BL appended an epilogue to **62 enemy routines** (21 with limit 49,999, 41 with 
   one turned into an explosion [inferred].
 * Before porting, tap writes to 0C297A3C with PR inside these routines in a full BL run, stages 2–6 and boss fights.
   If it fires, it is a large rank event: about +0x40C80 per 200-point part, 1/64 of the whole range.
-* **Noir:** none. **Gap, priority high if it fires** (rank changes timers and counts, and breaks replay sync).
+* **It fires**: run 1 update 6002 (stage-1 boss part type 5: 0x100000, then the epilogue 0xB5300). **Noir:** done
+  (format 1017, the PS2's Arrange path; rank.md §3b).
 
 ## 9. Revenge (suicide) bullets on death [read: negative]
 
@@ -209,7 +210,7 @@ bullets** over the arcade. [read for those routines; inferred for all]
 | Path | BL | Arcade | PS2 / Noir |
 |---|---|---|---|
 | Boss / mid-boss death | about 25 death paths set 0C2B07FC = 16. The main loop runs **0C0BC310** (BL-only) each frame while it is non-zero: every live bullet chain, from slot 255 down, becomes **one rose (item 7) per bullet** (0C07CD80, value 0x10000, 0x14) plus its family's erase handler (0C1F7F64[type]). 0C239484 counts chains. Emitters spawn nothing meanwhile (§2) | none | **K68** `bl_boss_cancel_frame` (21 trigger parts) erases for 16 frames. Roses: `bl_boss_roses.c` (replay format 11 "boss-clear roses"). One stage-5 write with no kill outstanding |
-| Shot / bomb / Hadou hits a bullet | 0C0BC240(bullet, mode): 0 = erase, 1 = rose + erase, 2 = medal (item 3) + erase. Callers 0C06EAC0 (collision pass) and 0C06EF50 | 0C0A9EA0: always a rose | ported (phase 32: 0x0012AE50 / 0x0012AE70) |
+| Shot / bomb / Hadou hits a bullet | 0C0BC240(bullet, mode): 0 = erase, 1 = rose + erase, 2 = medal (item 3) + erase. Callers 0C06EAC0 (collision pass: types 1 / 2 by their set, types 0 / 9 / 10 mode 0, others mode 1) and 0C06EF50 | 0C0A9EA0: always a rose | ported (phase 32: 0x0012AE50; format 1017: type 0, the death blast and bomb explosions, erases plainly again, run 1 update 5664) |
 | Boss intro | nothing cancelled, nothing fired (§6) | — | GAP |
 | Arrange's own cancel window 0C7C4298 | — | — | not used by Noir (correct) |
 
