@@ -70,6 +70,7 @@ if BL then  -- Black Label's bases (research/noir); the player record is 0x2A0 b
   local bases = {P1, SHOTSB, ENEMIES, BULLETS, ITEMS, EFFECTS, SHOTSC}
   for i, p in ipairs(POOL_DEF) do p[2] = bases[i] end
   POOL_DEF[1][3] = PSTRIDE
+  POOL_DEF[5][3] = 0x60  -- BL's item records are 0x60 bytes (its spawner 0C07CD80), ibara's 0x54
   POOL_DEF[1][5] = {0x008, 0x010, 0x014, 0x22C, 0x3260, 0x1264, 0x290}
 end
 

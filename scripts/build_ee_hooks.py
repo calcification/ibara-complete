@@ -349,6 +349,15 @@ HOOKS = {
         # Arrange flag) -> `li v0,0x10` and the four `lw a2,$gp-28076` -> `li a2,1`.
         + [(a, 0x00031100, 0x24020010) for a in (0x0013B690, 0x0013B724, 0x0013B7B8, 0x0013B848)]
         + [(a, 0x8F869254, 0x24060001) for a in (0x0013B6E8, 0x0013B77C, 0x0013B80C, 0x0013B89C)]
+        # A list-B shot that hits and flies on (0x0012B970): retail Arcade turns it by rand & 0x3F (or & 0xFF) and
+        # sets its speed with rand_n; Arrange turns it with 0x00137360 and quarters (eighths) its speed, no draws. BL
+        # 0C06E478.. is the Arrange rule (0C0C2020, +0x20 >> 2 / >> 3; run 1 update 354: BL draws neither). KURO: the
+        # two `lw v0,$gp-28076` -> `li v0,1`.
+        + [(a, 0x8F829254, 0x24020001) for a in (0x0012B9CC, 0x0012BA90)]
+        # Item terminal speed +0x40: retail Arcade's three item spawners (0x00130288 / 0x001303D8 / 0x00130790) set
+        # (rank >> 5) - 9.0 (-1.0 at full rank), Arrange a fixed -3.0; BL's (0C07CD80 / 0C07DE60 / 0C07DF30) write
+        # 0xFFFD0000 (run 1 update 453). KURO: the three `lw v1,$gp-28076` -> `li v1,1`.
+        + [(a, 0x8F839254, 0x24030001) for a in (0x001302CC, 0x00130460, 0x001307B8)]
         # BL rose rank: easier(table[level] << 11) (0x0012F70C sll a0,v0,10 -> 11; the table is BL_SYM_PATCHES').
         + [(0x0012F70C, 0x00022280, 0x000222C0)]
         # BL item rank (BL handlers 0C07CEC0 / 0C07D100 / 0C07E250 / 0C07E350 for item types 0 / 1 / 4 / 6): no rank
