@@ -463,6 +463,9 @@ HOOKS = {
         # (0x001A35E0) takes the burst's angle offset from the table at $gp-0x7538, {-32, 32}, read only there.
         # Run 1 update 14516: both bursts came out turned and placed apart. KURO: the table -> {-66, 66}.
         + [(0x003387B8, 0x0020FFE0, 0x0042FFBE)]
+        # BL's stage-2 boss core (0C0B40F2) fires its shot at speed 0x20000; the PS2 core case (0x001A3338, reached
+        # only from it) at 0x30000 (run 1 update 14564). KURO: 0x001A338C `lui t0,3` -> 2.
+        + [(0x001A338C, 0x3C080003, 0x3C080002)]
         # BL has one mode: the single loop, playlist record 7 (BL table 0C173A94 indexed by a mode byte left at 0;
         # research/phase25). PS2 Arcade's GAME START opens a NORMAL / HARDER / EXTENDED submenu (menu state 3) whose
         # choice indexes the same table (0x001CE68C: 7 / 8 / 9). KURO runs the submenu's confirm path (0x001CACE4)
