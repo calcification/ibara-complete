@@ -408,6 +408,17 @@ HOOKS = {
         # enemy, 0C07B3F0) 2; the PS2's are 50 and 3 (run 1 update 5128: the stage-1 boss took 3 a hit, BL 2). The other
         # sets and the type-0 / type-7 tables are the same. KURO: the two damage words.
         + [(0x001F5F8C, 0x00000032, 0x00000014), (0x001F5FAC, 0x00000003, 0x00000002)]
+        # BL's death (0C077230, the frame after the hit): drop the items at once (0C075C00: item 4 at the player, y
+        # clamped to 0x1740000..0x28C0000; one of each other weapon owned, else item 13; items 4 and 5 again when no
+        # stock is left) and go to state 0x20. That is the PS2's Arrange path of its state-0x14 handler 0x00139050 and
+        # drop routine 0x00139260; its Arcade path first plays a 90-frame explosion (raw rand each odd frame) and
+        # drops Ibara's set (run 1 update 5664). KURO: the four `lw $gp-28076` -> `li 1`.
+        + [(0x00139070, 0x8F839254, 0x24030001), (0x001392C0, 0x8F829254, 0x24020001),
+           (0x00139338, 0x8F839254, 0x24030001), (0x00139460, 0x8F839254, 0x24030001)]
+        # BL's respawn (0C0772D0, 60 frames on: a life off, 0C06D170) leaves rank alone; the PS2's state handler
+        # 0x00138F60 in Arcade first calls 0x00129DC0 with the lives' entry of 0x00213070 (run 1 update 5724). KURO:
+        # its first `lw $gp-28076` -> `li 1` (the second, Arrange's stored-rank copy, stays as it is).
+        + [(0x00138FB8, 0x8F839254, 0x24030001)]
         # BL rose rank: easier(table[level] << 11) (0x0012F70C sll a0,v0,10 -> 11; the table is BL_SYM_PATCHES').
         + [(0x0012F70C, 0x00022280, 0x000222C0)]
         # BL item rank (BL handlers 0C07CEC0 / 0C07D100 / 0C07E250 / 0C07E350 for item types 0 / 1 / 4 / 6): no rank

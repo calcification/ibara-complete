@@ -171,9 +171,14 @@ What is lost: all pods; the whole weapon stock in 1P; one shot level. Medals are
 Hit and graze, 0C06EF50 [read]:
 - A real hit erases the bullet even while invincible (0C0BC240).
 
+Noir (format 1017) [measured, run 1 update 5664]:
+- The PS2's state-0x14 handler `0x00139050` and drop routine `0x00139260` take their Arrange path: drops at once,
+  the same order and the same 2 draws per item as 0C075C00 (owned = +0x271..+0x277, current +0x270). The Arcade path
+  first plays a 90-frame explosion (a raw draw each odd frame) and drops Ibara's set.
+- Respawn: the Arcade path of `0x00138F60` calls `0x00129DC0` (rank) first; Noir skips it, as BL does.
+
 GAP:
-- Noir's death drops and stock clearing are unverified [unknown]. If the PS2 keeps the Arrange option restore, it is **wrong**.
-- The RNG count per death drop must match. High.
+- Stock clearing and pod loss after the drops are unverified.
 
 ## 11. Respawn, lives, continue
 Respawn BL 0C06D170 (arcade 0C05B260, Arrange 0C7C03D4) [read]:

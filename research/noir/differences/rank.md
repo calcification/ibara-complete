@@ -205,7 +205,7 @@ speeds do not depend on rank except through these patterns. [read: complete list
 | per shot / pod shot | yes | no | no | no (done) |
 | bomb use | yes | no | no | no (done) |
 | harder clamp to 0 | no | yes | **yes** | **yes** (format 1015) |
-| death / continue | — | — | no change | — (KURO keeps Arcade's continue? [unknown]) |
+| death / continue | — | — | no change | death: no change (format 1017, Arcade's `0x00129DC0` call skipped); continue [unknown] |
 | enemy HP from rank | yes | stage | stage | stage (done) |
 | fire timer | raw rank | raw | **eff (stage bias)** | eff (done) |
 | rose burst | raw | raw | eff | eff (done) |
