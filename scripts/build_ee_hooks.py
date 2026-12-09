@@ -396,6 +396,9 @@ HOOKS = {
         # BL rose launch: BL's spawns from a shot-down enemy give a rose +0x30 = 1.0 (0C07CDD8); the PS2's three rose calls
         # pass the Arrange flag << 16 (Arcade 0). KURO: `lw v0,$gp-28076` -> `li v0,1` (run 1 update 1517).
         + [(a, 0x8F829254, 0x24020001) for a in (0x0011F514, 0x00121F38, 0x001220E4)]
+        # The same for the type-3 item the bullet erase helper makes (0x001220A0's call; run 1 update 5071: BL +0x30
+        # 1.0, the PS2 0, so the cancel's items homed late).
+        + [(0x00122088, 0x8F829254, 0x24020001)]
         # BL rose rank: easier(table[level] << 11) (0x0012F70C sll a0,v0,10 -> 11; the table is BL_SYM_PATCHES').
         + [(0x0012F70C, 0x00022280, 0x000222C0)]
         # BL item rank (BL handlers 0C07CEC0 / 0C07D100 / 0C07E250 / 0C07E350 for item types 0 / 1 / 4 / 6): no rank
