@@ -477,6 +477,11 @@ HOOKS = {
            (0x0013E2B8, 0x14600005, 0x10000005)]
         + [(0x00210410, 0x00020000, 0x00040000), (0x00210414, 0x00060004, 0x000C0008),
            (0x00210418, 0xFFFCFFFE, 0xFFF8FFFC), (0x0021041C, 0x0000FFFA, 0x0000FFF4)]
+        # The shot power-up pickup (0x0012F570): BL (0C07E4C0) takes 0x400000 off rank first, every time, the top
+        # level's pickup too; Ibara takes 0x20000 first and Arrange 0x400000 after (and 0x100000 at the top level).
+        # Noir runs Ibara's branch (the Arrange flag is 0), whose rank step then matches BL's with BL's amount.
+        # Run 1 update 16690. KURO: `lui a0,2` -> `lui a0,0x40`.
+        + [(0x0012F624, 0x3C040002, 0x3C040040)]
         # BL's stage-2 boss arm (0C0B0760) turns each of its two bursts a further 0x22 away from the arm's heading
         # (-0x22 for the first, +0x22 for the second), for both the muzzle position and the heading; the PS2
         # (0x001A35E0) takes the burst's angle offset from the table at $gp-0x7538, {-32, 32}, read only there.
