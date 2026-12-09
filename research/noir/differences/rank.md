@@ -46,10 +46,10 @@ h = (0xFFFFFF - rank) >> 16, which runs from 0 to 255.
     **GAP (high)**. With the wrong start value the run starts about 19 % "harder", and roses can never ease past
     `0xD00000`.
 * **Death / respawn.** `0C0772D0` decrements lives and calls `0C06D170` (respawn). That routine lowers the shot level
-  by 1, adds 40 to the fragment counter (+1 bomb at 40, maximum 4 bombs), and so on. It writes rank (rank = cap) only
-  while `0C3C86AC` is non-zero. That flag is the select-screen flag (noir/README). In play, **death does not change
-  rank** [read]. The same routine runs when a player joins (`0C06CFF0`) [read caller; that `0C06CFF0` is the
-  join/continue: inferred]. So a **continue does not reset rank** either.
+  by 1, adds 40 to the fragment counter (+1 bomb at 40, maximum 4 bombs), and so on. It writes rank (rank = cap)
+  while `0C3C86AC` is non-zero, and that flag is set in play: **death resets rank to the cap** [measured, run 1
+  update 5724: 0 -> 0xFFFFFF]. The same routine runs when a player joins (`0C06CFF0`) [read caller; that `0C06CFF0` is the
+  join/continue: inferred]. So a **continue resets rank to the cap** too [inferred].
 * **Stage start / clear.** BL has no write tied to the stage [read: every writer is listed here]. The stage acts
   only through the "effective rank" readers (§5).
 * **No time creep and no per-shot rank** in BL. phase24 confirmed this in MAME, and nothing in the writer list does
@@ -205,7 +205,7 @@ speeds do not depend on rank except through these patterns. [read: complete list
 | per shot / pod shot | yes | no | no | no (done) |
 | bomb use | yes | no | no | no (done) |
 | harder clamp to 0 | no | yes | **yes** | **yes** (format 1015) |
-| death / continue | — | — | no change | death: no change (format 1017, Arcade's `0x00129DC0` call skipped); continue [unknown] |
+| death / continue | — | — | no change | death: rank = cap (format 1017, the PS2's Arrange respawn path); continue [unknown] |
 | enemy HP from rank | yes | stage | stage | stage (done) |
 | fire timer | raw rank | raw | **eff (stage bias)** | eff (done) |
 | rose burst | raw | raw | eff | eff (done) |

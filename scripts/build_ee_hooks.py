@@ -415,10 +415,11 @@ HOOKS = {
         # drops Ibara's set (run 1 update 5664). KURO: the four `lw $gp-28076` -> `li 1`.
         + [(0x00139070, 0x8F839254, 0x24030001), (0x001392C0, 0x8F829254, 0x24020001),
            (0x00139338, 0x8F839254, 0x24030001), (0x00139460, 0x8F839254, 0x24030001)]
-        # BL's respawn (0C0772D0, 60 frames on: a life off, 0C06D170) leaves rank alone; the PS2's state handler
-        # 0x00138F60 in Arcade first calls 0x00129DC0 with the lives' entry of 0x00213070 (run 1 update 5724). KURO:
-        # its first `lw $gp-28076` -> `li 1` (the second, Arrange's stored-rank copy, stays as it is).
-        + [(0x00138FB8, 0x8F839254, 0x24030001)]
+        # BL's respawn (0C0772D0, 60 frames on: a life off, 0C06D170) sets rank to the cap (0C297A3C = 0C237C0C, as
+        # 0C3C86AC is set in play): the PS2's Arrange path of its state handler 0x00138F60 (0x00338EB4 = 0x00338EAC);
+        # its Arcade path calls 0x00129DC0 with the lives' entry of 0x00213070 instead (run 1 update 5724: BL rank
+        # 0 -> cap, the PS2 stayed at 0). KURO: both `lw $gp-28076` -> `li 1`.
+        + [(0x00138FB8, 0x8F839254, 0x24030001), (0x00138FD4, 0x8F829254, 0x24020001)]
         # BL rose rank: easier(table[level] << 11) (0x0012F70C sll a0,v0,10 -> 11; the table is BL_SYM_PATCHES').
         + [(0x0012F70C, 0x00022280, 0x000222C0)]
         # BL item rank (BL handlers 0C07CEC0 / 0C07D100 / 0C07E250 / 0C07E350 for item types 0 / 1 / 4 / 6): no rank

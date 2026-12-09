@@ -175,7 +175,8 @@ Noir (format 1017) [measured, run 1 update 5664]:
 - The PS2's state-0x14 handler `0x00139050` and drop routine `0x00139260` take their Arrange path: drops at once,
   the same order and the same 2 draws per item as 0C075C00 (owned = +0x271..+0x277, current +0x270). The Arcade path
   first plays a 90-frame explosion (a raw draw each odd frame) and drops Ibara's set.
-- Respawn: the Arcade path of `0x00138F60` calls `0x00129DC0` (rank) first; Noir skips it, as BL does.
+- Respawn: BL sets rank to the cap (0C06D2FC; 0C3C86AC is set in play). That is the Arrange path of `0x00138F60`
+  (`0x00338EB4 = 0x00338EAC`); the Arcade path calls `0x00129DC0` instead. Noir takes the Arrange path.
 
 GAP:
 - Stock clearing and pod loss after the drops are unverified.
