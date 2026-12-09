@@ -116,6 +116,50 @@ void bl_boss_cancel_frame(void)
 	}
 }
 
+/* BL's twelve enemy-shot emitters (0C0BA480 .. 0C0BC130, the PS2's 0x001221A0 .. 0x001245D0) fire nothing while the
+ * cancel counter 0C2B07FC is non-zero: they return 0 at entry, before the screen-bound test, so no bullet and no
+ * rand(4) for its sprite. The PS2's emitters open with their own refusal (0x00338F44 and 0x00338F48 both non-zero:
+ * `b` to `return 0` at gate + 0x18, else on at gate + 0x20). KURO `j` at each gate: refuse also while bc_left > 0
+ * (set by bl_boss_cancel_frame after the collision pass, so the next frame's emitters see it, as BL's see the
+ * counter). The `j`'s delay slot is the instruction the gate's branch had in its slot; the two emitters that keep a
+ * store between the load and the branch run that branch's slot store here. Run 1 update 2615 (a stage-1 tank's death:
+ * BL 19 bullets, PS2 20). */
+__asm__(
+	".set push\n.set noreorder\n"
+	".macro fire_gate name, refuse, go, extra\n"
+	".globl \\name\n"
+	"\\name:\n"
+	"	\\extra\n"
+	"	lui	$v0, %hi(bc_left)\n"
+	"	lw	$v0, %lo(bc_left)($v0)\n"
+	"	bnez	$v0, 1f\n"
+	"	lui	$v0, 0x0034\n"
+	"	lw	$v0, -0x70BC($v0)\n" /* 0x00338F44 */
+	"	beqz	$v0, 2f\n"
+	"	lui	$v0, 0x0034\n"
+	"	lw	$v0, -0x70B8($v0)\n" /* 0x00338F48 */
+	"	beqz	$v0, 2f\n"
+	"	nop\n"
+	"1:	j	\\refuse\n"
+	"	nop\n"
+	"2:	j	\\go\n"
+	"	nop\n"
+	".endm\n"
+	"fire_gate noir_fire_gate_0, 0x001221D8, 0x001221E0, nop\n"
+	"fire_gate noir_fire_gate_1, 0x001224A8, 0x001224B0, nop\n"
+	"fire_gate noir_fire_gate_2, 0x001227B8, 0x001227C0, \"sw $a2, 0x118($sp)\"\n"
+	"fire_gate noir_fire_gate_3, 0x00122BA0, 0x00122BA8, nop\n"
+	"fire_gate noir_fire_gate_4, 0x00122EE8, 0x00122EF0, \"sw $a2, 0x108($sp)\"\n"
+	"fire_gate noir_fire_gate_5, 0x001232C0, 0x001232C8, nop\n"
+	"fire_gate noir_fire_gate_6, 0x001235F8, 0x00123600, nop\n"
+	"fire_gate noir_fire_gate_7, 0x001239A8, 0x001239B0, nop\n"
+	"fire_gate noir_fire_gate_8, 0x00123D08, 0x00123D10, nop\n"
+	"fire_gate noir_fire_gate_9, 0x00123FF8, 0x00124000, nop\n"
+	"fire_gate noir_fire_gate_10, 0x00124358, 0x00124360, nop\n"
+	"fire_gate noir_fire_gate_11, 0x00124608, 0x00124610, nop\n"
+	".purgem fire_gate\n"
+	".set pop\n");
+
 /* BL stage-5 script (research/phase25). The stage scripts are time-ordered records (time, type, position,
  * subtype, flags) and commands (0xFFxx). BL's stage-5 script (0C202142) has six more type-52 waves than the PS2
  * script (0x001ECF80, pointed to by stage 5's table word 0x001F1850): MAME and PCSX2 spawn logs show 9 waves vs 3,

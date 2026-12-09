@@ -63,7 +63,9 @@ call from table 0C1F7ED8[colour].
 
 **BL changes, common to all eleven listed emitters:**
 1. **Cancel gate.** On entry: if the boss-cancel counter 0C2B07FC ≠ 0 → return 0 and spawn nothing. The arcade has
-   no gate. [read]
+   no gate. [read] Noir: done (format 1012). The PS2's twelve emitters (0x001221A0 .. 0x001245D0) jump at their own
+   refusal gate to `noir_fire_gate_N` (bl_enemy.c), which also refuses while `bc_left` > 0. Run 1 update 2615: a
+   stage-1 type-11 tank's death; BL fired nothing, the PS2 fired one bullet. [measured]
 2. **Boss-intro gate.** After the slot reservation: if 0C234BEC ≠ 0 → return 1 ("fired") and spawn nothing. The
    arcade has no such flag. [read] See §6.
 3. Everything else is identical: the same screen-bounds test (|x − 0xA8| ≤ 0x98, |y − camera − 0x78| ≤ 0x70), the
@@ -277,7 +279,7 @@ it [unknown]. Recommend a MAME bullet-type / emitter-PC log of the green and ros
 | Bullet trail particles | none (block deleted in 0C0BA0E0) | PS2 Arcade spawns a particle + rand(63) per period per bullet (0x00124FC4) | **missing BL rule; extra RNG draws** | **high (replay sync)** | KURO word 0x00124E40 0x10600060 → 0x100000F4 |
 | Boss-intro no-fire flag 0C234BEC | emitters silent from intro spawn until the intro timer passes 0x807 | fires through the intro | missing | high | flag at the PS2 counterpart of arcade 0C09E5D0 / 0x00164D60; gate in the emitters (PS2 0x00123950 and siblings) |
 | Intro wipe, stages 1 and 6 (0C0A9020) | leftover non-boss parts killed at intro | survive | missing | high | same hook, walk the 0x0045A840 pool |
-| Emitter gate while boss cancel 0C2B07FC > 0 | nothing spawned | spawned then erased within 16 frames (K68) | partial (no rose / score effect; RNG draws differ) | medium–high | early return in the emitters while `bc_left` > 0 |
+| Emitter gate while boss cancel 0C2B07FC > 0 | nothing spawned | spawned then erased within 16 frames (K68) | done (format 1012, `noir_fire_gate_*`) | — | early return in the emitters while `bc_left` > 0 |
 | Stage-biased rank, stage-4 boss 42 | `max(0, rank − stage·0x100000)` | raw rank | missing | high | PS2 0x001A44B0 (find the rank load) |
 | Stage-biased rank, stage-5 boss 65 pattern | table[(biased>>16)&15] | raw rank | missing | high | PS2 0x0016E470 |
 | 0C0B2E90 counter `12 − ((rank>>stage)>>21)` | stage-divided rank | `12 − (rank>>21)` | missing | high | PS2 counterpart of arcade 0C0910D0 (locate) |

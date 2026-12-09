@@ -227,6 +227,14 @@ BL_ROSE_SITES = {a for a, *_ in BL_ROSE_PATCHES}
 BL_ROSE_PATCHES.append((0x00134368, 0x10000012, "j", "bl_homing_idle"))
 BL_SYM_PATCHES += BL_ROSE_PATCHES
 
+# The PS2's twelve enemy-shot emitters' refusal gates (`lw v0,$gp-28076`), in the order of bl_enemy.c's
+# noir_fire_gate_0..11, and the word each `j` there takes as its delay slot (the gate branch's slot instruction:
+# `move sN,t0` / `move s2,a3` / `sw a2,204(sp)` / nop; None where the next word is already a store, left in place).
+NOIR_FIRE_GATES = [0x001221C0, 0x00122490, 0x0012279C, 0x00122B88, 0x00122ECC, 0x001232A8,
+                   0x001235E0, 0x00123990, 0x00123CF0, 0x00123FE0, 0x00124340, 0x001245F0]
+NOIR_FIRE_GATE_SLOTS = [0x0100882D, 0x0100802D, None, 0x0100902D, None, 0x0100902D,
+                        0x00E0902D, 0xAFA600CC, 0x0100882D, 0x0100802D, 0x0100882D, 0x00000000]
+
 HOOKS = {
     "h00_smoke": {
         "test_id": "C00",
@@ -382,6 +390,9 @@ HOOKS = {
         # start record carries BL's bytes: mame_to_replay.py).
         # KURO: 0x0012D5E0 `addiu v1,v1,20` -> 40.
         + [(0x0012D5E0, 0x24630014, 0x24630028)]
+        # The `j` at a fire gate (below) takes the gate's branch slot: the next word becomes the branch's delay-slot
+        # instruction (the two emitters with a store there keep it; their stubs make the branch-slot store).
+        + [(a + 4, 0x10400006, w) for a, w in zip(NOIR_FIRE_GATES, NOIR_FIRE_GATE_SLOTS) if w is not None]
         # BL rose launch: BL's spawns from a shot-down enemy give a rose +0x30 = 1.0 (0C07CDD8); the PS2's three rose calls
         # pass the Arrange flag << 16 (Arcade 0). KURO: `lw v0,$gp-28076` -> `li v0,1` (run 1 update 1517).
         + [(a, 0x8F829254, 0x24020001) for a in (0x0011F514, 0x00121F38, 0x001220E4)]
@@ -419,7 +430,10 @@ HOOKS = {
                   # BL's pod turn (bl_player.c noir_pod_turn) in place of the PS2's 0x00134250 (run 1 update 1762)
                   (0x00134250, 0x27BDFFB0, "noir_pod_turn"),
                   # BL's piercing shot slows on a hit (bl_player.c noir_pierce_hit; run 1 update 2573)
-                  (0x0013BCB0, 0x14600052, "noir_pierce_gate")],
+                  (0x0013BCB0, 0x14600052, "noir_pierce_gate")]
+                 # BL's emitters fire nothing during a bullet cancel (bl_enemy.c noir_fire_gate_*; run 1 update 2615):
+                 # `j` at each emitter's refusal gate (`lw v0,$gp-28076`)
+                 + [(a, 0x8F829254, "noir_fire_gate_%d" % i) for i, a in enumerate(NOIR_FIRE_GATES)],
         "sym_patches": RANK_OPTION_PATCHES + PRACTICE_MODE_PATCHES + BL_SYM_PATCHES,
     },
     "video": {
