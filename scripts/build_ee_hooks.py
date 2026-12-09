@@ -367,6 +367,9 @@ HOOKS = {
         # Item side bounce: BL 0C07C160 turns an item back (+0x34 negated) outside 0x174..0x28C; retail Arcade's motion
         # 0x00132050 removes it outside 0x154..0x2AC, its Arrange path bounces as BL. KURO: `lw v1,$gp-28076` -> `li v1,1`.
         + [(0x001320E0, 0x8F839254, 0x24030001)]
+        # BL rose launch: BL's spawns from a shot-down enemy give a rose +0x30 = 1.0 (0C07CDD8); the PS2's three rose calls
+        # pass the Arrange flag << 16 (Arcade 0). KURO: `lw v0,$gp-28076` -> `li v0,1` (run 1 update 1517).
+        + [(a, 0x8F829254, 0x24020001) for a in (0x0011F514, 0x00121F38, 0x001220E4)]
         # BL rose rank: easier(table[level] << 11) (0x0012F70C sll a0,v0,10 -> 11; the table is BL_SYM_PATCHES').
         + [(0x0012F70C, 0x00022280, 0x000222C0)]
         # BL item rank (BL handlers 0C07CEC0 / 0C07D100 / 0C07E250 / 0C07E350 for item types 0 / 1 / 4 / 6): no rank
@@ -395,7 +398,8 @@ HOOKS = {
         + [(0x001C9A94, 0x14620003, 0x00000000), (0x001CA080, 0x14400006, 0x00000000)],
         # BL shot input (research/noir, ps2/hooks/bl_player.c noir_shot_input): `j` at the PS2 shooter's entry.
         "jumps": [(0x00122120, 0x8C820000, "bl_fire_timer"), (0x0013B2F0, 0x27BDFFE0, "noir_shot_input"),
-                  (0x00132050, 0x27BDFFE0, "noir_item_entry"), (0x0012A680, 0x27BDFF90, "noir_graze_entry")],
+                  (0x00132050, 0x27BDFFE0, "noir_item_entry"), (0x0012A680, 0x27BDFF90, "noir_graze_entry"),
+                  (0x00132BC8, 0x7FB00000, "noir_rose_entry")],
         "sym_patches": RANK_OPTION_PATCHES + PRACTICE_MODE_PATCHES + BL_SYM_PATCHES,
     },
     "video": {
@@ -728,7 +732,8 @@ HOOKS["kuro"] = {
                 # ... and rand(n)'s remainder call (rng_arcade_bound in its place with RNG ARCADE)
                 (0x00111050, 0x0C0580C4, 0x0C0580C4)],
     "dynamic": {
-        "sites": [(0x0012E62C, 0x0C04AB18, "xtc_entry")],
+        "sites": [(0x0012E62C, 0x0C04AB18, "xtc_entry")]
+        + [(a, 0x0C04C228, "noir_item_setup") for a in (0x001302A8, 0x001303F8)],  # bl_player.c (0x001307B0: bl_roses_init)
         # the pause-menu call 0x0012E778 is a static site here (rpl_pause_menu, REPLAY_MENU_PATCHES): it runs sel_menu
         # in KURO itself, and ends a replay playback in every mode
         "sym_patches": [x for x in BL_SYM_PATCHES + BL_SHIP_PATCHES + NOIR_MENU_PATCHES if x[0] != 0x0012E778],

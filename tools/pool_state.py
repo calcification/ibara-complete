@@ -11,7 +11,7 @@ machines, each update:
   shotsb    0x0044D6C0  0x0C21F8A0   96       0x34
   enemies   0x0045A840  0x0C26CD40   192      0xB4
   bullets   0x00462F40  0x0C27E0FC   256      0x54
-  items     0x00453A40  0x0C38C064   256      0x58 / 0x54
+  items     0x00453A40  0x0C38C064   320      0x58 / 0x54
   effects   0x00468340  0x0C275E1C   576      0x3C / 0x38
 
 A record is live when bit 31 of its first word is set (both machines). Its fingerprint mixes its slot and the
@@ -39,7 +39,7 @@ Writers (the tables there must match FIELDS; tests/test_pool_state.py checks the
         per pool, the first update where it differs and the stretches; and the first pool to part
     python3 tools/pool_state.py detail STATE.p2s ARCADE_DUMP.txt
         the records that differ, field by field, in the four updates a disc built with RPL_XTRACE_POOLS_AT=u copied
-        whole (0x01B00000, 0x1D400 apart: update, tick, two spare words, the pools in POOLS order), against
+        whole (0x01B00000, 0x1EA00 apart: update, tick, two spare words, the pools in POOLS order), against
         mame_rows.lua's POOLS_DUMP lines ("tick pool words...") of the same ticks
 """
 import argparse
@@ -53,7 +53,7 @@ POOLS = [  # name, PS2 base, PS2 stride, arcade base, arcade stride, records
     ("shotsb", 0x0044D6C0, 0x34, 0x0C21F8A0, 0x34, 96),
     ("enemies", 0x0045A840, 0xB4, 0x0C26CD40, 0xB4, 192),
     ("bullets", 0x00462F40, 0x54, 0x0C27E0FC, 0x54, 256),
-    ("items", 0x00453A40, 0x58, 0x0C38C064, 0x54, 256),
+    ("items", 0x00453A40, 0x58, 0x0C38C064, 0x54, 320),  # both games loop 320 (0x13F)
     ("effects", 0x00468340, 0x3C, 0x0C275E1C, 0x38, 576),
     ("shotsc", 0x0044EA40, 0x50, 0x0C217A04, 0x50, 256),  # the 0x50 shots of 0x0012AF90 (arcade 0x0C068F68 spawns)
 ]
@@ -114,8 +114,8 @@ def record_hash(slot, values):
     return x
 
 
-DUMP_AT, DUMP_STRIDE = 0x01B00000, 0x1D400
-SHOTSC_AT, SHOTSC_STRIDE = 0x01B75000, 0x5010  # RPL_XTRACE_POOLS_SHOTSC_AT
+DUMP_AT, DUMP_STRIDE = 0x01B00000, 0x1EA00
+SHOTSC_AT, SHOTSC_STRIDE = 0x01B7B000, 0x5010  # RPL_XTRACE_POOLS_SHOTSC_AT
 
 
 def dump_bases(block):

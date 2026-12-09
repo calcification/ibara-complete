@@ -61,6 +61,8 @@ void bl_roses_init(u32 item, u32 kind)
 {
 	const u32 slot = (item - PS2_ITEMS_BASE) / ITEM_STRIDE;
 	u32 rank_units, xtc_units = 0, side;
+	if (kuro_on) /* Noir: BL's spawns clear the magnet byte (bl_player.c noir_item_setup, the other two spawners) */
+		EE_RAM(u8, item + 0x4Eu) = 0;
 	GAME_CALL2(0x001308A0u, item, kind);
 	roses[slot] = (struct boss_rose){0};
 	if (kind != ROSE_KIND || !(clear_ordinal || kuro_on))
@@ -76,6 +78,11 @@ void bl_roses_init(u32 item, u32 kind)
 			if (v > xtc_units)
 				xtc_units = v;
 		}
+	if (kuro_on) { /* Noir: every rose is BL's (0C07CE06): components, the popup delay and the scoring of a boss rose */
+		roses[slot] = (struct boss_rose){(u16)rank_units, (u16)xtc_units, (u16)(1u + clear_ordinal / (popup_divisor | 1u)), 1};
+		bl_roses_stat[0] += clear_ordinal != 0;
+		return;
+	}
 	if (!clear_ordinal) { /* an ordinary rose: retail scoring unless it merges with a boss-clear rose */
 		roses[slot] = (struct boss_rose){(u16)rank_units, (u16)xtc_units, 0, 0};
 		return;
@@ -87,6 +94,12 @@ void bl_roses_init(u32 item, u32 kind)
 void bl_roses_update(u32 item)
 {
 	struct boss_rose *r = &roses[(item - PS2_ITEMS_BASE) / ITEM_STRIDE];
+	if (kuro_on && r->delay) { /* BL 0C07BB50: a rose waits out its delay, then shows its popup, and only then moves */
+		if (!--r->delay)
+			((s32 (*)(u32, u32, u32))0x001D41C0u)(EE_RAM(u32, item + ROSE_X), EE_RAM(u32, item + ROSE_Y),
+			                                       r->rank_units);
+		return;
+	}
 	if (r->delay && !--r->delay)
 		((s32 (*)(u32, u32, u32))0x001D41C0u)(EE_RAM(u32, item + ROSE_X), EE_RAM(u32, item + ROSE_Y),
 		                                       r->rank_units);

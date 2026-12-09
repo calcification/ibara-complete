@@ -207,3 +207,90 @@ __asm__(
 	"	nop\n"
 	".set pop\n"
 );
+
+/* BL's rose (item type 7) motion, 0C07BA40 with its mode byte 0C238020 clear (BL's one mode): +0x4E counts frames
+ * to 0x20 (the shared tail, as the PS2's); at 0x20 (or 0x23, a lost target) the rose picks the nearest live player
+ * (BL 0C06A380's max + min / 2) and +0x4E becomes 0x20 + (1 << side); while that player lives the velocity turns a
+ * quarter of the way (as the magnet) to 7.0 toward it, else it stops and +0x4E becomes 0x23. Below 0x20 and at 0x23
+ * +0x30 falls by 0x800 a frame while above -3.0 and is added to +0x28 twice (BL adds it there and again with +0x34).
+ * BL's +0x5C delay (an item parked before it moves) has no PS2 field; run 1's roses never set it. The PS2's
+ * 0x00132BC0 instead falls by 0x1000 / 0xC00 to +0x40 with a sine sway, and homes only in an Arrange stage 5.
+ * KURO `j noir_rose_entry` at 0x00132BC8 (after the frame's ra save) runs this and the PS2's tail (0x00132D80). */
+static s32 rose_dist(u32 it, u32 p)
+{
+	s32 dx = EE_RAM(s32, it + 0x28u) - EE_RAM(s32, p + 0x10u), dy = EE_RAM(s32, it + 0x2Cu) - EE_RAM(s32, p + 0x14u);
+	if (dx < 0)
+		dx = -dx;
+	if (dy < 0)
+		dy = -dy;
+	return dx >= dy ? dx + item_half(dy) : dy + item_half(dx);
+}
+
+void noir_rose_move(u32 it)
+{
+	u32 c = EE_RAM(u8, it + 0x4Eu);
+	if (c == 0x20u || c == 0x23u) {
+		s32 best = 0x0FFFFFFF;
+		for (u32 side = 0; side < 2u; ++side) {
+			const u32 p = PS2_PLAYER_BASE + side * PS2_PLAYER_STRIDE;
+			if (!(EE_RAM(u32, p) & 0x10000000u))
+				continue;
+			const s32 d = rose_dist(it, p);
+			if (d < best) {
+				best = d;
+				EE_RAM(u8, it + 0x4Eu) = (u8)(0x20u + (1u << side));
+			}
+		}
+	}
+	c = EE_RAM(u8, it + 0x4Eu);
+	if (c == 0x21u || c == 0x22u) {
+		const u32 p = PS2_PLAYER_BASE + (c - 0x21u) * PS2_PLAYER_STRIDE;
+		if (EE_RAM(u32, p) & 0x10000000u) {
+			const u32 a = (u32)((s32 (*)(s32, s32, s32, s32))0x00136CB0u)(
+				EE_RAM(s32, it + 0x28u), EE_RAM(s32, it + 0x2Cu), EE_RAM(s32, p + 0x10u), EE_RAM(s32, p + 0x14u));
+			EE_RAM(s32, it + 0x30u) = item_ease(EE_RAM(s32, it + 0x30u), item_trig(a + 0x80u, 0x70000));
+			EE_RAM(s32, it + 0x34u) = item_ease(EE_RAM(s32, it + 0x34u), item_trig(a, 0x70000));
+		} else {
+			EE_RAM(s32, it + 0x34u) = EE_RAM(s32, it + 0x30u) = 0;
+			EE_RAM(u8, it + 0x4Eu) = (u8)(c = 0x23u);
+		}
+	}
+	if (c <= 0x1Fu || c == 0x23u) {
+		if (EE_RAM(s32, it + 0x30u) > -0x30000)
+			EE_RAM(s32, it + 0x30u) -= 0x800;
+		EE_RAM(s32, it + 0x28u) += EE_RAM(s32, it + 0x30u);
+	}
+	EE_RAM(s32, it + 0x28u) += EE_RAM(s32, it + 0x30u);
+	EE_RAM(s32, it + 0x2Cu) += EE_RAM(s32, it + 0x34u);
+}
+
+__asm__(
+	".set push\n.set noreorder\n"
+	".globl noir_rose_entry\n"
+	"noir_rose_entry:\n"
+	"	sq	$s0, 0x00($sp)\n"
+	"	move	$s0, $a0\n"
+	"	addiu	$sp, $sp, -0x10\n"
+	"	jal	noir_rose_move\n"
+	"	sq	$gp, 0x00($sp)\n"
+	"	lq	$gp, 0x00($sp)\n"
+	"	j	0x00132D80\n"
+	"	addiu	$sp, $sp, 0x10\n"
+	".set pop\n"
+);
+
+/* BL's item spawns clear the magnet byte +0x4E and the velocity (BL 0C07CC90 / 0C07DF30; run 1 update 1513): the PS2's
+ * three spawners (0x001302A8, 0x001303F8, 0x001307B0 `jal 0x001308A0`, the item's set-up, a0 the item) leave both
+ * from the slot's last item (+0x4E a rose's counter, 0x00132BC0), and its medal spawner 0x001301A0 sets no velocity.
+ * KURO points the first two calls here; the third is bl_roses_init's (bl_boss_roses.c), which clears +0x4E itself, and
+ * its spawner writes the velocity after the set-up, as the second does. */
+__asm__(
+	".set push\n.set noreorder\n"
+	".globl noir_item_setup\n"
+	"noir_item_setup:\n"
+	"	sb	$zero, 0x4E($a0)\n"
+	"	sw	$zero, 0x30($a0)\n"
+	"	j	0x001308A0\n"
+	"	sw	$zero, 0x34($a0)\n"
+	".set pop\n"
+);

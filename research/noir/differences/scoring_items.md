@@ -134,7 +134,7 @@ Shared motion routine 0C07C160 [read]. The arcade routine is 0C06AE80; Arrange's
   - Removed when +0x28 < −16. Animation every 4 frames, mod 16.
   - After the stage script ends (0C238020 ≠ 0, set by script opcode 0C072530; the main loop then calls 0C06BD80), roses fall with a 0.75 sine wobble instead.
   - Arrange 0C7C3A20 is similar: homes at 5.0, gravity −0xC00, after 0x20 frames.
-- **Noir (bl_boss_roses.c):** the BL formula, popup, merge sums and delay apply **only to boss-clear roses** (the r->boss flag). Roses from bombs, shot cancels and drops keep arcade 100/200/400/800 scoring, unless they merge into a boss rose. Rose rank shift 11 is in KURO. Rose homing and the 0.75 wobble: no patch found [inferred].
+- **Noir (bl_boss_roses.c, bl_player.c noir_rose_move), format 1006:** every rose is BL's. Its spawn records the rank and XTC parts and the popup delay 1 + clear ordinal / ((previous bullet count >> 4) | 1). It stays frozen until the delay runs out (no motion, no item tail), then shows its popup. It scores 10 × (rank part + XTC part) with the level's rank relief. Its spawn from a shot-down enemy launches at 1.0 (the three PS2 rose calls' Arrange-flag loads become `li v0,1`). Motion (BL 0C07BA40, mode byte clear): +0x30 −0x800 a frame while above −3.0, added to +0x28 twice; at counter 0x20 it picks the nearest live player and eases (1/4, |1) toward 7.0 at it; if the player dies it stops and re-targets (0x23). Run 1 update 1566 matches. **Done.** Not done: the 0.75 sine wobble after the script ends (0C238020 ≠ 0).
 - **Gaps:**
   - All roses should use the BL score and popup path. High.
   - 7 px/frame homing after 32 frames, gravity −0x800 and terminal velocity −3.0. High.
@@ -202,9 +202,9 @@ Shared motion routine 0C07C160 [read]. The arcade routine is 0C06AE80; Arrange's
 
 | feature | BL | Noir now | gap | priority | where to implement |
 |---|---|---|---|---|---|
-| Rose score for non-boss roses (bomb, shot cancel, drop) | 10×(rank part + XTC part), no score popup (0C07E440) | Arcade 100/200/400/800 with popup | missing | high (replay sync) | bl_boss_roses.c: drop the r->boss condition; hook PS2 rose spawn and pickup |
-| Rose popup delay and number popup for all roses | delay 1+ord mod((n>>4)\|1); popup of rank part, 47+31 frames | boss roses only | partial | high (delay); medium (visual) | bl_boss_roses.c |
-| Rose motion | frozen until popup; gravity −0x800 to −3.0; after 32 frames homes on nearest player at 7 px/f, 1/4 easing; wobble after script ends | PS2 arcade rose motion | missing [inferred] | high | new hook on the PS2 rose update (type 7) |
+| Rose score for non-boss roses (bomb, shot cancel, drop) | 10×(rank part + XTC part), no score popup (0C07E440) | Arcade 100/200/400/800 with popup | done (1006) | — | bl_boss_roses.c |
+| Rose popup delay and number popup for all roses | delay 1+ord mod((n>>4)\|1); popup of rank part, 47+31 frames | all roses in Noir | done (1006) | — | bl_boss_roses.c |
+| Rose motion | frozen until popup; gravity −0x800 to −3.0; after 32 frames homes on nearest player at 7 px/f, 1/4 easing; wobble after script ends | BL motion except the after-script wobble | done (1006) | medium (wobble) | bl_player.c noir_rose_move |
 | Item magnet (types 0–6) | not shooting, radius (0x60−speed>>12)<<17 (about 80–124 px), 5 px/f | noir_item_magnet | done | — | — |
 | Item side bounce | velocity negated at 372/652 | Arrange path of 0x00132050 | done | — | — |
 | Item terminal velocity | −3.0 fixed | Arrange path of the spawners | done | — | — |
