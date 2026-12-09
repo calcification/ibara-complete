@@ -446,6 +446,11 @@ HOOKS = {
         + [(a, 0x0C04A77C, 0x00000000) for a in (0x0012FC4C, 0x0012F064, 0x0012FA90, 0x0012F9B0)]
         + [(0x0012FC34, 0x1060002C, 0x00000000), (0x0012FA78, 0x10600019, 0x00000000),
            (0x0012F998, 0x10600017, 0x00000000)]
+        # BL's type-4 pickup (0C07E250) counts player byte +0x25B up to 6 and takes the maximum path only above 5;
+        # PS2 (0x0012FA20) stops at 5 (run 1 update 12708: the sixth pickup scored 1000 and made rank harder on PS2
+        # only). Arrange's own handler at 0x0012FB00 already runs that byte to 6, so the level-6 tables exist.
+        # KURO: 0x0012FA5C `slti v0,v1,5` -> 6.
+        + [(0x0012FA5C, 0x28620005, 0x28620006)]
         # BL has one mode: the single loop, playlist record 7 (BL table 0C173A94 indexed by a mode byte left at 0;
         # research/phase25). PS2 Arcade's GAME START opens a NORMAL / HARDER / EXTENDED submenu (menu state 3) whose
         # choice indexes the same table (0x001CE68C: 7 / 8 / 9). KURO runs the submenu's confirm path (0x001CACE4)
