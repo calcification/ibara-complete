@@ -24,7 +24,8 @@
 -- tools/mame_record_bl.lua run. Its addresses are the ibara ones moved by the routine matcher
 -- (research/phase11/out/ibara_vs_ibarablk_ram_map.csv); the player record is 0x2A0 bytes with lives at +0x25A and the
 -- score at +0x290 (checked in MAME). Its players pool fingerprint is not comparable with the PS2's yet (other
--- fields), and no '# residue' line is written (the residue is the ibara set's, Arcade only).
+-- fields). Its '# residue' line holds the same fields from Black Label's own slots (the same records and offsets; P2's
+-- position at its 0x2A0 stride), which a Noir replay carries (format 1008).
 local BL = emu.romname() == "ibarablk"
 assert(BL or emu.romname() == "ibara", "run the original Ibara arcade set (ibara) or Black Label (ibarablk)")
 local sp = manager.machine.devices[":maincpu"].spaces["program"]
@@ -142,12 +143,12 @@ local residue_prev  -- the slot bytes no spawn clears, in apply_kuro_patch.py gr
 local function residue()
   local b = {}
   for i = 0, 255 do b[#b + 1] = string.format("%02x", sp:read_u8(BULLETS + i * 0x54 + 0x51)) end
-  for i = 0, 95 do b[#b + 1] = string.format("%02x", sp:read_u8(0x0C21F8A0 + i * 0x34 + 0x30)) end
+  for i = 0, 95 do b[#b + 1] = string.format("%02x", sp:read_u8(SHOTSB + i * 0x34 + 0x30)) end
   for i = 0, 191 do b[#b + 1] = string.format("%02x", sp:read_u8(ENEMIES + i * 0xB4 + 0x98)) end
-  b[#b + 1] = string.format("%08x%08x", sp:read_u32(P1 + 0x290), sp:read_u32(P1 + 0x294))
+  b[#b + 1] = string.format("%08x%08x", sp:read_u32(P1 + PSTRIDE + 0x10), sp:read_u32(P1 + PSTRIDE + 0x14))
   for i = 0, 191 do b[#b + 1] = string.format("%04x", sp:read_u16(ENEMIES + i * 0xB4 + 0x86)) end
   for i = 0, 191 do b[#b + 1] = string.format("%04x", sp:read_u16(ENEMIES + i * 0xB4 + 0x8A)) end
-  for i = 0, 255 do b[#b + 1] = string.format("%08x", sp:read_u32(0x0C217A04 + i * 0x50 + 0x4C)) end
+  for i = 0, 255 do b[#b + 1] = string.format("%08x", sp:read_u32(SHOTSC + i * 0x50 + 0x4C)) end
   return table.concat(b)
 end
 emu.register_frame_done(function()
@@ -159,7 +160,7 @@ emu.register_frame_done(function()
       out:write(string.format("# start refresh %d tick %d%s\n", refresh - 1, base, at_end and " rows at end" or ""))
       if p1_prev then out:write("# p1start ", p1_prev, "\n") end
       if camera_prev then out:write(string.format("# camera0 %08x\n", camera_prev)) end
-      if residue_prev and not BL then out:write("# residue ", residue_prev, "\n") end
+      if residue_prev then out:write("# residue ", residue_prev, "\n") end
       last = tick
       if at_end then pending = row(tick - base) else put(row(tick - base)) end
     end
@@ -179,7 +180,7 @@ emu.register_frame_done(function()
     for o = 0, PSTRIDE - 4, 4 do w[#w + 1] = string.format("%08x", sp:read_u32(P1 + o)) end
     p1_prev = table.concat(w, " ")
     camera_prev = sp:read_u32(CAMERA)
-    if not BL then residue_prev = residue() end
+    residue_prev = residue()
   end
   prev_scene, prev_tick = scene, tick
   refresh = refresh + 1

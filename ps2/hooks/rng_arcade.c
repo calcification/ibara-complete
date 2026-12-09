@@ -355,6 +355,7 @@ _Static_assert(sizeof(struct grid_slot) - __builtin_offsetof(struct grid_slot, b
 /* rpl.c: the start residue from bullet51 on: an arcade replay's own (format 53: a coin after the attract demo), else
  * the boot copy's (grid_residue.bullet51 on) */
 const u8 *rpl_residue(void);
+u32 rpl_residue_own(void); /* rpl.c: the replay carries its run's own residue (Noir: a BL run's, format 1008) */
 #define residue rpl_residue
 #define RES_BULLET51 0u
 #define RES_SHOTB30 256u
@@ -373,7 +374,7 @@ void rng_arcade_bullet_residue(void)
 {
 	u32 i;
 	const u8 *r = residue() + RES_BULLET51;
-	if (kuro_on || EE_RAM(u32, ARRANGE)) /* the original Ibara's program: Arcade only, as the other rules */
+	if (EE_RAM(u32, ARRANGE) || (kuro_on && !rpl_residue_own())) /* Arcade; Noir only from a BL run's own (1008) */
 		return;
 	for (i = 0; i < 256u; i++)
 		EE_RAM(u8, 0x00462F40u + i * 0x54u + 0x51u) = r[i];
@@ -388,7 +389,7 @@ void rng_arcade_shot_residue(void)
 {
 	u32 i, k;
 	const u8 *r = residue() + RES_SHOTB30;
-	if (kuro_on || EE_RAM(u32, ARRANGE))
+	if (EE_RAM(u32, ARRANGE) || (kuro_on && !rpl_residue_own()))
 		return;
 	for (i = 0; i < 96u; i++)
 		EE_RAM(u8, 0x0044D6C0u + i * 0x34u + 0x30u) = r[i];
@@ -423,7 +424,7 @@ void rng_arcade_enemy_residue(void)
 {
 	u32 i;
 	const u8 *r = residue();
-	if (kuro_on || EE_RAM(u32, ARRANGE))
+	if (EE_RAM(u32, ARRANGE) || (kuro_on && !rpl_residue_own()))
 		return;
 	for (i = 0; i < 192u; i++)
 		EE_RAM(u8, 0x0045A840u + i * 0xB4u + 0x98u) = r[RES_ENEMY98 + i];

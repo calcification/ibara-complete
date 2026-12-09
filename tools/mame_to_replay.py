@@ -39,7 +39,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from mc_read import Card, ecc  # noqa: E402
 from replay_check import MAGIC, adler  # noqa: E402
 
-FORMAT = 1007  # this branch's formats (research/phase56/HANDOFF.md); the header layout is format 61's
+FORMAT = 1008  # this branch's formats (research/phase56/HANDOFF.md); the header layout is format 61's
 FIELDS = 19
 CHECK_EVERY = 512
 # struct rpl_head offsets
@@ -413,7 +413,7 @@ def convert(rows, template: bytes, limit=None, gate_calls=None, textures=None, p
             h[H_PLAYERS0 + 0x25B:H_PLAYERS0 + 0x25F] = p1start[0x254 // 4].to_bytes(4, "big")
     if camera0 is not None:  # the arcade's camera at the start (mame_rows.lua camera0): ground enemies sit against it
         struct.pack_into("<I", h, H_CAMERA0, camera0)
-    if residue is not None and not noir:  # format 53: the run's own start residue (a coin after the attract demo leaves the
+    if residue is not None:  # format 53: the run's own start residue (a coin after the attract demo leaves the
         # demo's): the slot bytes no spawn clears and P2's position, which RNG ARCADE writes at the game's start
         if len(residue) != RESIDUE_SIZE:
             raise ValueError(f"the start residue holds {len(residue)} bytes, not {RESIDUE_SIZE}"
@@ -421,6 +421,7 @@ def convert(rows, template: bytes, limit=None, gate_calls=None, textures=None, p
                                 if len(residue) == RESIDUE_SIZE57 else
                                 " (a '# residue' line from before format 61: run mame_rows.lua again)"
                                 if len(residue) == RESIDUE_SIZE60 else ""))
+        # (Noir, format 1008: a Black Label run's, from BL's own slots; mame_rows.lua)
         struct.pack_into("<I", h, H_RESIDUE_SET, 1)
         h[H_RESIDUE0:H_RESIDUE0 + RESIDUE_SIZE] = residue
         p2pos = struct.unpack_from(">2I", residue, 544)
