@@ -458,6 +458,11 @@ HOOKS = {
             (0x001A3B28, 2), (0x001A3BD8, 2),
             (0x00169048, 3), (0x0016DFD4, 3), (0x001732B8, 3), (0x001795A8, 3), (0x0017D3A8, 3), (0x0017F1F0, 3),
             (0x0017F244, 3), (0x00185A58, 3), (0x001A4080, 3), (0x001A8924, 3))]
+        # ... but BL's 0C093370 (the PS2's 0x0017F180; its three part-kill paths, 0C093466) makes the 0x100000 step with
+        # no gauge test (run 1 update 21,505: slot 13 killed with BL's gauge state 0, rank 0xFFFFFF -> 0xE98EFF; the
+        # PS2 made only the epilogue's 0x67100). KURO: the three `bne a0,v1` gauge tests -> nop.
+        + [(0x0017F1DC, 0x14830019, 0x00000000), (0x0017F2F8, 0x1483FFD2, 0x00000000),
+           (0x0017F3A8, 0x1483FFA6, 0x00000000)]
         # BL rose rank: easier(table[level] << 11) (0x0012F70C sll a0,v0,10 -> 11; the table is BL_SYM_PATCHES').
         + [(0x0012F70C, 0x00022280, 0x000222C0)]
         # BL item rank (BL handlers 0C07CEC0 / 0C07D100 / 0C07E250 / 0C07E350 for item types 0 / 1 / 4 / 6): no rank
