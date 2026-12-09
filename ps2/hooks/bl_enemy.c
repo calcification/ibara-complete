@@ -42,8 +42,8 @@ u32 bl_fire_timer(u32 part, u32 factor, u32 base)
  * every frame while alive with HP 0. The stage-1 boss core (CYCLE) sets it from its death cycle only: with HP 0 its
  * +0x98 counts 0, 1, 2 and wraps, each wrap an explosion (randn(4)) and the counter at 16 (BL 0C099740), the same
  * frames on PS2; nothing at the kill itself (run 1 update 6546: the PS2 cleared two frames before BL). The stage-2
- * mid-boss type 34 (FREE) also sets it when its handler frees it without a kill (BL 0C083770's default case: flag
- * 0x40000000 gone, HP left), in that frame (run 1 update 8563: it left with HP 1). Not covered: one stage-5 write with no part kill (MAME frame 55448).
+ * mid-bosses, types 34 and 33 (FREE), also set it when their handler frees them without a kill (BL 0C083770's default
+ * case: flag 0x40000000 gone, HP left), in that frame (run 1 updates 8563 and 9892: they left with HP 1 and 7). Not covered: one stage-5 write with no part kill (MAME frame 55448).
  * Called every game frame from xtc_frame (KURO only). research/phase17. */
 #define EN_BASE   0x0045A840u /* 192 x 0xB4: +00 flags (bit 31 alive), +04 type, +08 subtype, +3C HP */
 #define EN_STRIDE 0xB4u
@@ -54,7 +54,7 @@ u32 bl_fire_timer(u32 part, u32 factor, u32 base)
 
 static const u8 bc_trig[][4] = { /* stage byte (2 = stage 1), type, subtype, HOLD */
 	{2, 11, 0, HOLD}, {2, 11, 1, HOLD}, {2, 5, 0, CYCLE},                      /* stage 1 */
-	{3, 34, 0, FREE}, {3, 33, 0, 0},                                           /* stage 2 mid-bosses */
+	{3, 34, 0, FREE}, {3, 33, 0, FREE},                                        /* stage 2 mid-bosses */
 	{3, 45, 0x3D, 0}, {3, 45, 0x31, 0}, {3, 45, 0x2A, 0}, {3, 45, 0, 0},       /* stage 2 boss */
 	{4, 48, 4, 0}, {4, 48, 7, 0}, {4, 48, 0, 0}, {4, 51, 2, 0}, {4, 51, 0, 0}, /* stage 3 */
 	{5, 41, 0, 0}, {5, 42, 0, 0},                                              /* stage 4 */
