@@ -67,6 +67,7 @@ if os.getenv("START_ROWS") then
   for line in io.lines(os.getenv("START_ROWS")) do
     local key, rest = line:match("^# (%S+) (.*)$")
     if key == "p1start" then START_ROWS.p1 = rest
+    elseif key == "p2start" then START_ROWS.p2 = rest
     elseif key == "camera0" then START_ROWS.camera = tonumber(rest, 16)
     elseif key == "residue" then START_ROWS.residue = rest end
     if line:sub(1, 1) ~= "#" then break end
@@ -218,12 +219,26 @@ if padlog then
 end
 
 local refresh, phase, base, last, opening = 0, "boot", nil, nil, false
-local EXTRA_COINS = tonumber(os.getenv("EXTRA_COINS") or tostring(ngaps + 2))
-local feed_at, gap, gap_from, gap_next = nil, nil, 0, 0
+local gap, gap_from, gap_next, coin_at = nil, 0, 0, nil
+-- the updates whose recorded word presses Start (0x200, after a word without it), per side: joins are among them
+local presses = {{}, {}}
+do
+  local at, was = 0, {0, 0}
+  for _, r in ipairs(runs) do
+    for p = 1, 2 do
+      if r[p + 1] & 0x200 ~= 0 and was[p] == 0 then presses[p][at] = true end
+      was[p] = r[p + 1] & 0x200
+    end
+    at = at + r[1]
+  end
+end
+local JOIN_LEAD = 12
 -- the continue screen in progress: its runs' words per frame from the update before it, then the next update's
 local function gap_frame()
   if not gap then return end
-  local off, at = refresh - gap_from, 0
+  -- the PS2 takes a continue's Start a frame after the arcade (rpl.c format 44): its gap holds one frame more, so the
+  -- next update's words come on the gap's last frame
+  local off, at = refresh - gap_from + 1, 0
   for _, r in ipairs(gap) do
     if off < at + r[1] then set_word(1, r[2]); set_word(2, r[3]); return end
     at = at + r[1]
@@ -231,12 +246,9 @@ local function gap_frame()
   local a, b = input_at(gap_next); set_word(1, a); set_word(2, b)
   gap = nil
 end
-local function extra_coins()
-  if not feed_at then return end
-  local k = refresh - feed_at
-  if k >= 0 and k < 16 * EXTRA_COINS then
-    if k % 16 == 0 then COIN:set_value(1) elseif k % 16 == 8 then COIN:clear_value() end
-  end
+local function coin_pulse()  -- a coin scheduled at coin_at, held 8 refreshes
+  if not coin_at then return end
+  if refresh == coin_at then COIN:set_value(1) elseif refresh >= coin_at + 8 then COIN:clear_value(); coin_at = nil end
 end
 local warped = false
 local ENEMIES, BULLETS = 0x0C26CD40, 0x0C27E0FC  -- 192 x 0xB4, 256 x 0x54 (the PS2's pools)
@@ -314,9 +326,10 @@ local function finish()
 end
 -- Continue screens: a PS2 replay records the frames without an update (replay_inputs.py "G" lines); from the update
 -- before one, its pad words are fed frame by frame, and the next update's own words (the Start that ends it, with the
--- ship select's buttons) from the frame the PS2 took it. The credits for them (and for a second player's join) are
--- coined in during the first refreshes of play (EXTRA_COINS, default: the continue screens + 2), which the game
--- logic does not read. A PS2 recording must not pause (the arcade has no pause).
+-- ship select's buttons) from the frame the PS2 took it. Each credit goes in when it is needed, not before: a coin
+-- early in each continue screen, and one 12 updates before a Start on a side that is not playing (a join). A credit
+-- in the machine is game logic: with one, a death does not stop for the continue screen (run 6's round trip
+-- continued at once). A PS2 recording must not pause (the arcade has no pause).
 -- CONTINUES=path: coins and Start presses after the game's first (continues, a later credit), from the arcade run's
 -- own log: one line "scene tick coin|start offset length" per press, offset in refreshes from the first refresh this
 -- script sees that scene and gameplay tick (the game holds its tick during the continue countdown); the press is
@@ -398,6 +411,11 @@ frame = function()
       local w = {}
       for t in START_ROWS.p1:gmatch("%x+") do w[#w + 1] = tonumber(t, 16) end
       for k = 1, #w do sp:write_u32(P1 + 4 * (k - 1), w[k]) end
+      if START_ROWS.p2 then  -- player 2's start record (mame_rows.lua '# p2start', a side 2 run)
+        local v = {}
+        for x in START_ROWS.p2:gmatch("%x+") do v[#v + 1] = tonumber(x, 16) end
+        for k = 1, #v do sp:write_u32(P1 + STRIDE + 4 * (k - 1), v[k]) end
+      end
       if START_ROWS.camera then sp:write_u32(0x0C3929E0, START_ROWS.camera) end
       local r, at = START_ROWS.residue, 1
       local function byte() local v = tonumber(r:sub(at, at + 1), 16); at = at + 2; return v end
@@ -406,12 +424,15 @@ frame = function()
       for k = 0, 191 do sp:write_u8(ENEMIES + k * 0xB4 + 0x98, byte()) end
       for k = 0, 7 do sp:write_u8(P1 + 0x290 + k, byte()) end
       for k = 0, 191 do sp:write_u16(ENEMIES + k * 0xB4 + 0x86, byte() << 8 | byte()) end
+      if #r >= 2 * 2344 then  -- formats 58 and 61: the enemies' +0x8A, the 0x50 shots' +0x4C and +0x4E
+        for k = 0, 191 do sp:write_u16(ENEMIES + k * 0xB4 + 0x8A, byte() << 8 | byte()) end
+        for k = 0, 255 do for j = 0, 3 do sp:write_u8(0x0C217A04 + k * 0x50 + 0x4C + j, byte()) end end
+      end
     end
     if MATCH_TICK then
       sp:write_u32(LOGIC, assert(stage_entry and stage_entry.tick or (cfg.tick0 and cfg.tick0[1]), "no PS2 tick to match"))
     end
     base = sp:read_u32(LOGIC); last = base
-    feed_at = refresh + 1
     row(0)
     align_rank(0)
     loader_barriers(0)
@@ -419,7 +440,7 @@ frame = function()
     return
   end
   if phase ~= "feed" then return end
-  extra_coins()
+  coin_pulse()
   gap_frame()
   if KEEP_LIVES then
     away = sp:read_u8(SCENE) < 2 and away + 1 or 0
@@ -440,5 +461,8 @@ frame = function()
   align_rank(n)
   loader_barriers(n)
   local a, b = input_at(n); set_word(1, a); set_word(2, b)
-  if gaps[n + 1] then gap, gap_from, gap_next = gaps[n + 1], refresh + 1, n + 1 end
+  if gaps[n + 1] then gap, gap_from, gap_next = gaps[n + 1], refresh + 1, n + 1; coin_at = refresh + 4 end
+  for p = 1, 2 do  -- a join: a side not playing (record +0x00 bit 31 clear) presses Start soon
+    if presses[p][n + JOIN_LEAD] and sp:read_u32(P1 + (p - 1) * STRIDE) & 0x80000000 == 0 then coin_at = refresh + 1 end
+  end
 end
