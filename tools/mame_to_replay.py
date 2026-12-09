@@ -102,6 +102,15 @@ def read_run(path: Path):
 CONTINUE_FRAMES = 30  # a run of at least this many frames at one tick is a continue screen (a slowdown holds one)
 
 
+def start_held(r) -> bool:
+    """the arcade's Start: Ibara's in1 bit 0x80; Black Label's logs (tools/mame_record_bl.lua, a select column) carry
+    the input words in in1 and Start in port_c bit 0x10, active low (run 1's continue at frame 19,991, after a coin
+    0x04 at 19,828)"""
+    if r["select"] is not None:
+        return not r["port_c"] & 0x10
+    return bool(r["in1"][0] & 0x80)
+
+
 def start_kept(rows):
     """Per frame, whether the arcade's Start (in1 bit 0x80) goes to the PS2: a held Start counts only if it was pressed
     on a continue screen or the update that ends it. The arcade copies Start into the player's input in play too and ignores it; the PS2 pauses
@@ -119,8 +128,8 @@ def start_kept(rows):
         i = j + 1
     out, keep = [], False
     for k, r in enumerate(rows):
-        held = bool(r["in1"][0] & 0x80)
-        if held and not (k and rows[k - 1]["in1"][0] & 0x80):
+        held = start_held(r)
+        if held and not (k and start_held(rows[k - 1])):
             # a new press: on a continue screen or the update that ends one (the arcade's input bytes show the press
             # there first; the PS2 accepts it then, a frame late, format 44), or in play (dropped, held frames too)
             keep = cont[k] or (k > 0 and cont[k - 1])
@@ -134,7 +143,7 @@ def pad_current(r, start=True) -> int:
     for arc, pad in PAD_BUTTONS:
         if raw & arc:
             cur |= pad
-    if start and r["in1"][0] & 0x80:  # Start where the arcade took it (start_kept)
+    if start and start_held(r):  # Start where the arcade took it (start_kept)
         cur |= 0x2000
     return cur
 
