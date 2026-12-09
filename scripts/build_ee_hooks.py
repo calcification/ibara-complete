@@ -464,6 +464,11 @@ HOOKS = {
         # only). Arrange's own handler at 0x0012FB00 already runs that byte to 6, so the level-6 tables exist.
         # KURO: 0x0012FA5C `slti v0,v1,5` -> 6.
         + [(0x0012FA5C, 0x28620005, 0x28620006)]
+        # KURO: pod-shot heading spread table at 0x210410 (read only by the
+        # spawner at 0x1335E8). BL's table 0C182864 is {0,4,8,12,-4,-8,-12},
+        # double the PS2's {0,2,4,6,-2,-4,-6} (update 16478).
+        + [(0x00210410, 0x00020000, 0x00040000), (0x00210414, 0x00060004, 0x000C0008),
+           (0x00210418, 0xFFFCFFFE, 0xFFF8FFFC), (0x0021041C, 0x0000FFFA, 0x0000FFF4)]
         # BL's stage-2 boss arm (0C0B0760) turns each of its two bursts a further 0x22 away from the arm's heading
         # (-0x22 for the first, +0x22 for the second), for both the muzzle position and the heading; the PS2
         # (0x001A35E0) takes the burst's angle offset from the table at $gp-0x7538, {-32, 32}, read only there.
