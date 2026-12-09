@@ -306,11 +306,11 @@ HOOKS = {
         (0x00115338, 0x8F829254, 0x24020001),
         # BL's bullet-cancel items (research/phase32): Arcade makes a rose for every cancel; BL makes none for the
         # Hadou (player projectile types 1 / 2), as the PS2's Arrange branch does (subtype 1 a medal, others nothing),
-        # and roses for everything else (bombs and their type-0 explosions; Arrange's branch would drop those).
-        # 0x0012AE50 `lw v1,$gp-28076` (Arrange flag) -> `li v1,1`: take the branch that tests types 1 / 2;
-        # 0x0012AE70 `beqz a0,0x0012AF20` (type 0: no item) -> `b 0x0012AF38` (every other type: Arcade's rose call).
+        # and roses for everything else but types 0, 9 and 10, which erase plainly (BL 0C06EC14: the retail branch's
+        # own rule; run 1 update 5664: the death blast's 128 type-0 objects left a rose per bullet they touched while
+        # 0x0012AE70 was patched to `b`). 0x0012AE50 `lw v1,$gp-28076` (Arrange flag) -> `li v1,1`: take the branch
+        # that tests types 1 / 2.
         (0x0012AE50, 0x8F839254, 0x24030001),
-        (0x0012AE70, 0x1080002B, 0x10000031),
         # BL piercing shots stop at the first part they hit (research/phase37): BL's shot-vs-enemy loop (0C06E3FA)
         # takes the next shot after any damage call. The PS2's main-shot loop does too, except for shots with flag
         # 0x00800000, which go on to the next enemy after scoring (0x0012B5B8), so they damaged a stage-6 shield and the
@@ -420,6 +420,21 @@ HOOKS = {
         # its Arcade path calls 0x00129DC0 with the lives' entry of 0x00213070 instead (run 1 update 5724: BL rank
         # 0 -> cap, the PS2 stayed at 0). KURO: both `lw $gp-28076` -> `li 1`.
         + [(0x00138FB8, 0x8F839254, 0x24030001), (0x00138FD4, 0x8F829254, 0x24020001)]
+        # BL's boss rank (research/noir/differences/rank.md §3b): a boss part destroyed while the boss-gauge state
+        # 0C175064 is 3 makes rank harder by 0x100000, and a boss enemy's epilogue, when its slot is freed and its +0x40
+        # word is under 50,000 / 100,000 (gauge 3 too in most), by 0x40000 + 16 x that word. The PS2 has both on its
+        # Arrange path (gauge state 0x00338B5C, stepped by Arrange's 0x00128960 like BL's 0C0709B0: 1 at the portrait,
+        # 2 growing to 222 px, 3 shown, 4 when the boss HP is gone). Run 1 update 6002: the stage-2 type-5 boss part,
+        # BL 0x100000 + 0xB5300 harder, the PS2 none. KURO: the gauge machine's `lw $gp-28076` (0x00128984; its
+        # drawing stays Arrange's, boss_health.c) and those in front of the 14 part-kill calls and the 10 epilogue
+        # tests -> `li 1`.
+        + [(0x00128984, 0x8F839254, 0x24030001)]
+        + [(a, 0x8F809254 | rt << 16, 0x24000001 | rt << 16) for a, rt in (
+            (0x001690F4, 3), (0x00169300, 3), (0x00169440, 3), (0x0016DCBC, 2), (0x0016E0D4, 3), (0x0016E14C, 3),
+            (0x00172EBC, 2), (0x001730E8, 2), (0x00173290, 3), (0x0017F1C8, 3), (0x0017F2E4, 3), (0x0017F394, 3),
+            (0x001A3B28, 2), (0x001A3BD8, 2),
+            (0x00169048, 3), (0x0016DFD4, 3), (0x001732B8, 3), (0x001795A8, 3), (0x0017D3A8, 3), (0x0017F1F0, 3),
+            (0x0017F244, 3), (0x00185A58, 3), (0x001A4080, 3), (0x001A8924, 3))]
         # BL rose rank: easier(table[level] << 11) (0x0012F70C sll a0,v0,10 -> 11; the table is BL_SYM_PATCHES').
         + [(0x0012F70C, 0x00022280, 0x000222C0)]
         # BL item rank (BL handlers 0C07CEC0 / 0C07D100 / 0C07E250 / 0C07E350 for item types 0 / 1 / 4 / 6): no rank

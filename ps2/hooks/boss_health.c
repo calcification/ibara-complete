@@ -180,6 +180,9 @@ __asm__(
 	".set push\n.set noreorder\n"
 	".globl arrange_health_gate\n"
 	"arrange_health_gate:\n"
+	"lw $2,-28076($28)\n" /* Arrange only (Noir runs the state machine for BL's boss rank, not its sprites) */
+	"beqz $2,1f\n"
+	"nop\n"
 	"lui $2,%hi(opt_health_bars)\n"
 	"lw $2,%lo(opt_health_bars)($2)\n"
 	"andi $2,$2,2\n"
