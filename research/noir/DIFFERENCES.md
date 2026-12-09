@@ -93,7 +93,7 @@ Rank values are stored values: 0 is hardest, 0xFFFFFF easiest. "Harder by d" mea
 | R19 | Item bounce and fall | bounce at x 372/652; terminal velocity −3.0 fixed | removed at the sides; rank-based terminal velocity [?] | same hook (Arrange already does both) | [read][booklet] |
 | R20 | Weapon drop choice | first unowned weapon in the order MG, 5WAY, gatling, rocket, burner, napalm, homing; random once all are owned | [?] | drop-selector hook | [read] |
 | R21 | Drops with full stock | every kill drops an item | no [?] | enemy-drop hook | [read][booklet] |
-| R22 | Pod formation per weapon | per-weapon table, copied on every change | table compiled out (`BL_POD_FORMATION`) | dump BL's table, enable it | [read] |
+| R22 | Pod formation per weapon | per-weapon table, copied on every change | BL's pod turn uses it (format 1010, `noir_pod_turn`) | other pod code | [read][measured] |
 | R23 | Pod fire volume | reference | homing −19.7 %, 5-way −11.9 % (phases 40/41) | open | [run] |
 | R24 | Death | all pods lost, −1 shot level; one-player stock cleared, one item per other owned weapon (2 RNG each); always a type-4 drop, 0xD when no weapon dropped, 4 and 5 at 0 lives | unverified (Arrange gives pods back) | death hook | [read][booklet] |
 | R25 | Respawn | +40 fragments (= +1 bomb, max 4), 240 frames invincible; a game starts with 1 bomb, 0 fragments | fragments done (format 1009: 0x0012D5E0 adds 40; replays carry BL's start bytes); the rest unverified | respawn hook | [read][booklet][measured] |

@@ -11,7 +11,7 @@ const u32 bl_rose_rank[4] __attribute__((used, aligned(4))) = {0x100u, 0x180u, 0
  * every pickup/change; measured in MAME). PS2 keeps the same three bytes at +0x26A..+0x26C, but Arrange sets them
  * from the formation the player picks (table 0x00212FF0, formation button), which the BLACK LABEL build disables.
  * Weapon ids as PS2/BL: 0 rocket, 1 burner, 2 gatling, 3 homing, 4 napalm, 5 MG, 6 5-way. */
-static const u8 bl_pod_formation[7][3] __attribute__((unused)) = {
+static const u8 bl_pod_formation[7][3] = {
 	{2, 2, 2}, {4, 4, 0}, {0, 0, 0}, {3, 3, 7}, {1, 1, 1}, {2, 2, 2}, {4, 4, 2},
 };
 
@@ -318,3 +318,78 @@ __asm__(
 	"	sw	$zero, 0x34($a0)\n"
 	".set pop\n"
 );
+
+/* Black Label's pod turn (BL 0C0779B0) for Noir, in place of the PS2's 0x00134250 (KURO `j noir_pod_turn` at its
+ * entry; the same arguments: side, pod). BL's codes (bl_pod_formation by weapon, as BL 0C077140 keeps them) pick each
+ * pod's target angle +0x26: 3 and 4 a fixed angle per pod, 2 the first entry of its ship set's formation row, the rest
+ * the formation row by the stick (set by code & 1; the shot button's press, +0x24E bit 0x10, then freezes the pod).
+ * The tables are the PS2's own (the same values as BL's: the formations at $gp-32008, the turn counts at $gp-32000,
+ * the fixed angles at $gp-32024 / $gp-32016). While the shot has been held 8 frames ($gp-28068, BL's +0x270) every pod
+ * aims: the target enemy (0x00137DA0, kept in +0x28) and its angle (0x00136CB0); with none in reach it keeps the
+ * target. Each of the pod's turn counts then steps the angle +0x24 toward the target: a code-0 pod (or an aiming one)
+ * by 1, an aiming one or a frozen code-0 pod only on even frames (0x00338CDC), any other by an eased (distance >> 4) | 1.
+ * Run 1 update 1762: the shot released, BL's MG pods (code 2) went back to 0 eased while the PS2's stick formation
+ * (Arcade's code 0) turned to 448 / 0 / 384 at 4 a frame. */
+#define POD_BASE   0x0044C8A0u
+#define POD_FRAMES 0x00338CDCu
+#define POD_GP     0x0033FCF0u
+void noir_pod_turn(s32 side_arg, s32 pod_arg)
+{
+	const u32 side = (u32)(s16)side_arg & 1u, pod = (u32)(s16)pod_arg;
+	const u32 rec = PS2_PLAYER_BASE + side * PS2_PLAYER_STRIDE, q = POD_BASE + side * 0x90u + pod * 0x30u;
+	const u32 weapon = EE_RAM(u8, rec + 0x270u);
+	const u32 code = weapon < 7u ? bl_pod_formation[weapon][pod] : 0u;
+	const u32 frames_odd = EE_RAM(u32, POD_FRAMES) & 1u;
+	u32 freeze = 0; /* BL's r8: 1 the button's press froze a code-0/1 pod, 2 the pods aim */
+	s32 target, steps, i;
+	if (code == 3u)
+		target = EE_RAM(s16, POD_GP - 32016u + pod * 2u);
+	else if (code == 4u)
+		target = EE_RAM(s16, POD_GP - 32024u + pod * 2u);
+	else if (code == 2u)
+		target = EE_RAM(s16, EE_RAM(u32, EE_RAM(u32, POD_GP - 32008u + (EE_RAM(u32, rec + 4u) & 4u)) + pod * 4u));
+	else {
+		const u32 row = EE_RAM(u32, EE_RAM(u32, POD_GP - 32008u + (code & 1u) * 4u) + pod * 4u);
+		target = EE_RAM(s16, row + (EE_RAM(u16, rec + 0x24Cu) & 15u) * 2u);
+		if (EE_RAM(u16, rec + 0x24Eu) & 0x10u)
+			freeze = 1;
+	}
+	EE_RAM(s16, q + 0x26u) = (s16)target;
+	if (EE_RAM(u32, HELD_FRAMES) == 8u) {
+		const s16 e = (s16)((u32 (*)(s32))0x00137DA0u)(EE_RAM(s16, q + 0x28u));
+		EE_RAM(s16, q + 0x28u) = e;
+		if (e <= 0xBF) {
+			const u32 at = 0x0045A864u + (u32)(s32)e * 0xB4u;
+			target = (s16)((u32 (*)(u32, u32, u32, u32))0x00136CB0u)(EE_RAM(u32, q + 0x14u), EE_RAM(u32, q + 0x18u),
+			                                                         EE_RAM(u32, at), EE_RAM(u32, at + 4u));
+			if (target != -1)
+				EE_RAM(s16, q + 0x26u) = (s16)target;
+		}
+		freeze = 2;
+	}
+	if (freeze != 1u) {
+		target = EE_RAM(s16, q + 0x26u);
+		steps = EE_RAM(s16, POD_GP - 32000u + pod * 2u);
+		for (i = 0; i < steps; i++) {
+			const s32 angle = EE_RAM(s16, q + 0x24u);
+			const s32 diff = ((target - angle) + 0x100) & 0x1FF;
+			const u32 unit = code == 0u || freeze == 2u; /* one unit a step (BL 0C077BF0 / 0C077BB0) */
+			const u32 move = !frames_odd || (code == 0u && freeze == 0u);
+			if (diff > 0x100) {
+				if (unit) {
+					if (move)
+						EE_RAM(s16, q + 0x24u) = (s16)(angle + 1);
+				} else
+					EE_RAM(s16, q + 0x24u) = (s16)(angle + (((diff - 0x100) >> 4) | 1));
+			} else if (diff < 0x100) {
+				const s32 a = EE_RAM(s16, q + 0x24u);
+				if (unit) {
+					if (move)
+						EE_RAM(s16, q + 0x24u) = (s16)(a - 1);
+				} else
+					EE_RAM(s16, q + 0x24u) = (s16)(a - (((0x100 - diff) >> 4) | 1));
+			}
+		}
+	}
+	EE_RAM(u32, q + 0xCu) = (((u32)EE_RAM(u16, q + 0x24u) + 4u) >> 3) & 0x3Fu;
+}

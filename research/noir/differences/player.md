@@ -70,7 +70,8 @@ Movement and aim, BL 0C0779B0 [read]:
   - Gap ≤ 0x100: step of 1.
   - For pods whose mode is non-zero and not aiming, the step runs only on frames where 0C2B039C & 1 is set, so every other frame.
 - Held = 8 (auto-fire): calls 0C0769D0 to pick a target. If the result is ≤ 0xBF, it calls atan2 0C068E60 from the pod to the enemy (enemy pool 0C286578, stride 0xB4) and stores the angle.
-- **Noir (format 1007):** the PS2's aim path (pod mode 1, 0x00134344) keeps the target with no enemy in reach (it set 0), and an aiming pod turns only when the frame counter is even (bl_player.c noir_pod_turn_gate). Run 1 update 1638. Not done: BL aims every pod mode while held = 8; the PS2 aims only mode 1, and BL's eased step for non-zero modes.
+- **Noir (format 1007):** the PS2's aim path (pod mode 1, 0x00134344) keeps the target with no enemy in reach (it set 0), and an aiming pod turns only when the frame counter is even (bl_player.c noir_pod_turn_gate). Run 1 update 1638. 
+- **Noir (format 1010):** BL's whole pod turn replaces the PS2's 0x00134250 (bl_player.c noir_pod_turn): BL's codes by weapon (bl_pod_formation, used only there: the PS2's own +0x26A bytes are untouched), code 2 the formation row's first entry, 3 / 4 the fixed angles, the others the row by stick (set by code & 1, the shot press freezing them); every code aims at held = 8; steps of 1 for code 0 and aiming pods (aiming on even frames only), eased (distance >> 4) | 1 otherwise. BL's formation, turn-count and fixed-angle tables have the PS2's values (read from both in RAM), so the routine reads the PS2's. Run 1 update 1762 (shot released: BL's MG pods eased back to 0, the PS2's stick formation turned to 448 / 0 / 384). This also gives the homing idle headings below without bl_homing_idle.
 - These match the phase16 findings (±1 per frame, every other frame, and 1/16 of the gap).
 - Homing idle (no target) is 288/224, with the centre pod opposite the stick (phase36/39).
 
@@ -93,7 +94,7 @@ Noir:
 - pod_mode_entry (0x001342D8): aims while held = 8, done.
 - bl_homing_idle (0x00134368), K61, done.
 - Sparks forced onto the Arrange path, done.
-- bl_pod_formation[7][3] exists in bl_player.c but is **compiled out** (BL_POD_FORMATION is not defined). GAP: **missing**. Pod angles drive where pod shots go, so this matters for sync. High.
+- bl_pod_formation[7][3] in bl_player.c: Noir's pod turn reads it (format 1010); it is not copied into the PS2's +0x26A bytes (BL_POD_FORMATION), whose meaning for the PS2's other pod code differs.
 - Remaining measured gaps: homing launches −19.7% and 5-way −11.9% (phase40/41), from slot residence and spark slots. **wrong**, high.
 - Target cursor 0x00338B98 must be in the replay start state (replay_late/POD_CONTACT.md).
 
@@ -214,7 +215,7 @@ Noir xtc.c:
 | XTC side parity | (tick+1)&1 from 0C2380B2 | own toggle in xtc.c | wrong | high | xtc.c xtc_frame: derive side from game tick |
 | Ship slowdown while auto-firing | +0x271 ramp 0..4, speed × (1−n/10); diagonals ×0.707 | Arrange path of 0x0013B510 via KURO | done | — | — |
 | Shot slot cap | 16 tapping, 32 held, 10 in 2P | 32 always (0x0013AD14) | wrong | high | hook at 0x0013AD14: choose cap by held counter |
-| Pod formation per weapon | 0C17F51B via 0C077140 | table in bl_player.c compiled out | missing | high | enable BL_POD_FORMATION; check values with a BL RAM dump |
+| Pod formation per weapon | 0C17F51B via 0C077140 | the pod turn reads it (format 1010) | done for turning | — | other pod code still reads the PS2's bytes |
 | Pod fire volume (homing, 5-way) | reference | −19.7% / −11.9% | wrong | high | pod slot residence and spark slots (phase40/41) |
 | Death: pods/stock lost, weapon drops | all pods lost; 1P stock cleared; other weapons dropped; 2 RNG per item | unverified (Arrange restores pods) | unknown | high | PS2 death-drop and respawn hooks (arr_death_drops / arr_respawn equivalents) |
 | Respawn bomb gain | +40 fragments (+1 bomb, max 4) | +40 (format 1009) | done | — | — |

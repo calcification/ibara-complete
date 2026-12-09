@@ -415,7 +415,9 @@ HOOKS = {
         "jumps": [(0x00122120, 0x8C820000, "bl_fire_timer"), (0x0013B2F0, 0x27BDFFE0, "noir_shot_input"),
                   (0x00132050, 0x27BDFFE0, "noir_item_entry"), (0x0012A680, 0x27BDFF90, "noir_graze_entry"),
                   (0x00132BC8, 0x7FB00000, "noir_rose_entry"),
-                  (0x00134484, 0x00112040, "noir_pod_turn_gate")],
+                  (0x00134484, 0x00112040, "noir_pod_turn_gate"),
+                  # BL's pod turn (bl_player.c noir_pod_turn) in place of the PS2's 0x00134250 (run 1 update 1762)
+                  (0x00134250, 0x27BDFFB0, "noir_pod_turn")],
         "sym_patches": RANK_OPTION_PATCHES + PRACTICE_MODE_PATCHES + BL_SYM_PATCHES,
     },
     "video": {
