@@ -77,6 +77,19 @@ __asm__(
  * +0x260 (BL's +0x262) and the auto-fire count in +0x261 (BL's). C is bit 0x80 of the PS2 input word (Noir replays,
  * tools/mame_to_replay.py: BL's C 0x40 -> 0x80, D 0x80 -> the weapon change 0x40). */
 #define HELD_FRAMES 0x00338F4Cu /* $gp-28068 */
+
+/* 0x0012D55C (`sw a1,0(v0)` in the player spawn) -> jal here: the store, then BL's respawn clear of the held-frame and
+ * slow-down counters (BL 0C06D170 zeroes +0x270..+0x272; the PS2's $gp-28068 and $gp-28064). Touches only $at. */
+__asm__(
+	".set push\n.set noreorder\n.set noat\n"
+	".globl bl_respawn_clear\n"
+	"bl_respawn_clear:\n"
+	"	sw	$5, 0($2)\n"
+	"	lui	$1, 0x0034\n"
+	"	sw	$0, -0x70B4($1)\n"
+	"	jr	$31\n"
+	"	sw	$0, -0x70B0($1)\n"
+	".set pop\n");
 extern u32 sel_active __attribute__((weak));
 void noir_shot_input(s32 side)
 {
