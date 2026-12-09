@@ -469,6 +469,10 @@ HOOKS = {
         # BL's stage-2 boss core (0C0B40F2) fires its shot at speed 0x20000; the PS2 core case (0x001A3338, reached
         # only from it) at 0x30000 (run 1 update 14564). KURO: 0x001A338C `lui t0,3` -> 2.
         + [(0x001A338C, 0x3C080003, 0x3C080002)]
+        # BL's stage-2 boss part subtype 0x31 (0C0B26D0) steps its +0xA0 state 3 straight to 4 (0C0B27D0); the PS2
+        # (0x0019FF70) waits there for +0xA1's low nibble, set to 0xF by state 2, to count out, so the part became
+        # hittable later (run 1 update 15511). KURO: 0x0019FF78 `bnez v0` -> nop.
+        + [(0x0019FF78, 0x14400099, 0x00000000)]
         # BL has one mode: the single loop, playlist record 7 (BL table 0C173A94 indexed by a mode byte left at 0;
         # research/phase25). PS2 Arcade's GAME START opens a NORMAL / HARDER / EXTENDED submenu (menu state 3) whose
         # choice indexes the same table (0x001CE68C: 7 / 8 / 9). KURO runs the submenu's confirm path (0x001CACE4)
