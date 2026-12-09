@@ -556,3 +556,18 @@ arcade_sync.lua for two-player games: both players start (a second coin, the oth
 buttons; JOIN2_AT sets the refresh), INJECT writes the other player's position too (replay_inputs.py "xyboth"), and
 a recorded gap is fed as a continue screen only once the arcade has stopped (a coin after 5 refreshes without an
 update; an update during the gap ends it: a PS2 pause or disc hold, which the arcade does not have).
+
+## Live PS2 recordings do not replay themselves (found 2026-12-09, open)
+
+Recording live in PCSX2 (tools/pcsx2_session; pad 2 on I/K/J/L, N, M, P in PCSX2.ini for joins) and replaying the
+recording read from RAM, or the user's own saved run 8 card:
+- release-equivalent image (-O2): the user's run 8 leaves its recording at its first checkpoint (update 512, seed)
+  and stalls at 3,914; a one-player 30-second recording leaves at 512 (score, seed); with RPL_TEST_CHECK_EVERY=1
+  (new, test only: a checkpoint every update) at update 250 (seed), with 66 loader gates unmatched and 970 holds.
+- the same with the small trace image (-O1, RPL_XTRACE_RING): 2,660 checks, no divergence, 0 gates unmatched, 1 hold.
+Every check since format 55 used replays converted from arcade runs, whose loader answers come from the arcade's
+gate log; a live recording's come from the PS2's own loaders. The loader gates (rpl.c "Loader gates") are the lead.
+
+The PS2's Stage 1 starts at tick ~550-572 with or without a join (a one-player game in PCSX2: scene 2 at 570): the
+PS2's opening waits for the disc. So a recording's tick0 of 550 is normal, not the join (arcade_sync injects the
+start state and compares ticks from the start).

@@ -307,7 +307,12 @@ static u16 frame_raw[6];
 /* Format 10: every CHECK_EVERY updates the record carries the state at the start of that update (0x83, then u32 score,
  * RNG seed, scene << 24 | stage tick), as the header's end checkpoint does for the last update, so a playback that
  * goes wrong reports where (rpl_stat[4..6]; tools/replay_check.py). */
+#ifdef RPL_TEST_CHECK_EVERY /* TEST: a checkpoint every RPL_TEST_CHECK_EVERY updates (1: every update), to find the first
+                              * update where a playback leaves its recording; a replay made so plays only on such a build */
+#define CHECK_EVERY RPL_TEST_CHECK_EVERY
+#else
 #define CHECK_EVERY 512u
+#endif
 static u32 pend_check[3], next_check[3];
 static u8 pend_check_on, next_check_on;
 
