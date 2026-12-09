@@ -395,7 +395,7 @@ HOOKS = {
         + [(0x001C9A94, 0x14620003, 0x00000000), (0x001CA080, 0x14400006, 0x00000000)],
         # BL shot input (research/noir, ps2/hooks/bl_player.c noir_shot_input): `j` at the PS2 shooter's entry.
         "jumps": [(0x00122120, 0x8C820000, "bl_fire_timer"), (0x0013B2F0, 0x27BDFFE0, "noir_shot_input"),
-                  (0x00132050, 0x27BDFFE0, "noir_item_entry")],
+                  (0x00132050, 0x27BDFFE0, "noir_item_entry"), (0x0012A680, 0x27BDFF90, "noir_graze_entry")],
         "sym_patches": RANK_OPTION_PATCHES + PRACTICE_MODE_PATCHES + BL_SYM_PATCHES,
     },
     "video": {

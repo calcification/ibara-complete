@@ -44,6 +44,8 @@ struct xtc_state {
 
 __attribute__((section(".hookhdr"), used)) struct xtc_state xtc = { 0x31435458u, 0u, {{0, 0, 0, 0}, {0, 0, 0, 0}}, 0u, 0u, {0, 0}, {0, 0}, 0 };
 
+extern u32 kuro_on __attribute__((weak));
+
 static inline s32 iabs(s32 v) { return v < 0 ? -v : v; }
 
 #ifdef RP_LATE_TRACE
@@ -134,6 +136,83 @@ static void xtc_add(unsigned side, int n)
 		glow_hit[side] = 1u;
 	}
 }
+
+/* Noir: Black Label's player-versus-bullet pass (BL 0C06EF50, research/noir/differences/player.md section 12; run 1
+ * update 751) in place of the PS2's 0x0012A680 (KURO `j noir_graze_entry` at its entry). One side per call, side
+ * (tick + 1) & 1, while the player can be hit (flag 0x04000000). For each of the player's boxes (the PS2's own lists,
+ * 0x00211B60 by +4 / +8 / +0xC: half width with flags, half height, offsets), against the bullets that can hit
+ * (0x10000000) from the last slot down, each box of the bullet's list (+0x20) at its offsets with half size 1.0 (BL
+ * reads only the offsets; the PS2's Arcade path uses the list's sizes, its Arrange one 1.0 at y - 1.0):
+ *   - a box flagged 0x20000000 is the graze box: tested only while the shot has been held over 4 frames (BL's
+ *     +0x270, the PS2's $gp-28068) with the pods out (BL +0x289, PS2 +0x27B), grown by
+ *     (((2^24 - rank) >> 3) * held) >> 3 both ways; a touch spawns the spark 0x0011D310 (kind 20 at the bullet,
+ *     its +0x44 angle) and counts a graze (xtc_add: +10, +110 at rank 0, the counter, sound 89);
+ *   - any other box is a hit: 0x00121FC0 (bullet, 0: BL's 0C0BC240 third argument, the PS2's Arrange value), and
+ *     unless the player's +0x27A is set, 0x00139750(side) and the pass ends.
+ * xtc_test_player's own graze test stays out of Noir. */
+#define HELD_FRAMES 0x00338F4Cu /* $gp-28068, BL's +0x270 (bl_player.c) */
+
+static inline s32 xabs(s32 v) { return v < 0 ? -v : v; }
+
+void noir_graze(void)
+{
+	const u32 side = (EE_RAM(u32, 0x00338EA0u) + 1u) & 1u;
+	const u32 rec = PS2_PLAYER_BASE + side * PS2_PLAYER_STRIDE;
+	if (!(EE_RAM(u32, rec) & 0x04000000u))
+		return;
+	const u32 frames = EE_RAM(u32, 0x00211B60u + EE_RAM(u32, rec + 4u) * 8u);
+	const u32 anim = EE_RAM(u32, frames + EE_RAM(u32, rec + 8u) * 16u);
+	const u32 *box = (const u32 *)EE_RAM(u32, anim + EE_RAM(u32, rec + 0xCu) * 8u + 4u);
+	const u32 held = EE_RAM(u32, HELD_FRAMES);
+	for (u32 w; (w = *box++) != 0; box += 3) {
+		u32 h = box[0];
+		const s32 cx = EE_RAM(s32, rec + 0x10u) + (s32)box[1], cy = EE_RAM(s32, rec + 0x14u) + (s32)box[2];
+		if (w & 0x20000000u) {
+			if (held <= 4u || !EE_RAM(u8, rec + PS2_PLAYER_POD_COUNT))
+				continue;
+			const u32 e = (((0x01000000u - EE_RAM(u32, PS2_RANK_INV)) >> 3) * held) >> 3;
+			w += e;
+			h += e;
+		}
+		for (s32 k = 255; k >= 0; --k) {
+			const u32 b = PS2_BULLETS_BASE + (u32)k * PS2_BULLET_STRIDE;
+			if (!(EE_RAM(u32, b) & 0x10000000u))
+				continue;
+			const u32 *bb = (const u32 *)EE_RAM(u32, b + 0x20u);
+			for (u32 bw = *bb++; bw; bb += 3, bw = *bb++) { /* bb: half height, x and y offsets */
+				const s32 bx = EE_RAM(s32, b + 0x28u) + (s32)bb[1], by = EE_RAM(s32, b + 0x2Cu) + (s32)bb[2];
+				if (xabs(cx - bx) >= (s32)((w & 0x0FFFFFFFu) + 0x10000u) || xabs(cy - by) >= (s32)(h + 0x10000u))
+					continue;
+				if (w & 0x20000000u) {
+					GAME_CALL4(0x0011D310u, EE_RAM(u32, b + 0x28u), EE_RAM(u32, b + 0x2Cu), 20u,
+						   (u32)(s32)EE_RAM(s16, b + 0x44u));
+					xtc_add(side, 1);
+					continue;
+				}
+				GAME_CALL2(0x00121FC0u, b, 0u);
+				if (EE_RAM(u8, rec + 0x27Au))
+					continue;
+				GAME_CALL2(0x00139750u, side, 0u);
+				return;
+			}
+		}
+	}
+}
+
+__asm__(
+	".set push\n.set noreorder\n"
+	".globl noir_graze_entry\n"
+	"noir_graze_entry:\n"
+	"	addiu	$sp, $sp, -0x20\n"
+	"	sq	$ra, 0x00($sp)\n"
+	"	jal	noir_graze\n"
+	"	sq	$gp, 0x10($sp)\n"
+	"	lq	$ra, 0x00($sp)\n"
+	"	lq	$gp, 0x10($sp)\n"
+	"	jr	$ra\n"
+	"	addiu	$sp, $sp, 0x20\n"
+	".set pop\n"
+);
 
 /* the XTC number popup of a side: displayed value (0 = none), frames left, position (16.16) */
 u32 xtc_popup(u32 side, u32 *left, u32 *x, u32 *y)
@@ -300,7 +379,8 @@ void xtc_frame(void)
 	 * in a one-player game player 1 is tested on every other update, in phase with the tick (research/noir) */
 	s = (EE_RAM(u32, 0x00338EA0u) + 1u) & 1u;
 	xtc.side = s ^ 1u;
-	xtc_add(s, xtc_test_player(s));
+	if (!(&kuro_on && kuro_on)) /* Noir: noir_graze, BL's own pass */
+		xtc_add(s, xtc_test_player(s));
 }
 
 /* Value the HUD should show for a side (0..9999). */

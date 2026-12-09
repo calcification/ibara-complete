@@ -192,6 +192,9 @@ BL hit/graze 0C06EF50 [read]:
 - **Enemy contact** (0C06ECD0) with the graze box plays sound 0x59 only, **with no points**.
 - Arcade gives a plain +10 graze.
 - The XTC timer 0C071110 is called from 0C076EF0 (not read).
+- Bullet boxes: BL reads only each box's offsets from the bullet's list and uses half size 1.0 (the PS2's Arcade path uses the list's sizes, its Arrange path 1.0 at y − 1.0).
+- A non-graze box touch: 0C0BC240(side, slot, 0), then unless +0x288 is set 0C077190(side) and the pass ends (PS2 0x00121FC0 / +0x27A / 0x00139750).
+- Noir: **done** (run 1, 1500 updates match). `noir_graze` (ps2/hooks/xtc.c) replaces the PS2's 0x0012A680 through a KURO `j`; the PS2's pass gave a plain +10 for any graze-box touch, unconditionally (run 1 update 751). xtc.c's own graze test is skipped in Noir.
 
 Noir xtc.c:
 - Formula and constants match.

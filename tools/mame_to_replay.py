@@ -39,7 +39,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from mc_read import Card, ecc  # noqa: E402
 from replay_check import MAGIC, adler  # noqa: E402
 
-FORMAT = 1004  # this branch's formats (research/phase56/HANDOFF.md); the header layout is format 61's
+FORMAT = 1005  # this branch's formats (research/phase56/HANDOFF.md); the header layout is format 61's
 FIELDS = 19
 CHECK_EVERY = 512
 # struct rpl_head offsets
