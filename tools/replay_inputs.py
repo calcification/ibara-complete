@@ -39,8 +39,22 @@ HEAD = struct.Struct("<12I8s2I2I")
 PLAYERS0, PLAYER_STRIDE, TICK0, START_SIDE, RANK0 = 96, 0x290, 1412, 2400, 88  # RANK0: stored rank 0x00338EB4  # struct rpl_head offsets: players0, start_side (format 5+)
 
 
-def decode(data: bytes, *, loader_gates=None):
-    """(fields per update, checkpoints) from the stream after the header."""
+CONTINUE_FRAMES = 30  # a gap of at least this many frames is a continue screen (mame_to_replay.py's own threshold)
+PAD_TO_ARCADE = ((0x20, 0x10), (0x10, 0x20), (0x80, 0x40))  # pad block button bits -> the arcade's (mame_to_replay.py)
+
+
+def arcade_word(cur: int) -> int:
+    """A pad block's current word as the arcade's input word (directions, shot 0x10, bomb 0x20, 0x40, Start 0x200)."""
+    w = cur & 0x0F
+    for pad, arc in PAD_TO_ARCADE:
+        if cur & pad:
+            w |= arc
+    return w | (0x200 if cur & 0x2000 else 0)
+
+
+def decode(data: bytes, *, loader_gates=None, gaps=None):
+    """(fields per update, checkpoints) from the stream after the header. gaps (a dict) collects the continue screens:
+    entry -> [(frames, P1 word, P2 word)], the frames without an update recorded ahead of fields entry `entry`."""
     magic, _sum, version, head_size, length, updates = struct.unpack_from("<6I", data, 0)
     pos, end = head_size, head_size + length
     prev = [0] * FIELDS
@@ -54,8 +68,11 @@ def decode(data: bytes, *, loader_gates=None):
                                tick=struct.unpack_from("<I", data, pos + 8)[0]))
             pos += 12
             continue
-        if op == 0x82:  # frames without an update (pad block words): skipped here
+        if op == 0x82:  # frames without an update: runs of (frames, port 0 and port 1 pad block words)
             n = data[pos]
+            runs_ = [struct.unpack_from("<7H", data, pos + 1 + 14 * k) for k in range(n)]
+            if gaps is not None and sum(r[0] for r in runs_) >= CONTINUE_FRAMES:
+                gaps[len(out)] = [(r[0], arcade_word(r[1]), arcade_word(r[4])) for r in runs_]
             pos += 1 + n * 14
             continue
         if op == 0x84:  # format 42: the arcade's texture events (u16 each): skipped here
@@ -105,7 +122,8 @@ def export_one(name: str, data: bytes, out_dir: Path, check: bool = True):
     if adler(data[8:]) != h[1]:
         print(f"{name}: checksum not final (read from RAM during a game?); exported anyway")
     version, updates, mode = h[2], h[5], h[6]
-    fields, checks, _ = decode(data)
+    gaps = {}
+    fields, checks, _ = decode(data, gaps=gaps)
     rec = dict(folder=name, mode=MODES.get(mode & 3, mode & 3), practice=bool(mode & 0x100), format=version,
                updates=updates, decoded=len(fields), fighters=[h[13], h[14]],
                end=dict(score=h[8], seed=h[9], scene=h[10] >> 24, tick=h[10] & 0xFFFFFF),
@@ -121,8 +139,14 @@ def export_one(name: str, data: bytes, out_dir: Path, check: bool = True):
                  f"rank0 {struct.unpack_from('<I', data, RANK0)[0]}",
                  "fire0 " + " ".join(str(b) for b in data[me + 607:me + 614]),
                  f"side {rec['start_side']}", f"tick0 {rec['tick0']}", f"players {rec['players'][0]} {rec['players'][1]}",
-                 f"fighter {h[13]} {h[14]}", f"updates {len(fields)}"]
+                 f"fighter {h[13]} {h[14]}", f"updates {len(fields)}",
+                 # each player's ship word at the start (side * 4 + type; 0 for an absent player): arcade_sync.lua
+                 # holds that type's buttons at Start, as the arcade picks it (ps2/hooks/arcade_ship.c)
+                 "ship " + " ".join(str(struct.unpack_from("<I", data, PLAYERS0 + p * PLAYER_STRIDE + 4)[0])
+                                    for p in range(2))]
         lines += [f"check {c['update']} {c['score']}" for c in checks]
+        # continue screens (tools/arcade_sync.lua feeds them frame by frame): "G entry frames P1word P2word" per run
+        lines += [f"G {e} {n} {a} {b}" for e, g in sorted(gaps.items()) for n, a, b in g]
         lines += [f"R {n} {a} {b}" for n, (a, b) in runs([(f[HELD[0]], f[HELD[1]]) for f in fields])]
         (out_dir / f"{name}.txt").write_text("\n".join(lines) + "\n")
     path = out_dir / f"{name}.json"

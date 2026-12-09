@@ -73,11 +73,16 @@ if os.getenv("START_ROWS") then
   end
   assert(START_ROWS.p1 and START_ROWS.residue, "START_ROWS: no '# p1start' or '# residue' line")
 end
-local cfg, runs = {}, {}
+local cfg, runs, gaps, ngaps = {}, {}, {}, 0
 for line in io.lines(replay) do
   local w = {}
   for t in line:gmatch("%S+") do w[#w + 1] = t end
   if w[1] == "R" then runs[#runs + 1] = {tonumber(w[2]), tonumber(w[3]), tonumber(w[4])}
+  elseif w[1] == "G" then  -- a continue screen's frames before update entry w[2] (replay_inputs.py)
+    local e = tonumber(w[2])
+    if not gaps[e] then gaps[e] = {}; ngaps = ngaps + 1 end
+    local g = gaps[e]
+    g[#g + 1] = {tonumber(w[3]), tonumber(w[4]), tonumber(w[5])}
   elseif w[1] == "mode" then cfg.mode = w[2]
   elseif w[1] ~= "check" then
     cfg[w[1]] = {}
@@ -213,6 +218,26 @@ if padlog then
 end
 
 local refresh, phase, base, last, opening = 0, "boot", nil, nil, false
+local EXTRA_COINS = tonumber(os.getenv("EXTRA_COINS") or tostring(ngaps + 2))
+local feed_at, gap, gap_from, gap_next = nil, nil, 0, 0
+-- the continue screen in progress: its runs' words per frame from the update before it, then the next update's
+local function gap_frame()
+  if not gap then return end
+  local off, at = refresh - gap_from, 0
+  for _, r in ipairs(gap) do
+    if off < at + r[1] then set_word(1, r[2]); set_word(2, r[3]); return end
+    at = at + r[1]
+  end
+  local a, b = input_at(gap_next); set_word(1, a); set_word(2, b)
+  gap = nil
+end
+local function extra_coins()
+  if not feed_at then return end
+  local k = refresh - feed_at
+  if k >= 0 and k < 16 * EXTRA_COINS then
+    if k % 16 == 0 then COIN:set_value(1) elseif k % 16 == 8 then COIN:clear_value() end
+  end
+end
 local warped = false
 local ENEMIES, BULLETS = 0x0C26CD40, 0x0C27E0FC  -- 192 x 0xB4, 256 x 0x54 (the PS2's pools)
 local function align_first_plane(n)
@@ -287,6 +312,11 @@ local function finish()
   out:close()
   machine:exit()
 end
+-- Continue screens: a PS2 replay records the frames without an update (replay_inputs.py "G" lines); from the update
+-- before one, its pad words are fed frame by frame, and the next update's own words (the Start that ends it, with the
+-- ship select's buttons) from the frame the PS2 took it. The credits for them (and for a second player's join) are
+-- coined in during the first refreshes of play (EXTRA_COINS, default: the continue screens + 2), which the game
+-- logic does not read. A PS2 recording must not pause (the arcade has no pause).
 -- CONTINUES=path: coins and Start presses after the game's first (continues, a later credit), from the arcade run's
 -- own log: one line "scene tick coin|start offset length" per press, offset in refreshes from the first refresh this
 -- script sees that scene and gameplay tick (the game holds its tick during the continue countdown); the press is
@@ -326,6 +356,10 @@ end)
 frame = function()
   refresh = refresh + 1
   if refresh == COIN_AT then COIN:set_value(1); held[3] = 1 elseif refresh == COIN_AT + 8 then COIN:clear_value(); held[3] = 0 end
+  if refresh == COIN_AT + 56 and cfg.ship then  -- the start ship's buttons, held over the Start press (arcade_ship.c):
+    -- type A none, B shot, C bomb, D shot + bomb
+    set_word(start_side, ({0, 0x10, 0x20, 0x30})[(cfg.ship[start_side] & 3) + 1])
+  elseif refresh == COIN_AT + 72 and cfg.ship then set_word(start_side, 0) end
   if refresh == COIN_AT + 60 then START[start_side]:set_value(1); held[start_side] = held[start_side] | 0x200
   elseif refresh == COIN_AT + 68 then START[start_side]:clear_value(); held[start_side] = held[start_side] & ~0x200 end
   if phase == "boot" and stage_entry and not warped and refresh > COIN_AT + 60 then
@@ -377,6 +411,7 @@ frame = function()
       sp:write_u32(LOGIC, assert(stage_entry and stage_entry.tick or (cfg.tick0 and cfg.tick0[1]), "no PS2 tick to match"))
     end
     base = sp:read_u32(LOGIC); last = base
+    feed_at = refresh + 1
     row(0)
     align_rank(0)
     loader_barriers(0)
@@ -384,6 +419,8 @@ frame = function()
     return
   end
   if phase ~= "feed" then return end
+  extra_coins()
+  gap_frame()
   if KEEP_LIVES then
     away = sp:read_u8(SCENE) < 2 and away + 1 or 0
     if away > 600 then finish(); return end
@@ -403,4 +440,5 @@ frame = function()
   align_rank(n)
   loader_barriers(n)
   local a, b = input_at(n); set_word(1, a); set_word(2, b)
+  if gaps[n + 1] then gap, gap_from, gap_next = gaps[n + 1], refresh + 1, n + 1 end
 end
