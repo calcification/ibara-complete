@@ -61,6 +61,27 @@ static const u8 bc_trig[][4] = { /* stage byte (2 = stage 1), type, subtype, HOL
 	{6, 65, 0, 0}, {6, 65, 6, 0},                                              /* stage 5 */
 	{7, 69, 0, 0}, {7, 74, 0, 0}, {7, 74, 2, 0},                               /* stage 6 */
 };
+/* BL's stage-2 boss core (type 45, subtype 0x45; PS2 handler case 0x001A1960, BL 0C0B3FE0). BL's boss setup
+ * (0C0AFE9A) puts 0x340 in a hold-off counter (0C207574). While it is non-zero the core does not run its fire timer;
+ * each update it counts down instead (only while the core may fire, flags & 0x100). Once it is 0 the core calls the
+ * fire timer with factor 0x14 and base 10; the PS2 uses factor 0x5A, with no hold-off. MAME, run 1: the counter
+ * is set at frame 16866 and reaches 0 at 17698, and the core first fires its timer at 17699. On the PS2 the core's
+ * counter ran from update 13709 and it fired 3 bullets at 14443 that BL never fired. Behaviour written from those
+ * traces. The hold-off is armed by bl_boss_cancel_frame when the core appears. */
+#define S2_CORE_HOLD 0x340u
+static u32 s2_hold;
+
+u32 bl_s2_core_fire(u32 part, u32 factor, u32 base)
+{
+	(void)factor;
+	if (s2_hold) {
+		if (EE_RAM(u32, part) & 0x100u)
+			s2_hold--;
+		return 0;
+	}
+	return bl_fire_timer(part, 0x14u, base);
+}
+
 static u16 bc_hp[EN_COUNT]; /* HP last frame, 0 when not alive */
 static u8 bc_cyc[EN_COUNT]; /* +0x98 last frame (CYCLE parts) */
 static u8 bc_live[EN_COUNT]; /* alive last frame (FREE parts) */
@@ -82,6 +103,7 @@ void bl_enemy_reset(void)
 		bc_hp[i] = bc_cyc[i] = bc_live[i] = 0;
 	bc_left = 0;
 	bc_arm = 0;
+	s2_hold = 0;
 	if (bl_roses_reset)
 		bl_roses_reset();
 }
@@ -117,6 +139,8 @@ void bl_boss_cancel_frame(void)
 					bc_arm = 1u;
 			}
 		}
+		if (alive && !bc_live[i] && stage == 3u && EE_RAM(u32, a + 4) == 45u && EE_RAM(u32, a + 8) == 0x45u)
+			s2_hold = S2_CORE_HOLD;
 		bc_hp[i] = alive ? (u16)hp : 0u;
 		bc_cyc[i] = (u8)cyc;
 		bc_live[i] = alive != 0u;

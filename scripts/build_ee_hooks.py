@@ -226,6 +226,9 @@ BL_ROSE_SITES = {a for a, *_ in BL_ROSE_PATCHES}
 # BL homing pods' formation headings when no target is found (ps2/hooks/bl_enemy.c bl_homing_idle; research/phase36, phase40)
 BL_ROSE_PATCHES.append((0x00134368, 0x10000012, "j", "bl_homing_idle"))
 BL_SYM_PATCHES += BL_ROSE_PATCHES
+# BL stage-2 boss core (type 45 subtype 0x45; ps2/hooks/bl_enemy.c bl_s2_core_fire): a hold-off before it fires and
+# BL's fire-timer factor. The part handler's `jal 0x00122120` (delay slot `sw v0,56(s1)` stays).
+BL_SYM_PATCHES.append((0x001A1AD8, 0x0C048848, "jal", "bl_s2_core_fire"))
 
 # The PS2's twelve enemy-shot emitters' refusal gates (`lw v0,$gp-28076`), in the order of bl_enemy.c's
 # noir_fire_gate_0..11, and the word each `j` there takes as its delay slot (the gate branch's slot instruction:
