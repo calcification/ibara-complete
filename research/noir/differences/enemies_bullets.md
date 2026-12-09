@@ -66,6 +66,9 @@ call from table 0C1F7ED8[colour].
    no gate. [read] Noir: done (format 1012). The PS2's twelve emitters (0x001221A0 .. 0x001245D0) jump at their own
    refusal gate to `noir_fire_gate_N` (bl_enemy.c), which also refuses while `bc_left` > 0. Run 1 update 2615: a
    stage-1 type-11 tank's death; BL fired nothing, the PS2 fired one bullet. [measured]
+   Timing: BL's part handler finds its HP 0 on its next update and sets the counter there, so the cancel-all runs a
+   frame after the kill. Noir arms `bc_left` a frame after it sees the kill (`bc_arm`, format 1013), and the
+   emitters also refuse in that frame. Run 1 update 2636: the cancel's roses had run a frame ahead. [measured]
 2. **Boss-intro gate.** After the slot reservation: if 0C234BEC ≠ 0 → return 1 ("fired") and spawn nothing. The
    arcade has no such flag. [read] See §6.
 3. Everything else is identical: the same screen-bounds test (|x − 0xA8| ≤ 0x98, |y − camera − 0x78| ≤ 0x70), the

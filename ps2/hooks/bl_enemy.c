@@ -57,6 +57,11 @@ static const u8 bc_trig[][4] = { /* stage byte (2 = stage 1), type, subtype, HOL
 };
 static u16 bc_hp[EN_COUNT]; /* HP last frame, 0 when not alive */
 u32 bc_left; /* frames of clearing left (read by the BL_MIDLOG test logger) */
+/* A kill seen this frame arms the clearing for the next one: BL's part handler finds its HP 0 on its next update and
+ * sets the counter there, and the main loop's cancel-all runs after it in that frame. The PS2 sees the kill after the
+ * collision pass, a frame earlier (run 1 update 2636: the cancel's roses a frame ahead, the first picked up an update
+ * early). The emitters refuse while this is set too, as BL's in that frame (noir_fire_gate_*). */
+u32 bc_arm;
 /* bl_boss_roses.c; absent in the profiles without it, which clear without roses */
 void bl_roses_frame(u32 clearing) __attribute__((weak));
 void bl_roses_reset(void) __attribute__((weak));
@@ -68,6 +73,7 @@ void bl_enemy_reset(void)
 	for (i = 0; i < EN_COUNT; i++)
 		bc_hp[i] = 0;
 	bc_left = 0;
+	bc_arm = 0;
 	if (bl_roses_reset)
 		bl_roses_reset();
 }
@@ -76,6 +82,9 @@ void bl_boss_cancel_frame(void)
 {
 	const u32 stage = EE_RAM(u8, PS2_STAGE_COUNT);
 	u32 i, k;
+	if (bc_arm)
+		bc_left = 16u;
+	bc_arm = 0;
 	for (i = 0; i < EN_COUNT; i++) {
 		const u32 a = EN_BASE + i * EN_STRIDE;
 		const u32 alive = EE_RAM(u32, a) & 0x80000000u;
@@ -85,7 +94,7 @@ void bl_boss_cancel_frame(void)
 			for (k = 0; k < sizeof bc_trig / sizeof bc_trig[0]; k++)
 				if (bc_trig[k][0] == stage && bc_trig[k][1] == type && bc_trig[k][2] == sub &&
 				    (bc_hp[i] || (alive && (bc_trig[k][3] & HOLD))))
-					bc_left = 16u;
+					bc_arm = 1u;
 		}
 		bc_hp[i] = alive ? (u16)hp : 0u;
 	}
@@ -132,6 +141,9 @@ __asm__(
 	"	\\extra\n"
 	"	lui	$v0, %hi(bc_left)\n"
 	"	lw	$v0, %lo(bc_left)($v0)\n"
+	"	bnez	$v0, 1f\n"
+	"	lui	$v0, %hi(bc_arm)\n"
+	"	lw	$v0, %lo(bc_arm)($v0)\n"
 	"	bnez	$v0, 1f\n"
 	"	lui	$v0, 0x0034\n"
 	"	lw	$v0, -0x70BC($v0)\n" /* 0x00338F44 */
