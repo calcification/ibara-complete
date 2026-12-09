@@ -571,3 +571,22 @@ gate log; a live recording's come from the PS2's own loaders. The loader gates (
 The PS2's Stage 1 starts at tick ~550-572 with or without a join (a one-player game in PCSX2: scene 2 at 570): the
 PS2's opening waits for the disc. So a recording's tick0 of 550 is normal, not the join (arcade_sync injects the
 start state and compares ticks from the start).
+
+## Format 62: live recordings replay themselves (fixed)
+
+Cause, from a release-equivalent image with RPL_TEST_CHECK_EVERY=1 and RPL_XTRACE_GATES=240: the playback made each
+loader check one update before the recording had (type 0x0B at its update 977, recorded at 978; type 0x0D at 249,
+recorded at 250, whose spawn draws: the seed parted there). Under GAME LOGIC ARCADE a check that would fail answers
+ready early and the recording freezes after that update (loader_freeze) until the disc and texture queues are
+empty (372 frames before update 6, 63 before 95). Playback gave the recorded answer but never froze; its look-ahead
+held before the update whose recorded check came true instead. The hold sat on the other side of an update, and a
+hold's frames are not neutral to the stage script, so the script ran a step early from the first hold on.
+
+Format 62: an early answer carries bit 15 of its gate event (GATE_EARLY; the key is bits 1..14); playback freezes
+after that update as the recording did and does not hold ahead for it. Replays made from arcade runs have no early
+answers (their gates come from the arcade's log), so they play as before.
+
+Checks (live in PCSX2, release-equivalent image with a checkpoint every update): a one-player recording, 1,522 of
+1,522 checks, 0 gates unmatched; a two-player recording with P2 joining in the opening, 3,803 of 3,803. Before the
+fix the same kind of recording parted at update 250. The small trace image (-O1) had replayed live recordings
+because its live play never held (its loads finished in time), which is why the trace pipeline never showed this.

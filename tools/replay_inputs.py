@@ -82,7 +82,7 @@ def decode(data: bytes, *, loader_gates=None, gaps=None):
             n = data[pos]
             if loader_gates is not None:
                 for gate in struct.unpack_from(f"<{n}H", data, pos + 1):
-                    loader_gates.append((len(out), gate >> 12, (gate >> 1) & 0x7FF, gate & 1))
+                    loader_gates.append((len(out), gate >> 12 & 7, (gate >> 1) & 0x7FF, gate & 1))  # bit 15: early (format 62)
             pos += 1 + n * 2
             continue
         if op < 0x80:

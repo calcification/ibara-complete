@@ -3,7 +3,12 @@
 For any session working on the PS2 port's GAME LOGIC ARCADE (and RNG / RANK / SLOWDOWN ARCADE). Read this first,
 then STATUS.md (every finding, in order, with the evidence) and README.md (how runs are recorded and checked).
 
-## Where things stand (2026-12-08, replay format 61)
+## Where things stand (2026-12-09, replay format 62)
+
+Format 62 (2026-12-09): live PS2 recordings replay themselves (they did not at 61: loader holds; STATUS.md "Format
+62"). Runs 6 and 7 (player 2) also play to the end. Check live recordings too, not only converted ones: record in
+PCSX2 (tools/pcsx2_session, `TEMPLATE=card tools/pcsx2_session/liverec.sh ISO OUT SECONDS [p2]`) on an image built with RPL_TEST_CHECK_EVERY=1 and
+replay it: every update is a checkpoint.
 
 | Run | What | Updates | State |
 | --- | --- | ---: | --- |
