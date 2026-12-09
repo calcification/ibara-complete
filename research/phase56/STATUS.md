@@ -510,3 +510,26 @@ not compared for 1..808; the rows were. replay_check counts 124 loader gates as 
 
 Note for the pipeline: stopping it during the arcade stage leaves a short gates.txt that the next run reuses ("the
 gate log follows the run to frame N"): delete the work folder's arcade outputs before running again.
+
+## PS2 to MAME: continue screens, credits, side 2 (round trip of runs 6 and 7)
+
+The next two-player run will be recorded on the PS2 and played in MAME (tools/replay_inputs.py, then
+tools/arcade_sync.lua). That path predated format 61 and handled one player without continues. Changes:
+- replay_inputs.py exports each continue screen (a gap of 30+ frames without an update) as "G entry frames P1 P2"
+  runs of arcade input words from the recorded pad blocks, and the start ship words ("ship", players0 +0x04).
+- arcade_sync.lua holds the start ship's buttons over the Start press (type A none, B shot, C bomb, D both); feeds
+  a continue screen's words frame by frame from the update before it, and the next update's words (the Start and
+  the ship's buttons) on the gap's last frame (the PS2 takes a continue a frame after the arcade, format 44).
+- Credits: a credit in the machine is game logic. With one in hand a death does not stop for the continue screen
+  (the first round trip, with credits coined at the start, continued at once and parted). So a coin goes in 4
+  refreshes into each continue screen, and 12 updates before a Start on a side that is not playing (a join).
+- START_ROWS writes the full 2,344-byte residue (the format 58 +0x8A and format 61 shot +0x4C/+0x4E were missing:
+  run 7's seed parted at 2,335 on a type C bomb) and '# p2start'.
+
+Round trip (the converted PS2 replays of runs 6 and 7 played in MAME with START_ROWS, `-nodrc`): every row matches
+the arcade run's own at all 13,202 and 22,630 updates except the continue updates themselves (7,166, 9,362;
+6,698, 13,012, 17,926, 19,866; the row is sampled before the respawn) and the game-over row.
+
+Not covered yet, for a live PS2 recording: its start state. START_ROWS comes from an arcade run; a PS2 recording
+starts from the PS2's own (RNG ARCADE's boot residue from the ROM, its seed and rank: INJECT writes those, not the
+residue). And a two-player join has not been seen in either direction.
