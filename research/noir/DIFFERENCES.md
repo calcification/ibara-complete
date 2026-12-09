@@ -102,6 +102,7 @@ Rank values are stored values: 0 is hardest, 0xFFFFFF easiest. "Harder by d" mea
 | R28 | Streak secrets | streaks written, never read | the arcade type-0 secret may still fire | skip it | [read][?] |
 | R29 | Full-medal moan voice | `0xAE` (P1) / `0xB4` (P2) by player; random only with 0 or 2 players | random (uses the RNG?) | item-removal hook | [read] |
 | R30 | Player hit box | half 1.0 × 1.0 at x + 2.0 for every ship (0C17E12C) | done (format 1014): `noir_graze` uses it; the PS2 lists have 2.0 × 1.0 at x ± 2.0 | — | [read][measured] |
+| R31 | Bomb-piece damage (object types 1 and 2) | set 1 (flying) 20, set 3 (stuck to an enemy) 2 (table `0C185B78`) | done (format 1016): the PS2 table's 50 and 3 patched to BL's | — | [read][measured] |
 
 ## 3. Worklist, presentation (no effect on sync)
 

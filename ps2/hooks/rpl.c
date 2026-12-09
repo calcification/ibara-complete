@@ -1169,11 +1169,20 @@ u32 rpl_pad(u32 port, u32 buttons)
 			w[0] = rpl_stat[0];
 			w[1] = EE_RAM(u32, TICK);
 			w[2] = EE_RAM(u32, PS2_PLAYER_BASE + 0x268u);
+#ifdef RPL_XTRACE_ENEMY /* TEST: instead, enemy slot RPL_XTRACE_ENEMY's +0, +8, +0x3C, +0x80, +0x84, +0x88 */
+			{
+				const u32 e = 0x0045A840u + RPL_XTRACE_ENEMY * 0xB4u;
+				static const u8 off[6] = {0x00, 0x08, 0x3C, 0x80, 0x84, 0x88};
+				for (i = 0; i < 6u; i++)
+					w[2u + i] = EE_RAM(u32, e + off[i]);
+			}
+#else
 			for (i = 0; i < 3u; i++) {
 				w[3u + i] = EE_RAM(u32, 0x0044C8A0u + i * 0x30u + 0x24u);
 				if (i < 2u)
 					w[6u + i] = EE_RAM(u32, 0x0044C8A0u + i * 0x30u + 0x28u);
 			}
+#endif
 		}
 	}
 #endif

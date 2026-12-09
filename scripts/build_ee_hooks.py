@@ -403,6 +403,11 @@ HOOKS = {
         # and in Arcade leaves rank as it is (run 1 update 5100: BL 0x11FFFF -> 0, the PS2 stayed at 0x5FFFF after a
         # later step). KURO: 0x00129E0C `lw v1,$gp-28076` -> `li v1,1`.
         + [(0x00129E0C, 0x8F839254, 0x24030001)]
+        # BL's bomb-piece damage (object types 1 and 2, the animation-set table BL 0C185B78 / PS2 0x001F5F70; each set's
+        # +0xE halfword is the damage the piece deals while in that set): set 1 (flying) 20 and set 3 (stuck to an
+        # enemy, 0C07B3F0) 2; the PS2's are 50 and 3 (run 1 update 5128: the stage-1 boss took 3 a hit, BL 2). The other
+        # sets and the type-0 / type-7 tables are the same. KURO: the two damage words.
+        + [(0x001F5F8C, 0x00000032, 0x00000014), (0x001F5FAC, 0x00000003, 0x00000002)]
         # BL rose rank: easier(table[level] << 11) (0x0012F70C sll a0,v0,10 -> 11; the table is BL_SYM_PATCHES').
         + [(0x0012F70C, 0x00022280, 0x000222C0)]
         # BL item rank (BL handlers 0C07CEC0 / 0C07D100 / 0C07E250 / 0C07E350 for item types 0 / 1 / 4 / 6): no rank
