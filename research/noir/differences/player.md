@@ -86,6 +86,7 @@ Gaining pods: pickup 0C07D100 [read]:
 Losing pods [read]: all pods are lost on death. Respawn sets kinds to 0xFF and count to 0. Arrange restores pods; BL does not.
 
 Pod fire:
+- Piercing hit (BL 0C072F50, list-B shot hit by kind): a piercing shot (+0 bit 0x800000) slows by (speed − 0x4000) / 4 and its velocity is recomputed; Ibara's 0C065C80 (PS2 0x0013BC90) leaves it. **Noir (format 1011):** bl_player.c noir_pierce_hit. Run 1 update 2573.
 - Pod shot pool 0C2380D0, 0x9C0 per side = 3 × 16 slots × 0x34. Update in 0C075DC0.
 - Pod dispatch is BL 0C18270C vs PS2 0x002102D0 (phase16).
 - No rank calls (Noir nops the seven sites, done).

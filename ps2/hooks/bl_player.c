@@ -393,3 +393,38 @@ void noir_pod_turn(s32 side_arg, s32 pod_arg)
 	}
 	EE_RAM(u32, q + 0xCu) = (((u32)EE_RAM(u16, q + 0x24u) + 4u) >> 3) & 0x3Fu;
 }
+
+/* Black Label's list-B shot hit (BL 0C072F50, by kind from 0C17E21C): a piercing shot (+0 bit 0x800000) that hits slows,
+ * its speed +0x20 losing a quarter of what it has over 0x4000, and its velocity follows (+0x18 / +0x1C from its angle
+ * +0x2C; the PS2's own sine table 0x00210430, as the handler's other path). The PS2's handler 0x0013BC90 (Ibara's
+ * 0C065C80) leaves a piercing shot as it is. KURO `j noir_pierce_gate` at 0x0013BCB0 (`bnez v1,0x0013BDFC`; its delay
+ * slot `move s0,a2` stays): s1 is the shot. Run 1 update 2573 (a rocket pod's shot through an enemy: BL 6.06, PS2 8). */
+#define SINE_TABLE 0x00210430u
+void noir_pierce_hit(u32 shot)
+{
+	s32 speed = EE_RAM(s32, shot + 0x20u), v;
+	const s32 angle = EE_RAM(s16, shot + 0x2Cu);
+	if (speed > 0x4000) {
+		speed -= (speed - 0x4000) >> 2;
+		EE_RAM(s32, shot + 0x20u) = speed;
+	}
+	v = speed >> 4;
+	EE_RAM(s32, shot + 0x18u) = (v * EE_RAM(s32, SINE_TABLE + (u32)((angle + 0x80) & 0x1FF) * 4u)) >> 8;
+	EE_RAM(s32, shot + 0x1Cu) = (v * EE_RAM(s32, SINE_TABLE + (u32)(angle & 0x1FF) * 4u)) >> 8;
+}
+__asm__(
+	".set push\n.set noreorder\n"
+	".globl noir_pierce_gate\n"
+	"noir_pierce_gate:\n"
+	"	beqz	$v1, 1f\n"
+	"	nop\n"
+	"	addiu	$sp, $sp, -0x10\n"
+	"	sq	$gp, 0x00($sp)\n"
+	"	jal	noir_pierce_hit\n"
+	"	move	$a0, $s1\n"
+	"	lq	$gp, 0x00($sp)\n"
+	"	j	0x0013BDFC\n"
+	"	addiu	$sp, $sp, 0x10\n"
+	"1:	j	0x0013BCB8\n"
+	"	nop\n"
+	".set pop\n");

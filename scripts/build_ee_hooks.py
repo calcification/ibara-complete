@@ -417,7 +417,9 @@ HOOKS = {
                   (0x00132BC8, 0x7FB00000, "noir_rose_entry"),
                   (0x00134484, 0x00112040, "noir_pod_turn_gate"),
                   # BL's pod turn (bl_player.c noir_pod_turn) in place of the PS2's 0x00134250 (run 1 update 1762)
-                  (0x00134250, 0x27BDFFB0, "noir_pod_turn")],
+                  (0x00134250, 0x27BDFFB0, "noir_pod_turn"),
+                  # BL's piercing shot slows on a hit (bl_player.c noir_pierce_hit; run 1 update 2573)
+                  (0x0013BCB0, 0x14600052, "noir_pierce_gate")],
         "sym_patches": RANK_OPTION_PATCHES + PRACTICE_MODE_PATCHES + BL_SYM_PATCHES,
     },
     "video": {
