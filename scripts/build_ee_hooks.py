@@ -333,6 +333,12 @@ HOOKS = {
         # (research/phase13); the two shot calls become nops (their delay slots only load a0).
         + [(0x0012E488, 0x1480000D, 0x1000000D), (0x0013ADE4, 0x0C04A77C, 0x00000000),
            (0x0013B410, 0x0C04A77C, 0x00000000)]
+        # BL bullets leave no trail (research/noir/differences/enemies_bullets.md section 3): BL's bullet update
+        # (0C0BA0E0, 119 instructions; arcade 0C0A7D70, 232) dropped the block that counts +0x51 to a period and spawns
+        # a particle behind the bullet with a rand(63) angle. The PS2's copy (0x00124FC4, its jal 0x00110FE0 draws from
+        # the gameplay seed) runs in Arcade; Arrange skips it with BULLET DESIGN COLOR. KURO: 0x00124E40
+        # `beqz v1,0x00124FC4` (Arrange flag clear) -> `b 0x00125214` (the update's exit; the delay slot is a nop).
+        + [(0x00124E40, 0x10600060, 0x100000F4)]
         # BL rose rank: easier(table[level] << 11) (0x0012F70C sll a0,v0,10 -> 11; the table is BL_SYM_PATCHES').
         + [(0x0012F70C, 0x00022280, 0x000222C0)]
         # BL item rank (BL handlers 0C07CEC0 / 0C07D100 / 0C07E250 / 0C07E350 for item types 0 / 1 / 4 / 6): no rank

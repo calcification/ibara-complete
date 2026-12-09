@@ -296,8 +296,10 @@ void xtc_frame(void)
 			}
 		}
 	}
-	s = xtc.side;
-	xtc.side ^= 1u;
+	/* BL 0C06EF50 tests the side (game tick + 1) & 1 (the tick's low halfword 0C2380B2), not a toggle of its own:
+	 * in a one-player game player 1 is tested on every other update, in phase with the tick (research/noir) */
+	s = (EE_RAM(u32, 0x00338EA0u) + 1u) & 1u;
+	xtc.side = s ^ 1u;
 	xtc_add(s, xtc_test_player(s));
 }
 

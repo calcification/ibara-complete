@@ -68,6 +68,13 @@ extern u32 kuro_on;
 u32 rpl_game_opts(void);
 
 
+/* GAME LOGIC / RNG ARCADE as the current game uses it: Arcade mode, and Noir (format 1001: Black Label runs the same
+ * program for everything these rules touch, research/noir) */
+u32 arcade_rules(void)
+{
+	return !EE_RAM(u32, ARRANGE) && (rpl_game_opts() & 1u);
+}
+
 #ifdef RNG_ARCADE_TRACE
 static void trace_draw(u32 caller, u32 n);
 static void trace_alloc(u32 ra, s32 n, u32 which, u32 ok);
@@ -1000,7 +1007,7 @@ void spawn_stage(s32 player)
 	const u32 count = PLAYERS + (u32)(player & 1) * PLAYER_SIZE + 0x27Cu;
 	const u8 before = EE_RAM(u8, count);
 	((void (*)(s32))SPAWN)(player);
-	if (!kuro_on && !EE_RAM(u32, ARRANGE) && (rpl_game_opts() & 1u))
+	if (arcade_rules())
 		EE_RAM(u8, count) = before;
 }
 
@@ -1023,7 +1030,7 @@ void join_pieces(s32 player)
 	const u32 rec = PLAYERS + (u32)(player & 1) * PLAYER_SIZE;
 	const u8 first = !EE_RAM(u8, rec + 0x27Cu);
 	((void (*)(s32))0x0012D520u)(player);
-	if (first && !kuro_on && !EE_RAM(u32, ARRANGE) && (rpl_game_opts() & 1u) &&
+	if (first && arcade_rules() &&
 	    EE_RAM(u8, BOMB_STOCK_SET) == 1u && !EE_RAM(u8, rec + 0x25Du) && EE_RAM(u8, rec + 0x25Eu) == 20u)
 		EE_RAM(u8, rec + 0x25Eu) = 0;
 }
@@ -1355,8 +1362,7 @@ void rng_arcade_frame(void)
 #endif
 	}
 #endif
-	const u32 on = !kuro_on && !EE_RAM(u32, ARRANGE) && !EE_RAM(u8, ATTRACT) && scene >= 2u && scene <= 7u &&
-		       (rpl_game_opts() & 1u);
+	const u32 on = arcade_rules() && !EE_RAM(u8, ATTRACT) && scene >= 2u && scene <= 7u;
 	const u32 arcade = 0x08000000u | (((u32)rng_arcade_draw >> 2) & 0x03FFFFFFu); /* j (the delay slot's lui v0 is
 										      * overwritten by the draw) */
 	const u32 bound = 0x0C000000u | (((u32)rng_arcade_bound_entry >> 2) & 0x03FFFFFFu);
@@ -1372,7 +1378,7 @@ void rng_arcade_frame(void)
 		changed = 1;
 	}
 	{
-		const u32 cover = on, depth = on;
+		const u32 cover = on && !kuro_on, depth = on && !kuro_on; /* the residue is the ibara set's boot copy */
 		changed |= swap_cover(COVER_FIRE, cover, 0x01263021u, 0x8CC60000u, cover_fire_entry);
 		changed |= swap_cover(COVER_SEEN, cover, 0x01052821u, 0x8CA50000u, cover_seen_entry);
 		changed |= swap_cover(DEPTH_NEAR, depth, 0x00C52821u, 0x8CA50000u, depth_near_entry);

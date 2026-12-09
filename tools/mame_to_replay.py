@@ -39,7 +39,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from mc_read import Card, ecc  # noqa: E402
 from replay_check import MAGIC, adler  # noqa: E402
 
-FORMAT = 61
+FORMAT = 1001  # this branch's formats (research/phase56/HANDOFF.md); the header layout is format 61's
 FIELDS = 19
 CHECK_EVERY = 512
 # struct rpl_head offsets
@@ -375,9 +375,9 @@ def convert(rows, template: bytes, limit=None, gate_calls=None, textures=None, p
     struct.pack_into("<I", h, H_RANK0 + 8, start["rank"])
     struct.pack_into("<I", h, H_TICK0, start["tick"])
     struct.pack_into("<I", h, H_END_SCORE2, end["score2"])
-    # Arcade: GAME LOGIC and SLOWDOWN ARCADE. Noir: SLOWDOWN ARCADE only, until Noir has arcade game logic of its own
-    # (the Arcade fixes' start residue is the ibara set's and some of it is not gated by mode: game_start.c)
-    struct.pack_into("<I", h, H_GAME_OPTS, game_opts if game_opts is not None else 4 if noir else 7)
+    # Arcade: GAME LOGIC, RANK and SLOWDOWN ARCADE. Noir: GAME LOGIC (format 1001) and SLOWDOWN ARCADE; RANK ARCADE is
+    # the original Ibara's rank, not Black Label's
+    struct.pack_into("<I", h, H_GAME_OPTS, game_opts if game_opts is not None else 5 if noir else 7)
     if players is not None:  # the start state's player records from another replay (the run's fighter type)
         h[H_PLAYERS0:H_PLAYERS0 + len(players)] = players
     if p1start is not None:  # the arcade's player 1 at the start (mame_rows.lua p1start): its entry counters +0x08 /
@@ -388,10 +388,11 @@ def convert(rows, template: bytes, limit=None, gate_calls=None, textures=None, p
         # the shot level, bomb stock and pieces (+0x254..+0x257, the PS2's +0x25B..+0x25E): the arcade's join clears
         # them and adds 20 pieces only with its attract flag 0x0C21CA15 set (run 1 was coined in the demo and starts
         # with 20, run 4 with none); a PS2 recording's set-up always added 20 (format 54)
-        h[H_PLAYERS0 + 0x25B:H_PLAYERS0 + 0x25F] = p1start[0x254 // 4].to_bytes(4, "big")
+        if not noir:  # Black Label's record keeps them elsewhere (+0x25B shot, +0x25D bombs): the template's stay
+            h[H_PLAYERS0 + 0x25B:H_PLAYERS0 + 0x25F] = p1start[0x254 // 4].to_bytes(4, "big")
     if camera0 is not None:  # the arcade's camera at the start (mame_rows.lua camera0): ground enemies sit against it
         struct.pack_into("<I", h, H_CAMERA0, camera0)
-    if residue is not None:  # format 53: the run's own start residue (a coin after the attract demo leaves the
+    if residue is not None and not noir:  # format 53: the run's own start residue (a coin after the attract demo leaves the
         # demo's): the slot bytes no spawn clears and P2's position, which RNG ARCADE writes at the game's start
         if len(residue) != RESIDUE_SIZE:
             raise ValueError(f"the start residue holds {len(residue)} bytes, not {RESIDUE_SIZE}"
@@ -521,13 +522,13 @@ def main() -> int:
     ap.add_argument("--ibara-rom", type=Path, help="the ibara set: the start state takes P2's position from the boot "
                     "copy (a run coined before the attract's first demo; format 43)")
     ap.add_argument("--game-opts", type=int, help="the replay's GAME SETTING bits (1 GAME LOGIC, 2 RANK, 4 SLOWDOWN "
-                    "ARCADE; default 7, Noir 4)")
+                    "ARCADE; default 7, Noir 5)")
     a = ap.parse_args()
     noir = run_set(a.run) == "ibarablk"
     if noir:
         print("a Black Label run (tools/mame_record_bl.lua): a Noir replay")
-        if a.ibara_rom or a.arcade_start or a.gates or a.textures:
-            raise SystemExit("--ibara-rom, --arcade-start, --gates and --textures are for ibara runs only (so far)")
+        if a.ibara_rom or a.gates or a.textures:
+            raise SystemExit("--ibara-rom, --gates and --textures are for ibara runs only (so far)")
     rows = read_run(a.run)
     card = bytearray(a.template.read_bytes())
     c = Card(bytes(card))
