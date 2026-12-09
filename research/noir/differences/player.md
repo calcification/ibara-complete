@@ -70,6 +70,7 @@ Movement and aim, BL 0C0779B0 [read]:
   - Gap ≤ 0x100: step of 1.
   - For pods whose mode is non-zero and not aiming, the step runs only on frames where 0C2B039C & 1 is set, so every other frame.
 - Held = 8 (auto-fire): calls 0C0769D0 to pick a target. If the result is ≤ 0xBF, it calls atan2 0C068E60 from the pod to the enemy (enemy pool 0C286578, stride 0xB4) and stores the angle.
+- **Noir (format 1007):** the PS2's aim path (pod mode 1, 0x00134344) keeps the target with no enemy in reach (it set 0), and an aiming pod turns only when the frame counter is even (bl_player.c noir_pod_turn_gate). Run 1 update 1638. Not done: BL aims every pod mode while held = 8; the PS2 aims only mode 1, and BL's eased step for non-zero modes.
 - These match the phase16 findings (±1 per frame, every other frame, and 1/16 of the gap).
 - Homing idle (no target) is 288/224, with the centre pod opposite the stick (phase36/39).
 

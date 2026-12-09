@@ -39,7 +39,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from mc_read import Card, ecc  # noqa: E402
 from replay_check import MAGIC, adler  # noqa: E402
 
-FORMAT = 1006  # this branch's formats (research/phase56/HANDOFF.md); the header layout is format 61's
+FORMAT = 1007  # this branch's formats (research/phase56/HANDOFF.md); the header layout is format 61's
 FIELDS = 19
 CHECK_EVERY = 512
 # struct rpl_head offsets
@@ -391,6 +391,9 @@ def convert(rows, template: bytes, limit=None, gate_calls=None, textures=None, p
     if frames0 is not None:  # the frame counter: a boss fires on its parity (format 45, research/phase56)
         struct.pack_into("<I", h, H_FRAMES0, frames0)
     struct.pack_into("<I", h, H_RANK0 + 8, start["rank"])
+    if noir:  # BL's rank cap is 0xFFFFFF with no creep (0C06D6E0); the template's are the PS2 Arcade's (run 1 update 1574)
+        struct.pack_into("<I", h, H_RANK0, 0xFFFFFF)
+        struct.pack_into("<I", h, H_RANK0 + 4, 0)
     struct.pack_into("<I", h, H_TICK0, start["tick"])
     struct.pack_into("<I", h, H_END_SCORE2, end["score2"])
     # Arcade: GAME LOGIC, RANK and SLOWDOWN ARCADE. Noir: GAME LOGIC (format 1001) and SLOWDOWN ARCADE; RANK ARCADE is

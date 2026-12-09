@@ -39,6 +39,7 @@ h = (0xFFFFFF - rank) >> 16, which runs from 0 to 255.
     harder(step) every frame at `0C05A97A` [read]. Arcade `0C0615D0` multiplies rank, cap and creep step by 3/5
     (that makes the game harder) [read; where it is called from: unknown].
   * Arrange: `arr_rank_init 0C7C00F0` replaces the arcade init (table driven) [read entry only].
+  * **Noir (format 1007):** KURO runs the PS2 initializer's Arrange branch (rank = cap = 0xFFFFFF, no creep step), and a replay made from a BL run carries cap 0xFFFFFF in its header (run 1 update 1574, where a rose pushed rank past Arcade's 0xE00000 cap). Earlier note:
   * **Noir:** I found no hook that sets rank or cap to `0xFFFFFF` at game start. KURO appears to keep the PS2 Arcade
     initializer (difficulty table, default `0xD00000` with the same easier cap). Its time creep is removed
     (`0x0012E488`). [unknown, verify in PCSX2: read `0x00338EB4` and the cap at the first Stage 1 update] -> likely

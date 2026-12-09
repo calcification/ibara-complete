@@ -367,6 +367,16 @@ HOOKS = {
         # Item side bounce: BL 0C07C160 turns an item back (+0x34 negated) outside 0x174..0x28C; retail Arcade's motion
         # 0x00132050 removes it outside 0x154..0x2AC, its Arrange path bounces as BL. KURO: `lw v1,$gp-28076` -> `li v1,1`.
         + [(0x001320E0, 0x8F839254, 0x24030001)]
+        # BL rank start 0C06D6E0: rank = cap = 0xFFFFFF (the easiest), no creep step, at any difficulty. The PS2's
+        # initializer 0x0012CBF0 sets that only in Arrange; Arcade's difficulty table capped Noir's easier() at 0xE00000
+        # (run 1 update 1574). KURO: `lw t0,$gp-28076` -> `li t0,1`.
+        + [(0x0012CC14, 0x8F889254, 0x24080001)]
+        # BL pod aim 0C077C30: with no enemy in reach (0C0769D0 > 0xBF) the pod keeps its target angle +0x26; the PS2's aim
+        # (0x00134344) sets it to 0 (run 1 update 1638). KURO: 0x00134364 `move v1,zero` -> `lhu v1,38(s0)` (stored back).
+        + [(0x00134364, 0x0000182D, 0x96030026)]
+        # BL rose merge 0C07D400 keeps the survivor's velocity; the PS2's 0x0012EA10 sets its +0x30 to 2.0 (run 1 update 1519).
+        # KURO: `sw v1,48(a0)` -> nop.
+        + [(0x0012EB64, 0xAC830030, 0x00000000)]
         # BL rose launch: BL's spawns from a shot-down enemy give a rose +0x30 = 1.0 (0C07CDD8); the PS2's three rose calls
         # pass the Arrange flag << 16 (Arcade 0). KURO: `lw v0,$gp-28076` -> `li v0,1` (run 1 update 1517).
         + [(a, 0x8F829254, 0x24020001) for a in (0x0011F514, 0x00121F38, 0x001220E4)]
@@ -399,7 +409,8 @@ HOOKS = {
         # BL shot input (research/noir, ps2/hooks/bl_player.c noir_shot_input): `j` at the PS2 shooter's entry.
         "jumps": [(0x00122120, 0x8C820000, "bl_fire_timer"), (0x0013B2F0, 0x27BDFFE0, "noir_shot_input"),
                   (0x00132050, 0x27BDFFE0, "noir_item_entry"), (0x0012A680, 0x27BDFF90, "noir_graze_entry"),
-                  (0x00132BC8, 0x7FB00000, "noir_rose_entry")],
+                  (0x00132BC8, 0x7FB00000, "noir_rose_entry"),
+                  (0x00134484, 0x00112040, "noir_pod_turn_gate")],
         "sym_patches": RANK_OPTION_PATCHES + PRACTICE_MODE_PATCHES + BL_SYM_PATCHES,
     },
     "video": {

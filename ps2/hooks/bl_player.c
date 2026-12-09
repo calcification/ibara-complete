@@ -279,6 +279,30 @@ __asm__(
 	".set pop\n"
 );
 
+/* BL's pod turn (0C0779B0) while the pods aim (the PS2's pod mode 1, 0x00134344; BL's held-8 path 0C077C30) steps one
+ * unit an iteration only when the frame counter 0C2B039C is even (0C077C0A); the PS2's 0x00134484 loop steps every
+ * update (run 1 update 1638: the pod shots left at twice BL's angle). KURO `j noir_pod_turn_gate` at 0x00134484
+ * (`sll a0,s1,1`; its delay slot, `addiu v1,gp,-32000`, is the loop's own): an aiming pod on an odd frame skips the
+ * loop to the shot-index tail 0x00134418, as BL's loop changes nothing then. s2 is the pod's mode byte. */
+__asm__(
+	".set push\n.set noreorder\n"
+	".globl noir_pod_turn_gate\n"
+	"noir_pod_turn_gate:\n"
+	"	lbu	$a0, 0($s2)\n"
+	"	addiu	$a0, $a0, -1\n"
+	"	bnez	$a0, 1f\n"
+	"	lui	$a0, 0x0034\n"
+	"	lw	$a0, -0x7324($a0)\n"
+	"	andi	$a0, $a0, 1\n"
+	"	bnez	$a0, 2f\n"
+	"	nop\n"
+	"1:	j	0x00134488\n"
+	"	sll	$a0, $s1, 1\n"
+	"2:	j	0x00134418\n"
+	"	nop\n"
+	".set pop\n"
+);
+
 /* BL's item spawns clear the magnet byte +0x4E and the velocity (BL 0C07CC90 / 0C07DF30; run 1 update 1513): the PS2's
  * three spawners (0x001302A8, 0x001303F8, 0x001307B0 `jal 0x001308A0`, the item's set-up, a0 the item) leave both
  * from the slot's last item (+0x4E a rose's counter, 0x00132BC0), and its medal spawner 0x001301A0 sets no velocity.

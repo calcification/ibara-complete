@@ -139,9 +139,16 @@ def ps2_records(ram, pool, base=None, full=False):
     return out
 
 
+def dump_stride(words, stride, n):
+    """the arcade's record length as the dump holds it: Black Label's items are 0x60 bytes and its players 0x2A0
+    (mame_rows.lua dumps BL's own records), ibara's as POOLS"""
+    return len(words) * 4 // n if len(words) * 4 % n == 0 and len(words) * 4 // n > stride else stride
+
+
 def arcade_records(words, pool, full=False):
     """the same from an arcade dump of the pool (32-bit words as read by MAME)"""
     _, _, _, _, stride, n = POOLS[NAMES.index(pool)]
+    stride = dump_stride(words, stride, n)
     out = {}
     for s in range(n):
         o = s * stride // 4
@@ -281,6 +288,7 @@ def raw(a):
         if tick not in dump:
             print(f"update {u} (tick {tick}): not in the arcade dump")
             continue
+        ar_stride = dump_stride(dump[tick], ar_stride, POOLS[NAMES.index(a.pool)][5])
         print(f"update {u} (tick {tick}) {a.pool} slot {a.slot}: offset PS2 arcade")
         rec = base + a.slot * ps_stride
         for o in range(0, max(ps_stride, ar_stride), 4):
