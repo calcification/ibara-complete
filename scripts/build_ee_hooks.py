@@ -236,6 +236,9 @@ BL_SYM_PATCHES += [(0x001A3788, 0x3C090020, "hi", "bl_s2_fan"), (0x001A379C, 0x2
 # BL's bullet cancel runs after the collision passes (ps2/hooks/bl_enemy.c noir_cancel_late): the main loop's
 # `jal 0x00115620` after the player-versus-bullet pass calls it, and it calls 0x00115620.
 BL_SYM_PATCHES.append((0x0012E64C, 0x0C045588, "jal", "noir_cancel_late"))
+# BL's stage-2 boss part 0x39 burst count (ps2/hooks/bl_enemy.c bl_s2_burst): `lw v1,$gp-0x6E3C` -> jal (the delay
+# slot `li a0,12` stays), `srl v1,v1,21` -> `move v1,v0`, `subu v1,a0,v1` -> nop; the `b` and its `sb v1,156(s1)` stay.
+BL_SYM_PATCHES.append((0x001A2C70, 0x8F8391C4, "jal", "bl_s2_burst"))
 
 # The PS2's twelve enemy-shot emitters' refusal gates (`lw v0,$gp-28076`), in the order of bl_enemy.c's
 # noir_fire_gate_0..11, and the word each `j` there takes as its delay slot (the gate branch's slot instruction:
@@ -473,6 +476,7 @@ HOOKS = {
         # (0x0019FF70) waits there for +0xA1's low nibble, set to 0xF by state 2, to count out, so the part became
         # hittable later (run 1 update 15511). KURO: 0x0019FF78 `bnez v0` -> nop.
         + [(0x0019FF78, 0x14400099, 0x00000000)]
+        + [(0x001A2C78, 0x00031D42, 0x00401821), (0x001A2C7C, 0x00831823, 0x00000000)]  # bl_s2_burst's result
         # BL has one mode: the single loop, playlist record 7 (BL table 0C173A94 indexed by a mode byte left at 0;
         # research/phase25). PS2 Arcade's GAME START opens a NORMAL / HARDER / EXTENDED submenu (menu state 3) whose
         # choice indexes the same table (0x001CE68C: 7 / 8 / 9). KURO runs the submenu's confirm path (0x001CACE4)

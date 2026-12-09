@@ -95,6 +95,15 @@ u32 bl_s2_core_fire(u32 part, u32 factor, u32 base)
  * heading, in the PS2 emitter's layout (count, then the offsets). Pointed at from 0x001A3788 / 0x001A379C. */
 const s16 bl_s2_fan[6] __attribute__((aligned(4))) = {5, 0, -30, 30, -60, 60};
 
+/* BL's stage-2 boss part subtype 0x39 (BL 0C0B3014): when its fire timer fires it loads its burst count (+0x9C) with
+ * 12 - ((rank >> stage) >> 21), stage = BL's stage byte; the PS2 (0x001A2C70) with 12 - (rank >> 21) (run 1 update
+ * 15554: 5 on the PS2, 12 in BL). Called in place of the PS2's rank load; returns the count. */
+u32 bl_s2_burst(void)
+{
+	const u32 stage = EE_RAM(u8, PS2_STAGE_COUNT);
+	return (12u - ((EE_RAM(u32, PS2_RANK_INV) >> stage) >> 21)) & 0xFFu;
+}
+
 static u16 bc_hp[EN_COUNT]; /* HP last frame, 0 when not alive */
 static u8 bc_cyc[EN_COUNT]; /* +0x98 last frame (CYCLE parts) */
 static u8 bc_live[EN_COUNT]; /* alive last frame (FREE parts) */
