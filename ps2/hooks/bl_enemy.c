@@ -41,17 +41,20 @@ u32 bl_fire_timer(u32 part, u32 factor, u32 base)
  * death animation (stage-1 type 11 tanks: 141 frames, as on PS2; stage-1 boss core: ~216), so they re-arm it
  * every frame while alive with HP 0. The stage-1 boss core (CYCLE) sets it from its death cycle only: with HP 0 its
  * +0x98 counts 0, 1, 2 and wraps, each wrap an explosion (randn(4)) and the counter at 16 (BL 0C099740), the same
- * frames on PS2; nothing at the kill itself (run 1 update 6546: the PS2 cleared two frames before BL). Not covered: one stage-5 write with no part kill (MAME frame 55448).
+ * frames on PS2; nothing at the kill itself (run 1 update 6546: the PS2 cleared two frames before BL). The stage-2
+ * mid-boss type 34 (FREE) also sets it when its handler frees it without a kill (BL 0C083770's default case: flag
+ * 0x40000000 gone, HP left), in that frame (run 1 update 8563: it left with HP 1). Not covered: one stage-5 write with no part kill (MAME frame 55448).
  * Called every game frame from xtc_frame (KURO only). research/phase17. */
 #define EN_BASE   0x0045A840u /* 192 x 0xB4: +00 flags (bit 31 alive), +04 type, +08 subtype, +3C HP */
 #define EN_STRIDE 0xB4u
 #define EN_COUNT  192u
 #define HOLD      0x80u
 #define CYCLE     0x40u /* clears from its explosion cycle only (below) */
+#define FREE      0x20u /* also clears the frame its handler frees it, HP or not (below) */
 
 static const u8 bc_trig[][4] = { /* stage byte (2 = stage 1), type, subtype, HOLD */
 	{2, 11, 0, HOLD}, {2, 11, 1, HOLD}, {2, 5, 0, CYCLE},                      /* stage 1 */
-	{3, 34, 0, 0}, {3, 33, 0, 0},                                              /* stage 2 mid-bosses */
+	{3, 34, 0, FREE}, {3, 33, 0, 0},                                           /* stage 2 mid-bosses */
 	{3, 45, 0x3D, 0}, {3, 45, 0x31, 0}, {3, 45, 0x2A, 0}, {3, 45, 0, 0},       /* stage 2 boss */
 	{4, 48, 4, 0}, {4, 48, 7, 0}, {4, 48, 0, 0}, {4, 51, 2, 0}, {4, 51, 0, 0}, /* stage 3 */
 	{5, 41, 0, 0}, {5, 42, 0, 0},                                              /* stage 4 */
@@ -60,6 +63,7 @@ static const u8 bc_trig[][4] = { /* stage byte (2 = stage 1), type, subtype, HOL
 };
 static u16 bc_hp[EN_COUNT]; /* HP last frame, 0 when not alive */
 static u8 bc_cyc[EN_COUNT]; /* +0x98 last frame (CYCLE parts) */
+static u8 bc_live[EN_COUNT]; /* alive last frame (FREE parts) */
 u32 bc_left; /* frames of clearing left (read by the BL_MIDLOG test logger) */
 /* A kill seen this frame arms the clearing for the next one: BL's part handler finds its HP 0 on its next update and
  * sets the counter there, and the main loop's cancel-all runs after it in that frame. The PS2 sees the kill after the
@@ -75,7 +79,7 @@ void bl_enemy_reset(void)
 {
 	u32 i;
 	for (i = 0; i < EN_COUNT; i++)
-		bc_hp[i] = bc_cyc[i] = 0;
+		bc_hp[i] = bc_cyc[i] = bc_live[i] = 0;
 	bc_left = 0;
 	bc_arm = 0;
 	if (bl_roses_reset)
@@ -94,6 +98,13 @@ void bl_boss_cancel_frame(void)
 		const u32 alive = EE_RAM(u32, a) & 0x80000000u;
 		const u32 hp = EE_RAM(u16, a + 0x3C);
 		const u32 cyc = EE_RAM(u8, a + 0x98);
+		if (bc_live[i] && !alive) {
+			const u32 type = EE_RAM(u32, a + 4), sub = EE_RAM(u32, a + 8);
+			for (k = 0; k < sizeof bc_trig / sizeof bc_trig[0]; k++)
+				if (bc_trig[k][0] == stage && bc_trig[k][1] == type && bc_trig[k][2] == sub &&
+				    (bc_trig[k][3] & FREE))
+					bc_left = 16u;
+		}
 		if (hp == 0u && (bc_hp[i] || alive)) {
 			const u32 type = EE_RAM(u32, a + 4), sub = EE_RAM(u32, a + 8);
 			for (k = 0; k < sizeof bc_trig / sizeof bc_trig[0]; k++) {
@@ -108,6 +119,7 @@ void bl_boss_cancel_frame(void)
 		}
 		bc_hp[i] = alive ? (u16)hp : 0u;
 		bc_cyc[i] = (u8)cyc;
+		bc_live[i] = alive != 0u;
 	}
 #ifdef ROSE_POPUP_TEST /* TEST BUILDS ONLY: a clear every 300 stage 1 ticks from 1200, for the popup check */
 	{
