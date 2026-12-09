@@ -1152,6 +1152,9 @@ u32 rpl_pad(u32 port, u32 buttons)
 			w[2] = EE_RAM(u32, RPL_XTRACE_FRAMES_ADDR);
 #elif defined(RPL_XTRACE_FRAMES_FC)
 			w[2] = EE_RAM(u32, FRAMES);
+#elif defined(RPL_XTRACE_FRAMES_HOLDS) /* TEST: the loader holds so far | loader_freeze << 31 */
+			extern u8 rpl_loader_freeze_probe(void);
+			w[2] = rpl_gate_stat[0] | (u32)rpl_loader_freeze_probe() << 31;
 #else
 			w[2] = EE_RAM(u32, TICK);
 #endif
@@ -1512,6 +1515,9 @@ static void hold_begin(void)
 	hold_wait = EE_RAM(u32, SCRIPT_WAIT);
 }
 static u8 loader_freeze; /* format 38: a check answered ready early; hold until the loader queues are empty */
+#ifdef RPL_XTRACE_FRAMES_HOLDS
+u8 rpl_loader_freeze_probe(void) { return loader_freeze; }
+#endif
 /* Format 39: the arcade's FF08. Each stage's opening script waits with FF08 until its background layers' textures are
  * resident (one FF08 a stage). The arcade's loader takes one queued image at a time, 6 updates unpacking and 1
  * uploading (research/phase55), and a stage start queues the layers' images first: the check comes true at the
