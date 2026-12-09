@@ -112,3 +112,98 @@ void noir_shot_input(s32 side)
 		}
 	}
 }
+
+/* BL item magnet (BL 0C07C160, research/noir/differences/scoring_items.md section 4; run 1 update 689): the shared
+ * motion routine of BL's two moving-item handlers. While an item is free (+0x4E 0), a live player (flag 0x10000000)
+ * who is not holding shot (held frames 0) captures it when the distance max + min/2 is under
+ * (0x60 - (speed +0x18 >> 12)) << 17; +0x4E becomes 1 << side, an item held by an enemy (flag 0x4000) is let go with
+ * no velocity. A captured item turns its velocity a quarter of the way (rounded toward zero, | 1) to 5.0 toward its
+ * player each frame and moves by it, with no fall, bounds or animation; if the player is gone it is let go with no
+ * velocity and moves as a free item. The PS2's routine 0x00132050 (BL's two callers are its two) has no magnet: KURO
+ * `j noir_item_entry` at its entry runs this first and the PS2 body after it unless the item is held. +0x4E is free
+ * in the PS2's 0x58-byte item (its +0x4C halfword is the holder's id, +0x4F the animation counter). */
+#define ITEM_SINE 0x00210430u /* the PS2's copy of BL's sine table 0C0C4468, 512 entries */
+static s32 item_trig(u32 a, s32 speed)
+{
+	return (s32)((u32)EE_RAM(s32, ITEM_SINE + (a & 0x1FFu) * 4u) * (u32)(speed >> 4)) >> 8;
+}
+
+/* BL 0C06A380's halving: shar after adding the sign bit (rotl/movt), toward zero */
+static s32 item_half(s32 v)
+{
+	return (s32)((u32)v + ((u32)v >> 31)) >> 1;
+}
+
+static s32 item_ease(s32 v, s32 want)
+{
+	s32 d = want - v;
+	if (d < 0)
+		d += 3;
+	return v + ((d >> 2) | 1);
+}
+
+s32 noir_item_magnet(u32 it)
+{
+	u32 m = EE_RAM(u8, it + 0x4Eu);
+	if (!m) {
+		for (u32 side = 0; side < 2u; ++side) {
+			const u32 p = PS2_PLAYER_BASE + side * PS2_PLAYER_STRIDE;
+			if (!(EE_RAM(u32, p) & 0x10000000u) || EE_RAM(u32, HELD_FRAMES))
+				continue;
+			s32 dx = EE_RAM(s32, it + 0x28u) - EE_RAM(s32, p + 0x10u), dy = EE_RAM(s32, it + 0x2Cu) - EE_RAM(s32, p + 0x14u);
+			if (dx < 0)
+				dx = -dx;
+			if (dy < 0)
+				dy = -dy;
+			const s32 d = dx >= dy ? dx + item_half(dy) : dy + item_half(dx);
+			const s32 r = (s32)((u32)(0x60 - (EE_RAM(s32, p + 0x18u) >> 12)) << 17);
+			if (d >= r || d >= 0x0FFFFFFF)
+				continue;
+			EE_RAM(u8, it + 0x4Eu) = (u8)(m = 1u << side);
+			if (EE_RAM(u32, it) & 0x4000u) {
+				EE_RAM(u32, it) &= ~0x4000u;
+				EE_RAM(s32, it + 0x30u) = EE_RAM(s32, it + 0x34u) = 0;
+			}
+			break;
+		}
+		if (!m)
+			return 0;
+	}
+	const u32 p = PS2_PLAYER_BASE + (m - 1u) * PS2_PLAYER_STRIDE;
+	if (!(EE_RAM(u32, p) & 0x10000000u)) {
+		EE_RAM(s32, it + 0x34u) = EE_RAM(s32, it + 0x30u) = 0;
+		EE_RAM(u8, it + 0x4Eu) = 0;
+		return 0;
+	}
+	const u32 a = (u32)((s32 (*)(s32, s32, s32, s32))0x00136CB0u)(EE_RAM(s32, it + 0x28u), EE_RAM(s32, it + 0x2Cu),
+	                                                               EE_RAM(s32, p + 0x10u), EE_RAM(s32, p + 0x14u));
+	const s32 vx = item_ease(EE_RAM(s32, it + 0x30u), item_trig(a + 0x80u, 0x50000));
+	EE_RAM(s32, it + 0x30u) = vx;
+	const s32 vy = item_ease(EE_RAM(s32, it + 0x34u), item_trig(a, 0x50000));
+	EE_RAM(s32, it + 0x34u) = vy;
+	EE_RAM(s32, it + 0x28u) += vx;
+	EE_RAM(s32, it + 0x2Cu) += vy;
+	return 1;
+}
+
+/* 0x00132050 (`addiu sp,sp,-32`, the PS2 item motion's entry; a0 the item) -> j here. */
+__asm__(
+	".set push\n.set noreorder\n"
+	".globl noir_item_entry\n"
+	"noir_item_entry:\n"
+	"	addiu	$sp, $sp, -0x30\n"
+	"	sq	$ra, 0x00($sp)\n"
+	"	sq	$gp, 0x10($sp)\n"
+	"	jal	noir_item_magnet\n"
+	"	sq	$a0, 0x20($sp)\n"
+	"	lq	$ra, 0x00($sp)\n"
+	"	lq	$gp, 0x10($sp)\n"
+	"	lq	$a0, 0x20($sp)\n"
+	"	bnez	$v0, 1f\n"
+	"	addiu	$sp, $sp, 0x30\n"
+	"	j	0x00132054\n"
+	"	addiu	$sp, $sp, -32\n"
+	"1:	jr	$ra\n"
+	"	nop\n"
+	".set pop\n"
+);

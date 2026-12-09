@@ -358,6 +358,15 @@ HOOKS = {
         # (rank >> 5) - 9.0 (-1.0 at full rank), Arrange a fixed -3.0; BL's (0C07CD80 / 0C07DE60 / 0C07DF30) write
         # 0xFFFD0000 (run 1 update 453). KURO: the three `lw v1,$gp-28076` -> `li v1,1`.
         + [(a, 0x8F839254, 0x24030001) for a in (0x001302CC, 0x00130460, 0x001307B8)]
+        # enemy hit while flashing: Arrange rule = BL 0C0A8E90 (a flashing enemy still takes the hit, capped per flash at the largest
+        # hit by +0x3E; ibara's 0C0A0730 ignores hits while +0x84 runs)
+        + [(a, 0x8F829254, 0x24020001) for a in (0x0012796C, 0x00127AEC, 0x00127A3C)]
+        # ... and BL's enemy set-up 0C0A8A30 does not clear +0x3E, so a slot's next enemy keeps the last one's (run 1 update 412):
+        # the port's set-up `sh zero,62(a0)` -> nop.
+        + [(0x00128134, 0xA480003E, 0x00000000)]
+        # Item side bounce: BL 0C07C160 turns an item back (+0x34 negated) outside 0x174..0x28C; retail Arcade's motion
+        # 0x00132050 removes it outside 0x154..0x2AC, its Arrange path bounces as BL. KURO: `lw v1,$gp-28076` -> `li v1,1`.
+        + [(0x001320E0, 0x8F839254, 0x24030001)]
         # BL rose rank: easier(table[level] << 11) (0x0012F70C sll a0,v0,10 -> 11; the table is BL_SYM_PATCHES').
         + [(0x0012F70C, 0x00022280, 0x000222C0)]
         # BL item rank (BL handlers 0C07CEC0 / 0C07D100 / 0C07E250 / 0C07E350 for item types 0 / 1 / 4 / 6): no rank
@@ -385,7 +394,8 @@ HOOKS = {
         # + index * 32 (players 1 / 2); the reset defaults come from 0x00213520 (Arrange's) for index 1.
         + [(0x001C9A94, 0x14620003, 0x00000000), (0x001CA080, 0x14400006, 0x00000000)],
         # BL shot input (research/noir, ps2/hooks/bl_player.c noir_shot_input): `j` at the PS2 shooter's entry.
-        "jumps": [(0x00122120, 0x8C820000, "bl_fire_timer"), (0x0013B2F0, 0x27BDFFE0, "noir_shot_input")],
+        "jumps": [(0x00122120, 0x8C820000, "bl_fire_timer"), (0x0013B2F0, 0x27BDFFE0, "noir_shot_input"),
+                  (0x00132050, 0x27BDFFE0, "noir_item_entry")],
         "sym_patches": RANK_OPTION_PATCHES + PRACTICE_MODE_PATCHES + BL_SYM_PATCHES,
     },
     "video": {

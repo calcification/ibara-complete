@@ -77,8 +77,7 @@ Shared motion routine 0C07C160 [read]. The arcade routine is 0C06AE80; Arrange's
   - Once captured: +0x4E = 1 or 2 (P1 or P2), and the item homes at **5.0 px/frame with 1/4 easing**.
   - If the player dies, the lock is released.
   - Neither arcade nor Arrange has a magnet. [read]
-- Noir: no KURO patch touches item motion, so it uses PS2 arcade motion: terminal velocity depends on rank, items leave at the sides, no magnet. [inferred: no patch found in build_ee_hooks.py or the hooks]
-- **Gaps (all high, replay sync):** magnet, side bounce, terminal velocity −3.0.
+- Noir: **done** (run 1 matches in score to update 750). The magnet is `noir_item_magnet` (ps2/hooks/bl_player.c), entered by a KURO `j` at the PS2 motion routine 0x00132050 (BL's two callers 0C07D784 / 0C07D824 are its two, 0x00132374 / 0x001323F4); the side bounce is the routine's Arrange path (0x001320E0); the −3.0 terminal velocity is the spawners' Arrange path (0x001302CC / 0x00130460 / 0x001307B8). Helpers: atan2 0x00136CB0 (BL 0C068E60), sine table 0x00210430 (BL 0C0C4468). The magnet reads the PS2's held-frame counter $gp-28068, one for both sides.
 
 ## 5. Pickup dispatcher and streaks
 - Dispatcher 0C07E160 is identical to arcade 0C06D0B0. [read] Handlers by type:
@@ -206,9 +205,9 @@ Shared motion routine 0C07C160 [read]. The arcade routine is 0C06AE80; Arrange's
 | Rose score for non-boss roses (bomb, shot cancel, drop) | 10×(rank part + XTC part), no score popup (0C07E440) | Arcade 100/200/400/800 with popup | missing | high (replay sync) | bl_boss_roses.c: drop the r->boss condition; hook PS2 rose spawn and pickup |
 | Rose popup delay and number popup for all roses | delay 1+ord mod((n>>4)\|1); popup of rank part, 47+31 frames | boss roses only | partial | high (delay); medium (visual) | bl_boss_roses.c |
 | Rose motion | frozen until popup; gravity −0x800 to −3.0; after 32 frames homes on nearest player at 7 px/f, 1/4 easing; wobble after script ends | PS2 arcade rose motion | missing [inferred] | high | new hook on the PS2 rose update (type 7) |
-| Item magnet (types 0–6) | not shooting, radius (0x60−speed>>12)<<17 (about 80–124 px), 5 px/f | none | missing [inferred] | high | hook the PS2 item motion; reuse the ship speed from bl_player.c |
-| Item side bounce | velocity negated at 372/652 | removed at the sides (arcade) | missing [inferred] | high | same motion hook (Arrange 0C7C391C already does this) |
-| Item terminal velocity | −3.0 fixed | rank-based (arcade) | wrong [inferred] | high | spawn hook (Arrange tv_src gives −3.0) |
+| Item magnet (types 0–6) | not shooting, radius (0x60−speed>>12)<<17 (about 80–124 px), 5 px/f | noir_item_magnet | done | — | — |
+| Item side bounce | velocity negated at 372/652 | Arrange path of 0x00132050 | done | — | — |
+| Item terminal velocity | −3.0 fixed | Arrange path of the spawners | done | — | — |
 | Weapon drop choice | first unowned in [5,6,2,0,1,4,3], then random | [unknown] | check | high | drop selector hook (PS2 equivalent of 0C07CC00) |
 | Drop on every kill once 7 weapons owned | yes (0C07DCE0) | no [inferred] | missing | high | enemy-drop hook |
 | Streak secrets | streaks written, never read | arcade type-0 secret may still read them | possible extra | high only if reachable | KURO: skip the streak check in the type-0 handler |

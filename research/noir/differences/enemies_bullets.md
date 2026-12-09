@@ -294,3 +294,8 @@ it [unknown]. Recommend a MAME bullet-type / emitter-PC log of the green and ros
 | Revenge bullets | none | none | none | — | — |
 | Arrange bullet slow-down / spawn kill | not in BL | not used (Arcade path) | correct | — | do **not** enable `arr_spawn_*` behaviour |
 | Live-bullet count → rose +0x5C | BL (0C2974C6 → 0C07CD80) | — | item research | medium | items |
+
+## Shot damage while an enemy flashes (run 1, updates 410–648)
+- BL 0C0A8E90 lets a flashing enemy (+0x84 ≠ 0) take a hit, capped per flash by +0x3E: +0x3E is reset only by a hit that finds +0x84 = 0 (after the off-screen y > 0x120 test), a hit with damage ≤ +0x3E does nothing, and a larger one replaces it (hp + old − new). Ibara 0C0A0730 ignores every hit while the enemy flashes.
+- BL's enemy set-up 0C0A8A30 does not clear +0x3E, so a slot's new enemy keeps the last one's (a stale 1 made run 1's slot 0 ignore a hit at update 410).
+- Noir: done. The PS2 hit routine's Arrange path is BL's rule (0x0012796C / 0x00127AEC / 0x00127A3C `li v0,1`), and the set-up's clear at 0x00128134 is a nop.
