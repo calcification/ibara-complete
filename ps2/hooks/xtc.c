@@ -119,7 +119,10 @@ static void xtc_add(unsigned side, int n)
 			p->quarters++;
 		/* Arcade 0C06F0F6 checks the low two bits even after the counter saturates. */
 		if ((p->quarters & 3) == 0) {
-			p->left = XTC_TIMER;
+			/* BL ticks the timer (0C071110) after its graze pass, so the frame that sets it counts: its wipe comes
+			 * 127 frames later. xtc_frame ticks before noir_graze, so Noir starts it a tick down (run 1 update
+			 * 20,856: a rose spawned a frame after BL's wipe took one XTC unit). */
+			p->left = (&kuro_on && kuro_on) ? XTC_TIMER - 1 : XTC_TIMER;
 			pop_x[side] = EE_RAM(u32, rec + PS2_PLAYER_X);
 			pop_y[side] = EE_RAM(u32, rec + PS2_PLAYER_Y);
 		}
