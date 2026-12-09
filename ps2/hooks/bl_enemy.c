@@ -54,12 +54,13 @@ u32 bl_fire_timer(u32 part, u32 factor, u32 base)
 #define HOLD      0x80u
 #define CYCLE     0x40u /* clears from its explosion cycle only (below) */
 #define FREE      0x20u /* also clears the frame its handler frees it, HP or not (below) */
+#define NOW       0x10u /* clears in the kill's own frame: BL's hit routine (0C0A8E90) calls the death handler */
 
 static const u8 bc_trig[][4] = { /* stage byte (2 = stage 1), type, subtype, HOLD */
 	{2, 11, 0, HOLD}, {2, 11, 1, HOLD}, {2, 5, 0, CYCLE},                      /* stage 1 */
 	{3, 34, 0, FREE}, {3, 33, 0, FREE},                                        /* stage 2 mid-bosses */
 	{3, 45, 0x3D, FREE}, {3, 45, 0x31, FREE}, {3, 45, 0x2A, FREE}, {3, 45, 0, 0}, /* stage 2 boss */
-	{4, 48, 4, 0}, {4, 48, 7, 0}, {4, 48, 0, 0}, {4, 51, 2, 0}, {4, 51, 0, 0}, /* stage 3 */
+	{4, 48, 4, NOW}, {4, 48, 7, NOW}, {4, 48, 0, NOW}, {4, 51, 2, 0}, {4, 51, 0, 0}, /* stage 3 */
 	{5, 41, 0, 0}, {5, 42, 0, 0},                                              /* stage 4 */
 	{6, 65, 0, 0}, {6, 65, 6, 0},                                              /* stage 5 */
 	{7, 69, 0, 0}, {7, 74, 0, 0}, {7, 74, 2, 0},                               /* stage 6 */
@@ -189,8 +190,13 @@ void bl_boss_cancel_frame(void)
 				if (bc_trig[k][3] & CYCLE) {
 					if (alive && !bc_hp[i] && bc_cyc[i] == 2u && cyc == 0u)
 						bc_left = 16u; /* this frame, as BL's handler sets the counter before its cancel-all */
-				} else if (bc_hp[i] || (alive && (bc_trig[k][3] & HOLD)))
-					bc_arm = 1u;
+				} else if (bc_hp[i] || (alive && (bc_trig[k][3] & HOLD))) {
+					/* type 48's death handler 0C093370 sets the counter as it is hit (run 1 update 21,505) */
+					if (bc_trig[k][3] & NOW)
+						bc_left = 16u;
+					else
+						bc_arm = 1u;
+				}
 			}
 		}
 		if (alive && EE_RAM(u32, a + 4) == 45u && EE_RAM(u32, a + 8) == 0x45u)
