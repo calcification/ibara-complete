@@ -242,6 +242,8 @@ BL_SYM_PATCHES.append((0x001A2C70, 0x8F8391C4, "jal", "bl_s2_burst"))
 # BL's stage-3 boss part 0x10 volley (ps2/hooks/bl_enemy.c bl_s3_volley): `lbu v0,156(s1)` -> jal (its delay slot
 # `move a0,s1` stays), `addiu v0,v0,1` -> `b 0x001A1ED8` (the handler's exit), `sb v0,156(s1)` -> nop.
 BL_SYM_PATCHES.append((0x0019E45C, 0x9222009C, "jal", "bl_s3_volley"))
+# BL's item pass collects with BL's player boxes (ps2/hooks/xtc.c bl_item_boxes): `lw v1,4(v1)` -> jal.
+BL_SYM_PATCHES.append((0x0012A4C4, 0x8C630004, "jal", "bl_item_boxes"))
 
 # The PS2's twelve enemy-shot emitters' refusal gates (`lw v0,$gp-28076`), in the order of bl_enemy.c's
 # noir_fire_gate_0..11, and the word each `j` there takes as its delay slot (the gate branch's slot instruction:

@@ -157,6 +157,26 @@ static void xtc_add(unsigned side, int n)
 
 static inline s32 xabs(s32 v) { return v < 0 ? -v : v; }
 
+/* BL's item pass (0C06F240) takes the player's boxes from the same lists, so it collects with that hit box too; the
+ * PS2's (0x0012A4C4) with the ship's own list, whose first box is wider and on the other side for ships 4-7 (run 1
+ * update 17278: a rank-down item and a rose touched different boxes, so they were collected in another order and the
+ * cap changed the rank). 0x0012A4C4 `lw v1,4(v1)` -> jal here: v1 = BL's list, s0 its first box (the call's delay
+ * slot `addiu s0,v1,4` is overwritten here; the caller then loads the header from v1). */
+const u32 bl_item_boxes_list[9] __attribute__((aligned(4))) = {
+	0x00010000u, 0x00010000u, 0x00020000u, 0u, /* half 1.0 x 1.0 at x + 2.0 */
+	0x200E0000u, 0x00130000u, 0u, 0u,           /* the graze box, 14 x 19 at the centre */
+	0u};
+__asm__(
+	".set push\n.set noreorder\n"
+	".globl bl_item_boxes\n"
+	"bl_item_boxes:\n"
+	"	lui	$3, %hi(bl_item_boxes_list)\n"
+	"	addiu	$3, $3, %lo(bl_item_boxes_list)\n"
+	"	jr	$31\n"
+	"	addiu	$16, $3, 4\n"
+	".set pop\n"
+);
+
 void noir_graze(void)
 {
 	const u32 side = (EE_RAM(u32, 0x00338EA0u) + 1u) & 1u;
