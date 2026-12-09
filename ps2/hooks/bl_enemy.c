@@ -170,6 +170,17 @@ void bl_boss_cancel_frame(void)
 		test_tick = t;
 	}
 #endif
+}
+
+/* The clearing itself runs late in the frame: BL's main loop (0C06C630) runs its cancel-all (0C0BC310) after
+ * every collision pass, the weapon-versus-bullet (0C06EF50) and player-versus-bullet (0C06F240) passes included,
+ * so a bullet hit in the frame the counter is set still scores and sparks (run 1 update 15459: +10 and a type-0x1A
+ * spark in BL). bl_boss_cancel_frame runs inside the PS2's bomb-versus-bullet pass, before those (0x0012A980,
+ * 0x0012A680, 0x0012A430); this runs after them, from the main loop's call of 0x00115620 (0x0012E64C), which it
+ * makes itself. */
+static void bl_cancel_apply(void)
+{
+	u32 i;
 	if (bl_roses_frame) { /* Black Label: each cleared bullet root becomes a small rose */
 		const u32 clearing = bc_left != 0u;
 		bc_left -= clearing;
@@ -186,6 +197,12 @@ void bl_boss_cancel_frame(void)
 		if (EE_RAM(u32, a) & BULLET_CAN_HIT)
 			GAME_CALL2(0x00121FC0u, a, 0u);
 	}
+}
+
+void noir_cancel_late(void)
+{
+	bl_cancel_apply();
+	((void (*)(void))0x00115620u)();
 }
 
 /* BL's twelve enemy-shot emitters (0C0BA480 .. 0C0BC130, the PS2's 0x001221A0 .. 0x001245D0) fire nothing while the

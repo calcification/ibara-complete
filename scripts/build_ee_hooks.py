@@ -233,6 +233,9 @@ BL_SYM_PATCHES.append((0x001A1AD8, 0x0C048848, "jal", "bl_s2_core_fire"))
 # fan, {0, +-30, +-60} (BL 0C189D4C) where the PS2 has {0, +-16, +-32} (0x00205710, shared with another emitter):
 # t1 points at bl_s2_fan instead. Their angles are in the data patch below.
 BL_SYM_PATCHES += [(0x001A3788, 0x3C090020, "hi", "bl_s2_fan"), (0x001A379C, 0x25295710, "lo", "bl_s2_fan")]
+# BL's bullet cancel runs after the collision passes (ps2/hooks/bl_enemy.c noir_cancel_late): the main loop's
+# `jal 0x00115620` after the player-versus-bullet pass calls it, and it calls 0x00115620.
+BL_SYM_PATCHES.append((0x0012E64C, 0x0C045588, "jal", "noir_cancel_late"))
 
 # The PS2's twelve enemy-shot emitters' refusal gates (`lw v0,$gp-28076`), in the order of bl_enemy.c's
 # noir_fire_gate_0..11, and the word each `j` there takes as its delay slot (the gate branch's slot instruction:
