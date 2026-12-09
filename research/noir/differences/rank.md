@@ -204,7 +204,7 @@ speeds do not depend on rank except through these patterns. [read: complete list
 | time creep | yes | no | no | no (done) |
 | per shot / pod shot | yes | no | no | no (done) |
 | bomb use | yes | no | no | no (done) |
-| harder clamp to 0 | no | yes | **yes** | **no** |
+| harder clamp to 0 | no | yes | **yes** | **yes** (format 1015) |
 | death / continue | — | — | no change | — (KURO keeps Arcade's continue? [unknown]) |
 | enemy HP from rank | yes | stage | stage | stage (done) |
 | fire timer | raw rank | raw | **eff (stage bias)** | eff (done) |
@@ -223,7 +223,7 @@ speeds do not depend on rank except through these patterns. [read: complete list
 
 | feature | BL | Noir now | gap | priority | where to implement |
 |---|---|---|---|---|---|
-| Harder clamp to 0 | `0C071C90`: d ≥ rank → rank = 0 | PS2 Arcade path of `0x00129DF0`: no write | missing | **high** (replay sync; hadou/medal bursts; rank-0 XTC +110, bar flash, 300 rose units) | KURO patch of the underflow branch in `0x00129DF0` to take Arrange's store-0 path (as `arr_rank_up`) |
+| Harder clamp to 0 | `0C071C90`: d ≥ rank → rank = 0 | done (format 1015): KURO `li v1,1` at 0x00129E0C takes Arrange's store-0 path (run 1 update 5100) | done | **high** (replay sync; hadou/medal bursts; rank-0 XTC +110, bar flash, 300 rose units) | KURO patch of the underflow branch in `0x00129DF0` to take Arrange's store-0 path (as `arr_rank_up`) |
 | Start rank / cap | rank = cap = `0xFFFFFF` at game start (`0C06D6E0`), difficulty not used | probably PS2 Arcade init (`0xD00000` at default) [unknown] | likely wrong | **high** | game_start.c / kuro.c: at KURO game start write `0x00338EB4` and the cap (`$gp-0x6E44`) = `0xFFFFFF`; zero the creep step |
 | Full-bomb item (type 5) | −0x400000 every pickup (`0C07E4C0`) | PS2 type-5 handler `0x0012F570`, Arcade amount | wrong amount | high | KURO word table: the amount literal / branch in `0x0012F570` |
 | Boss part kill while gauge state 3 | −0x100000 per part (11 sites) | none (PS2 calls are Arrange-only or absent) | missing | high | per-boss death handlers (PS2 death table `0x00205D30`), or a frame hook like `bl_boss_cancel_frame` keyed by (stage, type, subtype) |
