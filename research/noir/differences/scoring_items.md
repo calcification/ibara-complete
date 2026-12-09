@@ -178,11 +178,13 @@ Shared motion routine 0C07C160 [read]. The arcade routine is 0C06AE80; Arrange's
   - 1–9 = 10M..90M, every (flag table 0C172C18 = 1)
   - 10–18 = 10M..90M, once (step 1e9)
 - Default setting: [unknown]. Same structure as arcade [read].
-- Noir: Arcade's path gave Arcade's EXTEND setting (1M, then every 2M), so run 1's PS2 had an extend at 1M and two
-  lives left at its second death (update 16498), where BL had none and its death drop (0C075C00) added items 4 and 5
-  again. Now the player set-up (options.c arr_rules_apply) takes Arrange's fixed branches in Noir: first at
-  10,000,000, then every 10,000,000. BL's +0x294 read 10,000,000 at 2,014,110 points in run 1 [read], so its
-  default is 10M every (or 10M once: run 1 never reaches it).
+- Noir: two sources of Arcade's 1,000,000 had to go. A converted replay's start state (tools/mame_to_replay.py)
+  came from a PS2 template recording, whose set-up had read Arcade's EXTEND (1M); playback writes it over the player
+  at the game's start (rpl.c), so run 1's PS2 had an extend at 1M and two lives at its second death (update
+  16498), where BL had none and its death drop (0C075C00) added items 4 and 5 again. The converter now takes BL's
+  own lives and next extend (+0x294, 10,000,000 at run 1's start) [read]. For live play, Arcade's extend loader
+  0x0013E290 answers 10M first and 10M every in Noir (KURO table, build_ee_hooks.py). BL's default is 10M every
+  or 10M once: run 1 never reaches it.
 
 ## 11. Score cap
 - BL clamps both players' scores to 999,999,999 every frame (0C06CA50, called from 0C06C630). The high-score check uses the same limit (0C06591C). [read]
@@ -219,6 +221,6 @@ Shared motion routine 0C07C160 [read]. The arcade routine is 0C06AE80; Arrange's
 | Medal ladder, values, award sounds | same as arcade | arcade | done | — | — |
 | XTC graze score and cap | +10/+110, cap 39996 | xtc.c | done | — | — |
 | Score cap 999,999,999 | per-frame clamp | KURO 0x0012E488 | done | — | — |
-| Extends | table 0C172BCC, max lives 5 | Arrange's 10M branches (options.c) | done (run 1: 10M first) | low | — |
+| Extends | table 0C172BCC, max lives 5 | 0x0013E290 answers 10M; start state from BL | done (run 1: 10M first) | low | — |
 | Stage-end / boss bonus | none apart from the rose shower | — | none | — | — |
 | Kill scoring | not analysed | — | [unknown] | — | follow-up |
