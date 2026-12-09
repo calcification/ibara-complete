@@ -142,6 +142,9 @@ def export_one(name: str, data: bytes, out_dir: Path, check: bool = True):
                  f"fighter {h[13]} {h[14]}", f"updates {len(fields)}",
                  # each player's ship word at the start (side * 4 + type; 0 for an absent player): arcade_sync.lua
                  # holds that type's buttons at Start, as the arcade picks it (ps2/hooks/arcade_ship.c)
+                 # both players' start positions (P1 x y P2 x y; an absent player's are 0)
+                 "xyboth " + " ".join(str(v) for p in range(2)
+                                      for v in struct.unpack_from("<2I", data, PLAYERS0 + p * PLAYER_STRIDE + 0x10)),
                  "ship " + " ".join(str(struct.unpack_from("<I", data, PLAYERS0 + p * PLAYER_STRIDE + 4)[0])
                                     for p in range(2))]
         lines += [f"check {c['update']} {c['score']}" for c in checks]

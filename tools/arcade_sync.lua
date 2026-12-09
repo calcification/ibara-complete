@@ -221,12 +221,12 @@ end
 local refresh, phase, base, last, opening = 0, "boot", nil, nil, false
 local gap, gap_from, gap_next, coin_at = nil, 0, 0, nil
 -- the updates whose recorded word presses Start (0x200, after a word without it), per side: joins are among them
-local presses = {{}, {}}
+local start_presses = {{}, {}}
 do
   local at, was = 0, {0, 0}
   for _, r in ipairs(runs) do
     for p = 1, 2 do
-      if r[p + 1] & 0x200 ~= 0 and was[p] == 0 then presses[p][at] = true end
+      if r[p + 1] & 0x200 ~= 0 and was[p] == 0 then start_presses[p][at] = true end
       was[p] = r[p + 1] & 0x200
     end
     at = at + r[1]
@@ -239,6 +239,7 @@ local function gap_frame()
   -- the PS2 takes a continue's Start a frame after the arcade (rpl.c format 44): its gap holds one frame more, so the
   -- next update's words come on the gap's last frame
   local off, at = refresh - gap_from + 1, 0
+  if off == 5 then coin_at = refresh end  -- still no update: a continue screen, which takes a credit
   for _, r in ipairs(gap) do
     if off < at + r[1] then set_word(1, r[2]); set_word(2, r[3]); return end
     at = at + r[1]
@@ -369,12 +370,19 @@ end)
 frame = function()
   refresh = refresh + 1
   if refresh == COIN_AT then COIN:set_value(1); held[3] = 1 elseif refresh == COIN_AT + 8 then COIN:clear_value(); held[3] = 0 end
+  -- a game both players start (replay_inputs.py "ship": both words set): a second coin, the other side's Start
+  local other = 3 - start_side
+  local both = cfg.ship and cfg.ship[other] ~= 0
+  if both and refresh == COIN_AT + 20 then COIN:set_value(1) elseif both and refresh == COIN_AT + 28 then COIN:clear_value() end
   if refresh == COIN_AT + 56 and cfg.ship then  -- the start ship's buttons, held over the Start press (arcade_ship.c):
     -- type A none, B shot, C bomb, D shot + bomb
     set_word(start_side, ({0, 0x10, 0x20, 0x30})[(cfg.ship[start_side] & 3) + 1])
-  elseif refresh == COIN_AT + 72 and cfg.ship then set_word(start_side, 0) end
+    if both then set_word(other, ({0, 0x10, 0x20, 0x30})[(cfg.ship[other] & 3) + 1]) end
+  elseif refresh == COIN_AT + 72 and cfg.ship then set_word(start_side, 0); if both then set_word(other, 0) end end
   if refresh == COIN_AT + 60 then START[start_side]:set_value(1); held[start_side] = held[start_side] | 0x200
   elseif refresh == COIN_AT + 68 then START[start_side]:clear_value(); held[start_side] = held[start_side] & ~0x200 end
+  if both and refresh == (tonumber(os.getenv("JOIN2_AT")) or COIN_AT + 64) then START[other]:set_value(1)
+  elseif both and refresh == (tonumber(os.getenv("JOIN2_AT")) or COIN_AT + 64) + 8 then START[other]:clear_value() end
   if phase == "boot" and stage_entry and not warped and refresh > COIN_AT + 60 then
     warped = stage_entry.warp()
     assert(warped or refresh < COIN_AT + 600, "native later-stage selector was not reached")
@@ -396,6 +404,11 @@ frame = function()
       -- rapid-fire timers; PS2 0x0013B380, arcade 0x0C062424)
       if cfg.fire0 then for i = 1, 7 do sp:write_u8(sampled_player + 599 + i, cfg.fire0[i]) end end
       sp:write_u32(sampled_player + 0x10, cfg.xy0[1]); sp:write_u32(sampled_player + 0x14, cfg.xy0[2])
+      if cfg.xyboth and cfg.ship and cfg.ship[3 - start_side] ~= 0 then  -- a two-player start: the other one too
+        local o = 3 - start_side
+        sp:write_u32(P1 + (o - 1) * STRIDE + 0x10, cfg.xyboth[2 * o - 1])
+        sp:write_u32(P1 + (o - 1) * STRIDE + 0x14, cfg.xyboth[2 * o])
+      end
     end
     if CLEAR_FREE then  -- free enemy slots as the PS2 has them at Stage 1: all zero
       for k = 0, 191 do
@@ -461,8 +474,9 @@ frame = function()
   align_rank(n)
   loader_barriers(n)
   local a, b = input_at(n); set_word(1, a); set_word(2, b)
-  if gaps[n + 1] then gap, gap_from, gap_next = gaps[n + 1], refresh + 1, n + 1; coin_at = refresh + 4 end
+  if gap and n >= gap_next then gap = nil end  -- the arcade did not stop: a PS2-only hold (disc loading), not a continue
+  if gaps[n + 1] then gap, gap_from, gap_next = gaps[n + 1], refresh + 1, n + 1 end
   for p = 1, 2 do  -- a join: a side not playing (record +0x00 bit 31 clear) presses Start soon
-    if presses[p][n + JOIN_LEAD] and sp:read_u32(P1 + (p - 1) * STRIDE) & 0x80000000 == 0 then coin_at = refresh + 1 end
+    if start_presses[p][n + JOIN_LEAD] and sp:read_u32(P1 + (p - 1) * STRIDE) & 0x80000000 == 0 then coin_at = refresh + 1 end
   end
 end

@@ -533,3 +533,26 @@ the arcade run's own at all 13,202 and 22,630 updates except the continue update
 Not covered yet, for a live PS2 recording: its start state. START_ROWS comes from an arcade run; a PS2 recording
 starts from the PS2's own (RNG ARCADE's boot residue from the ROM, its seed and rank: INJECT writes those, not the
 residue). And a two-player join has not been seen in either direction.
+
+## Run 8: the user's first two-player game, recorded on the PS2 (2026-12-09)
+
+A PS2 Arcade recording (format 61, 16,845 updates, score 188,462): both players type A; player 2 pressed Start in
+the Stage 1 opening. The user: P2 loaded in and was there; after the first long load P2 disappeared; Start then
+paused the game (perhaps more than once); then P2 reappeared. P2's bomb slowdown in Stage 1 is worth a look.
+
+What the recording shows:
+- P2's start record holds the boot residue's position (+0x10 / +0x14 = 0x71010009 / 0x00090009) with its entry
+  counter at 1: rng_arcade_enemy_residue wrote the boot's P2 position over a player who had joined, so the ship
+  vanished at Stage 1's start. Fixed: the write skips a P2 whose +0x00 bit 31 is set. A replay's start state
+  overwrites both records after it, so playback is unchanged (no format change).
+- The recording starts at stage tick 550, where the arcade (MAME, both players starting) and every one-player PS2
+  recording start at 320: the opening ran 230 ticks longer on the PS2 with the join's load. Not fixed yet.
+- Five gaps of 30+ frames without an update: entries 6 and 88 (the pauses, P2's Start on a live player) and 4,686,
+  8,460, 15,345. Start presses in play: side 2 at 6,379 and 10,696, side 1 at 7,155 and 13,150 (rejoins).
+- In MAME (arcade_sync, both players started) the run parts at once (update 512: score 13,550 against the PS2's 210),
+  as expected from the different start. The recording cannot check MAME playback until the PS2's start matches.
+
+arcade_sync.lua for two-player games: both players start (a second coin, the other side's Start with its ship's
+buttons; JOIN2_AT sets the refresh), INJECT writes the other player's position too (replay_inputs.py "xyboth"), and
+a recorded gap is fed as a continue screen only once the arcade has stopped (a coin after 5 refreshes without an
+update; an update during the gap ends it: a PS2 pause or disc hold, which the arcade does not have).
