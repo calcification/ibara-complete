@@ -66,3 +66,49 @@ __asm__(
 	"	nop\n"
 	".size pod_mode_entry, . - pod_mode_entry\n"
 	".set pop\n");
+
+/* BL shot input (BL 0C0734D0, research/noir run 1, update 140): replaces the PS2 shooter 0x0013B2F0 in KURO (a `j`
+ * at its entry). BL fires one volley on a press of A (or each frame C is held, while A has been held under 8 frames)
+ * when its cooldown is 0, and then sets the cooldown to 2; the cooldown counts down only while A has been held under 8
+ * frames. Held 8 frames, A fires every second frame. The PS2's Arcade shooter fires a burst every frame for 10 frames
+ * and its Arrange one at the burst interval +0x262 until 8 frames; neither matches. State as BL keeps it, in the PS2's
+ * own fields where the Arrange path has them: held frames 0..8 in $gp-28068 (BL's +0x270, also read by the shot
+ * spawner, the slow-down while firing and pod_mode_entry; one counter for both sides, as the PS2's), the cooldown in
+ * +0x260 (BL's +0x262) and the auto-fire count in +0x261 (BL's). C is bit 0x80 of the PS2 input word (Noir replays,
+ * tools/mame_to_replay.py: BL's C 0x40 -> 0x80, D 0x80 -> the weapon change 0x40). */
+#define HELD_FRAMES 0x00338F4Cu /* $gp-28068 */
+extern u32 sel_active __attribute__((weak));
+void noir_shot_input(s32 side)
+{
+	const u32 rec = PS2_PLAYER_BASE + (u32)(side & 1) * PS2_PLAYER_STRIDE;
+	const u32 held = EE_RAM(u16, rec + 0x24Cu), pressed = EE_RAM(u16, rec + 0x24Eu);
+	u32 n = EE_RAM(u32, HELD_FRAMES);
+	EE_RAM(u8, rec + 0x25Fu) = 0;
+	if (&sel_active && sel_active)
+		return;
+	if (held & 0x10u) {
+		if (n <= 7u)
+			EE_RAM(u32, HELD_FRAMES) = ++n;
+	} else
+		EE_RAM(u32, HELD_FRAMES) = n = 0;
+	if (n <= 7u && EE_RAM(u8, rec + 0x260u))
+		EE_RAM(u8, rec + 0x260u)--;
+	if ((pressed & 0x10u) || ((held & 0x80u) && n <= 7u)) {
+		if (!EE_RAM(u8, rec + 0x260u)) {
+			EE_RAM(u8, rec + 0x25Fu) = 1;
+			((void (*)(s32))0x0013ACC0u)(side);
+			EE_RAM(u8, rec + 0x261u) = 0;
+			EE_RAM(u8, rec + 0x260u) = 2;
+		}
+		return;
+	}
+	if (n == 8u && (held & 0x10u)) {
+		const u8 k = (u8)(EE_RAM(u8, rec + 0x261u) + 1u);
+		EE_RAM(u8, rec + 0x261u) = k;
+		if (k > 1u) {
+			EE_RAM(u8, rec + 0x25Fu) = 1;
+			((void (*)(s32))0x0013ACC0u)(side);
+			EE_RAM(u8, rec + 0x261u) = 0;
+		}
+	}
+}

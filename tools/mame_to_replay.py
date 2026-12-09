@@ -39,7 +39,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from mc_read import Card, ecc  # noqa: E402
 from replay_check import MAGIC, adler  # noqa: E402
 
-FORMAT = 1001  # this branch's formats (research/phase56/HANDOFF.md); the header layout is format 61's
+FORMAT = 1002  # this branch's formats (research/phase56/HANDOFF.md); the header layout is format 61's
 FIELDS = 19
 CHECK_EVERY = 512
 # struct rpl_head offsets
@@ -155,6 +155,20 @@ def pad_blocks(rows, kept=None):
                 count[b] = -1
         out.append((cur, cur & ~prev & 0xFFFF, rep))
         prev = cur
+    return out
+
+
+def noir_words(b: bytes) -> list:
+    """Black Label's input words +0x24C..+0x253 (tools/mame_record_bl.lua v2) as the PS2's: A 0x10 shot and B 0x20 bomb
+    as they are, D 0x80 to the weapon change 0x40 (Arrange's), C 0x40 (full auto) to 0x80 (ps2/hooks/bl_player.c
+    noir_shot_input)"""
+    if len(b) != 8:
+        raise SystemExit("a Black Label log before mame_record_bl.lua v2 (input bytes, not words): record it again "
+                         "from its .inp")
+    out = []
+    for k in range(4):
+        v = int.from_bytes(b[2 * k:2 * k + 2], "big")
+        out.append((v & ~0xC0 & 0xFFFF) | (0x80 if v & 0x40 else 0) | (0x40 if v & 0x80 else 0))
     return out
 
 
@@ -309,12 +323,12 @@ def convert(rows, template: bytes, limit=None, gate_calls=None, textures=None, p
                  and rows[i]["tick"] != rows[i - 1]["tick"])
     start = rows[first - 1]  # the state at the start of the first Stage 1 update
     updates = [i for i in range(first, len(rows)) if rows[i]["tick"] != rows[i - 1]["tick"]]
+    nxt = updates[1:] + [len(rows)]  # before the limit: a cut run's last update owns only its own frames
     if limit:
         updates = updates[:limit]
     tex_events = None if textures is None else texture_events(textures, updates)
     s = Stream()
     rank_prev, last = start["rank"], first - 1
-    nxt = updates[1:] + [len(rows)]
     for u, i in enumerate(updates):
         before = rows[i - 1]
         gates = []
@@ -332,8 +346,12 @@ def convert(rows, template: bytes, limit=None, gate_calls=None, textures=None, p
         check = None
         if u and u % CHECK_EVERY == 0:
             check = (before["score"], before["seed"], before["scene"] << 24 | (before["tick"] & 0xFFFFFF))
-        b = rows[i]["in1"] if kept[i] else bytes(x & 0x7F for x in rows[i]["in1"])
-        f = [*blocks[i], 0, 0, 0, word(b[0]), word(b[1]), word(b[2]), word(b[3]), word(b[0]), 0, 0, 0, 0, 0]
+        if noir:  # Black Label's four 16-bit words (held, pressed, held on, released), as the PS2's
+            w = noir_words(rows[i]["in1"])
+            f = [*blocks[i], 0, 0, 0, *w, w[0], 0, 0, 0, 0, 0]
+        else:
+            b = rows[i]["in1"] if kept[i] else bytes(x & 0x7F for x in rows[i]["in1"])
+            f = [*blocks[i], 0, 0, 0, word(b[0]), word(b[1]), word(b[2]), word(b[3]), word(b[0]), 0, 0, 0, 0, 0]
         delta = (before["rank"] - rank_prev) & 0xFFFFFFFF
         f += [delta & 0xFFFF, delta >> 16, 0]
         rank_prev = before["rank"]
@@ -527,8 +545,8 @@ def main() -> int:
     noir = run_set(a.run) == "ibarablk"
     if noir:
         print("a Black Label run (tools/mame_record_bl.lua): a Noir replay")
-        if a.ibara_rom or a.gates or a.textures:
-            raise SystemExit("--ibara-rom, --gates and --textures are for ibara runs only (so far)")
+        if a.ibara_rom or a.textures:
+            raise SystemExit("--ibara-rom and --textures are for ibara runs only (so far)")
     rows = read_run(a.run)
     card = bytearray(a.template.read_bytes())
     c = Card(bytes(card))

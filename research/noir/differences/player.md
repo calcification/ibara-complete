@@ -21,8 +21,7 @@ BL 0C073260 (arcade 0C0621D0) [read]:
 - Clamps: x from 0x100000 to 0x1300000; y relative to the camera 0C3C4048.
 - **New in BL:** +0x271 is a slow-down counter. While the shot is held (+0x270 == 8) it counts up to 4, otherwise it counts down to 0. Speed is multiplied by (1 − n/10), so the ship slows to 60% within 4 frames of auto-fire starting and recovers over 4 frames after release. The arcade has no such slowdown.
 - Arrange: arr_move has no slowdown [inferred from the record list; not re-read].
-- Noir: no hook. The held "boost to 13.5 px/frame when held = 8" in phase16 is the *shot* speed, not the ship. No slowdown is found in bl_player.c, bl_ship.c or the KURO table. [inferred]
-- GAP: **missing**. Ship position drifts whenever auto-fire is used, so this matters for sync. Implement in the PS2 move routine (the equivalent of arr_move) as a per-side counter in a spare record byte.
+- Noir: **done** (run 1, updates 148-600 match in x and y). The PS2 move routine 0x0013B510 has the same rule on its Arrange path (counter $gp-28064 from the held-frame counter $gp-28068, which noir_shot_input keeps; the same rounding as BL). KURO words: 0x0013B548 (take the Arrange path); the diagonals' angle 0x30 + 0x10 × Arrange flag (×0.83, ibara's) → 0x40 (×0.707, BL's 0C069B20(0x40)) at 0x0013B690/724/7B8/848 and 0x0013B6E8/77C/80C/89C. rng_arcade.c's ibara-only "Left step at full speed" stays off in Noir: BL's Left step 0C073190 moves by its argument, the slowed speed.
 - Start y: BL 469 vs PS2 480 (research/noir run 0). **wrong**, high.
 
 ## 3. Shot input, fire rate, shot cap
@@ -208,7 +207,7 @@ Noir xtc.c:
 |---|---|---|---|---|---|
 | Retail graze score | none outside XTC; enemy contact 0 pts | +10 at 0x0012A92C and 0x0012ABD8 still active | wrong | high | build_ee_hooks.py bl_mode: nop both adds |
 | XTC side parity | (tick+1)&1 from 0C2380B2 | own toggle in xtc.c | wrong | high | xtc.c xtc_frame: derive side from game tick |
-| Ship slowdown while auto-firing | +0x271 ramp 0..4, speed × (1−n/10) | none found | missing | high | PS2 move routine (arr_move equivalent), bl_player.c |
+| Ship slowdown while auto-firing | +0x271 ramp 0..4, speed × (1−n/10); diagonals ×0.707 | Arrange path of 0x0013B510 via KURO | done | — | — |
 | Shot slot cap | 16 tapping, 32 held, 10 in 2P | 32 always (0x0013AD14) | wrong | high | hook at 0x0013AD14: choose cap by held counter |
 | Pod formation per weapon | 0C17F51B via 0C077140 | table in bl_player.c compiled out | missing | high | enable BL_POD_FORMATION; check values with a BL RAM dump |
 | Pod fire volume (homing, 5-way) | reference | −19.7% / −11.9% | wrong | high | pod slot residence and spark slots (phase40/41) |

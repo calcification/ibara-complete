@@ -14,8 +14,9 @@
 --   scene, tick  the stage byte 0x0C3C4170 (2..7 Stages 1-6) and the gameplay tick 0x0C2380B0
 --   seed, rank   0x0C207578, 0x0C297A3C (hex): each update's checks for the playback
 --   score1/2     both players' scores (+0x290; the records are 0x2A0 apart from 0x0C29D1D8)
---   in1, in2     each player's input bytes as the game computed them on its last pass, +0x24C..+0x24F (held, pressed,
---                held on, released; hex, one byte each)
+--   in1, in2     each player's input words as the game computed them on its last pass, +0x24C..+0x253 (held, pressed,
+--                held on, released; hex, four 16-bit words: Black Label widened Ibara's bytes for its four buttons,
+--                0x10 A, 0x20 B, 0x40 C, 0x80 D). Logs before v2 held +0x24C..+0x24F only (held and pressed).
 --   portC/D/L    the raw input ports (coin and start, player 1, player 2; hex), what the cabinet sent
 --   frames       the game's frame counter 0x0C2B039C (its main loop's passes since boot)
 --   select       the ship select screen's flag 0x0C3C86AC (nonzero while it is open; hex)
@@ -37,7 +38,7 @@ local P1, STRIDE, SCORE, INPUT, FIGHTER = 0x0C29D1D8, 0x2A0, 0x290, 0x24C, 0x04
 
 local path = os.getenv("IBARA_REC") or os.date("ibarablk_run_%Y%m%d_%H%M%S.txt")
 local out = assert(io.open(path, "w"))
-out:write(string.format("# ibarablk mame_record v1\n# mame %s\n# set %s\n", emu.app_version(), emu.romname()))
+out:write(string.format("# ibarablk mame_record v2\n# mame %s\n# set %s\n", emu.app_version(), emu.romname()))
 local names = {}
 for tag in pairs(ports) do names[#names + 1] = tag end
 table.sort(names)
@@ -58,7 +59,7 @@ emu.register_frame_done(function()
   end
   out:write(string.format("%d %d %d %08x %d %d %x %s %s %x %x %x %d %x %d %d\n", frame, sp:read_u8(SCENE),
     sp:read_u32(TICK), sp:read_u32(SEED), sp:read_u32(P1 + SCORE), sp:read_u32(P1 + STRIDE + SCORE), sp:read_u32(RANK),
-    bytes_at(P1 + INPUT, 4), bytes_at(P1 + STRIDE + INPUT, 4), port(":PORT_C"), port(":PORT_D"), port(":PORT_L"),
+    bytes_at(P1 + INPUT, 8), bytes_at(P1 + STRIDE + INPUT, 8), port(":PORT_C"), port(":PORT_D"), port(":PORT_L"),
     sp:read_u32(FRAMES), sp:read_u32(SELECT), sp:read_u32(P1 + FIGHTER), sp:read_u32(P1 + STRIDE + FIGHTER)))
   frame = frame + 1
   if frame % 600 == 0 then out:flush() end

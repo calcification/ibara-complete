@@ -339,6 +339,16 @@ HOOKS = {
         # the gameplay seed) runs in Arcade; Arrange skips it with BULLET DESIGN COLOR. KURO: 0x00124E40
         # `beqz v1,0x00124FC4` (Arrange flag clear) -> `b 0x00125214` (the update's exit; the delay slot is a nop).
         + [(0x00124E40, 0x10600060, 0x100000F4)]
+        # BL slows the ship while it auto-fires (BL's +0x271, research/noir/differences/player.md): with A held 8
+        # frames a counter climbs to 4 (down to 0 after), and the speed loses n tenths. The PS2's move routine
+        # 0x0013B500 has the same rule on its Arrange path ($gp-28064, from the held-frame counter $gp-28068 that
+        # noir_shot_input keeps): 0x0013B548 `beqz v1,0x0013B5E4` (Arrange flag clear) -> nop.
+        + [(0x0013B548, 0x10600026, 0x00000000)]
+        # Diagonals: BL scales each axis by its sine table at 0x40 of 512 (0C069B20(0x40, speed), x0.707); the PS2's
+        # cases take angle 0x30 + 0x10 * Arrange flag (x0.83 in Arcade, ibara's). KURO: the four `sll v0,v1,4` (v1 the
+        # Arrange flag) -> `li v0,0x10` and the four `lw a2,$gp-28076` -> `li a2,1`.
+        + [(a, 0x00031100, 0x24020010) for a in (0x0013B690, 0x0013B724, 0x0013B7B8, 0x0013B848)]
+        + [(a, 0x8F869254, 0x24060001) for a in (0x0013B6E8, 0x0013B77C, 0x0013B80C, 0x0013B89C)]
         # BL rose rank: easier(table[level] << 11) (0x0012F70C sll a0,v0,10 -> 11; the table is BL_SYM_PATCHES').
         + [(0x0012F70C, 0x00022280, 0x000222C0)]
         # BL item rank (BL handlers 0C07CEC0 / 0C07D100 / 0C07E250 / 0C07E350 for item types 0 / 1 / 4 / 6): no rank
@@ -365,7 +375,8 @@ HOOKS = {
         # row (0x001CA080 bnez -> nop: the index-0 exit, state 6, row 8). Both key tables index 0x004E4FD0 / 0x004E5010
         # + index * 32 (players 1 / 2); the reset defaults come from 0x00213520 (Arrange's) for index 1.
         + [(0x001C9A94, 0x14620003, 0x00000000), (0x001CA080, 0x14400006, 0x00000000)],
-        "jumps": [(0x00122120, 0x8C820000, "bl_fire_timer")],
+        # BL shot input (research/noir, ps2/hooks/bl_player.c noir_shot_input): `j` at the PS2 shooter's entry.
+        "jumps": [(0x00122120, 0x8C820000, "bl_fire_timer"), (0x0013B2F0, 0x27BDFFE0, "noir_shot_input")],
         "sym_patches": RANK_OPTION_PATCHES + PRACTICE_MODE_PATCHES + BL_SYM_PATCHES,
     },
     "video": {

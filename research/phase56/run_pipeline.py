@@ -64,7 +64,7 @@ def mame_base(a, nv):
 
 def stage_arcade(a):
     w = a.work
-    outs = [w / "arc_rows.txt"] + ([] if a.noir else [w / "gates.txt", w / "textures.txt"])
+    outs = [w / "arc_rows.txt", w / "gates.txt"] + ([] if a.noir else [w / "textures.txt"])
     if all(p.exists() and p.stat().st_size for p in outs):
         print("arcade: done already")
         return
@@ -87,7 +87,7 @@ def stage_arcade(a):
             ("gates", ROOT / "research/phase56/mame_gates.lua", {"GATES": str(w / "gates.txt")},
              ["-debug", "-debugger", "none"]),
             ("textures", ROOT / "research/phase56/mame_textures.lua", {"QOUT": str(w / "textures.txt")}, []))
-            if not (a.noir and x[0] != "rows")):
+            if not (a.noir and x[0] == "textures")):
         nv = w / f"nv_{name}"  # each playback starts from its own copy: MAME writes the NVRAM back at exit
         shutil.rmtree(nv, ignore_errors=True)
         shutil.copytree(nv0, nv)
@@ -108,8 +108,9 @@ def stage_card(a):
         print("card: done already")
         return
     cmd = [PY, ROOT / "tools/mame_to_replay.py", a.run, a.template, out]
-    if not a.noir:  # Black Label: no gate, texture or residue data yet (research/noir)
-        cmd += ["--gates", a.work / "gates.txt", "--textures", a.work / "textures.txt", "--ibara-rom", a.ibara_rom]
+    cmd += ["--gates", a.work / "gates.txt"]
+    if not a.noir:  # Black Label: no texture or residue data yet (research/noir)
+        cmd += ["--textures", a.work / "textures.txt", "--ibara-rom", a.ibara_rom]
     if a.updates:
         cmd += ["--updates", a.updates]
     if a.frames0 is not None:
@@ -156,7 +157,7 @@ def stage_ps2(a):
         raise SystemExit(f"ps2: the replay left no savestate (see {w / 'ps2.log'})")
     states = sorted((w / "play").glob(f"{letter}0_*.p2s")) + [w / f"play/{letter}0.p2s"]
     version = int(next(l for l in (ROOT / "tools/mame_to_replay.py").read_text().splitlines()
-                       if l.startswith("FORMAT = ")).split("=")[1])
+                       if l.startswith("FORMAT = ")).split("=")[1].split("#")[0])
     if run([PY, ROOT / "research/phase55/run_export.py", w / "x", *states, "--recorded-version", version],
            log=w / "export.log").returncode or not (w / "x/run/ps2.txt").stat().st_size:
         raise SystemExit(f"ps2: the export is empty (a disc without RPL_XTRACE_LOADER?): see {w / 'export.log'}")

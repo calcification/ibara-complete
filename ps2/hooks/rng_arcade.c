@@ -1420,8 +1420,9 @@ void rng_arcade_frame(void)
 			}
 		}
 	}
-	{ /* the Left step at full speed */
-		const u32 *want = on ? left_arcade : left_port;
+	{ /* the Left step at full speed (ibara only: BL's Left step 0x0C073190 moves by its argument, the speed after the
+	   * shot slowdown, like the port's) */
+		const u32 *want = on && !kuro_on ? left_arcade : left_port;
 		const u32 *other = want == left_arcade ? left_port : left_arcade;
 		u32 i, is_other = 1;
 		for (i = 0; i < 8u; i++)
