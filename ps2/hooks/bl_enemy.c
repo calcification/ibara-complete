@@ -67,13 +67,19 @@ static const u8 bc_trig[][4] = { /* stage byte (2 = stage 1), type, subtype, HOL
  * fire timer with factor 0x14 and base 10; the PS2 uses factor 0x5A, with no hold-off. MAME, run 1: the counter
  * is set at frame 16866 and reaches 0 at 17698, and the core first fires its timer at 17699. On the PS2 the core's
  * counter ran from update 13709 and it fired 3 bullets at 14443 that BL never fired. Behaviour written from those
- * traces. The hold-off is armed by bl_boss_cancel_frame when the core appears. */
+ * traces. The hold-off is armed by the core's first update (bl_boss_cancel_frame notes when no core is alive; it
+ * runs after the handlers, so arming it there came an update late). */
 #define S2_CORE_HOLD 0x340u
 static u32 s2_hold;
+static u32 s2_fresh = 1u; /* no core alive at the last scan: the next call is the core's first update */
 
 u32 bl_s2_core_fire(u32 part, u32 factor, u32 base)
 {
 	(void)factor;
+	if (s2_fresh) { /* BL sets the counter at the spawn; the core's first update already counts it down */
+		s2_fresh = 0;
+		s2_hold = S2_CORE_HOLD;
+	}
 	if (s2_hold) {
 		if (EE_RAM(u32, part) & 0x100u)
 			s2_hold--;
@@ -104,6 +110,7 @@ void bl_enemy_reset(void)
 	bc_left = 0;
 	bc_arm = 0;
 	s2_hold = 0;
+	s2_fresh = 1u;
 	if (bl_roses_reset)
 		bl_roses_reset();
 }
@@ -111,7 +118,7 @@ void bl_enemy_reset(void)
 void bl_boss_cancel_frame(void)
 {
 	const u32 stage = EE_RAM(u8, PS2_STAGE_COUNT);
-	u32 i, k;
+	u32 i, k, core = 0;
 	if (bc_arm)
 		bc_left = 16u;
 	bc_arm = 0;
@@ -139,12 +146,14 @@ void bl_boss_cancel_frame(void)
 					bc_arm = 1u;
 			}
 		}
-		if (alive && !bc_live[i] && stage == 3u && EE_RAM(u32, a + 4) == 45u && EE_RAM(u32, a + 8) == 0x45u)
-			s2_hold = S2_CORE_HOLD;
+		if (alive && EE_RAM(u32, a + 4) == 45u && EE_RAM(u32, a + 8) == 0x45u)
+			core = 1u;
 		bc_hp[i] = alive ? (u16)hp : 0u;
 		bc_cyc[i] = (u8)cyc;
 		bc_live[i] = alive != 0u;
 	}
+	if (!core)
+		s2_fresh = 1u;
 #ifdef ROSE_POPUP_TEST /* TEST BUILDS ONLY: a clear every 300 stage 1 ticks from 1200, for the popup check */
 	{
 		static u32 test_tick;
