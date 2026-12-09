@@ -149,6 +149,9 @@ static void xtc_add(unsigned side, int n)
  *     its +0x44 angle) and counts a graze (xtc_add: +10, +110 at rank 0, the counter, sound 89);
  *   - any other box is a hit: 0x00121FC0 (bullet, 0: BL's 0C0BC240 third argument, the PS2's Arrange value), and
  *     unless the player's +0x27A is set, 0x00139750(side) and the pass ends.
+ * The player's hit box is BL's (0C17E12C's lists, the same for every ship and frame): half 1.0 x 1.0 at x + 2.0; the
+ * PS2's lists have half 2.0 x 1.0 at x + 2.0 (ships 0-3) or x - 2.0 (ships 4-7) (run 1 update 4587: a bullet 0.95 from
+ * the PS2's box, 4.95 from BL's). The graze box (14 x 19 at the centre) is the same in both.
  * xtc_test_player's own graze test stays out of Noir. */
 #define HELD_FRAMES 0x00338F4Cu /* $gp-28068, BL's +0x270 (bl_player.c) */
 
@@ -166,7 +169,13 @@ void noir_graze(void)
 	const u32 held = EE_RAM(u32, HELD_FRAMES);
 	for (u32 w; (w = *box++) != 0; box += 3) {
 		u32 h = box[0];
-		const s32 cx = EE_RAM(s32, rec + 0x10u) + (s32)box[1], cy = EE_RAM(s32, rec + 0x14u) + (s32)box[2];
+		s32 cx = EE_RAM(s32, rec + 0x10u) + (s32)box[1], cy = EE_RAM(s32, rec + 0x14u) + (s32)box[2];
+		if (!(w & 0x20000000u)) { /* BL's hit box, every ship: half 1.0 x 1.0 at x + 2.0 (the PS2's: 2.0 x 1.0 at x -/+ 2.0) */
+			w = 0x10000u;
+			h = 0x10000u;
+			cx = EE_RAM(s32, rec + 0x10u) + 0x20000;
+			cy = EE_RAM(s32, rec + 0x14u);
+		}
 		if (w & 0x20000000u) {
 			if (held <= 4u || !EE_RAM(u8, rec + PS2_PLAYER_POD_COUNT))
 				continue;

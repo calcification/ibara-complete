@@ -101,6 +101,7 @@ Rank values are stored values: 0 is hardest, 0xFFFFFF easiest. "Harder by d" mea
 | R27 | Stage 6 boss | `0C0A3800` is a 4,315-instruction rewrite; first core ~55 % longer | PS2 type-74 code | decode | [read][phase37] |
 | R28 | Streak secrets | streaks written, never read | the arcade type-0 secret may still fire | skip it | [read][?] |
 | R29 | Full-medal moan voice | `0xAE` (P1) / `0xB4` (P2) by player; random only with 0 or 2 players | random (uses the RNG?) | item-removal hook | [read] |
+| R30 | Player hit box | half 1.0 × 1.0 at x + 2.0 for every ship (0C17E12C) | done (format 1014): `noir_graze` uses it; the PS2 lists have 2.0 × 1.0 at x ± 2.0 | — | [read][measured] |
 
 ## 3. Worklist, presentation (no effect on sync)
 
