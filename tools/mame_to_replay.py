@@ -415,6 +415,11 @@ def convert(rows, template: bytes, limit=None, gate_calls=None, textures=None, p
             # starts with one bomb and no pieces (format 1009; the template's 20 pieces made run 1's first bomb 31, not 40)
             rec = b"".join(w.to_bytes(4, "big") for w in p1start)
             h[H_PLAYERS0 + 0x25B:H_PLAYERS0 + 0x25F] = rec[0x25B:0x25F]
+            # its lives (+0x25A on both) and next extend score (BL +0x294, the PS2's +0x284): the template's PS2
+            # recording set up 1,000,000 (Arcade's EXTEND), so run 1 had an extend Black Label (10,000,000) never
+            # gave, and two lives at its second death (update 16498) where BL had none
+            h[H_PLAYERS0 + 0x25A] = rec[0x25A]
+            struct.pack_into("<I", h, H_PLAYERS0 + 0x284, p1start[0x294 // 4])
     if camera0 is not None:  # the arcade's camera at the start (mame_rows.lua camera0): ground enemies sit against it
         struct.pack_into("<I", h, H_CAMERA0, camera0)
     if residue is not None:  # format 53: the run's own start residue (a coin after the attract demo leaves the

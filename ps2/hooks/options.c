@@ -593,28 +593,17 @@ static const u32 rule_retail[12] = {
 #define RULE_CONT2 0x0012C934u /* bnez v1 (Arrange) after the game-over continue check */
 static u32 rules_key = 0xFFFFFFFFu; /* words currently in place (0 = retail) */
 
-extern u32 kuro_on __attribute__((weak)); /* kuro.c, in the launcher's frontend build only */
-
 void arr_rules_apply(void)
 {
 	const u32 arrange = EE_RAM(u32, ARCADE_FLAG) != 0u;
-	const u32 noir = !arrange && &kuro_on && kuro_on;
 	const u32 key = arrange ? 0x80000000u | arr_stock | (u32)arr_bomb << 4 | (u32)arr_extend << 8 |
-	                          (u32)arr_continue << 12 : noir ? 0x40000000u : 0u;
+	                          (u32)arr_continue << 12 : 0u;
 	u32 w[12];
 	if (key == rules_key)
 		return;
 	for (unsigned i = 0; i < 12u; i++)
 		w[i] = rule_retail[i];
 	u32 cont2 = 0x14600089u;
-	if (noir) {
-		/* Noir plays Arcade's path, but Black Label extends at 10,000,000 and every 10,000,000 after (0C0739E0;
-		 * +0x294 still 10,000,000 at 2,014,110 points in run 1, where Arcade's 1M-then-2M gave the PS2 an extend
-		 * and two lives at its second death, update 16498: BL's death drop then adds items 4 and 5, 0C075C00).
-		 * Both of Arrange's fixed-extend branches are taken. */
-		w[5] = 0x1000001Bu; /* b 0x0012D930 */
-		w[6] = 0x10000019u; /* b 0x0013AC40 */
-	}
 	if (arrange) {
 		w[0] = 0x24040000u | arr_stock;
 		w[1] = w[4] = 0x24050000u | arr_bomb; /* li a1, value */

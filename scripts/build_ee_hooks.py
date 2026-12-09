@@ -467,6 +467,14 @@ HOOKS = {
         # KURO: pod-shot heading spread table at 0x210410 (read only by the
         # spawner at 0x1335E8). BL's table 0C182864 is {0,4,8,12,-4,-8,-12},
         # double the PS2's {0,2,4,6,-2,-4,-6} (update 16478).
+        # BL's extends: 10,000,000 and every 10,000,000 (0C0739E0; run 1's +0x294 still 10M at 2,014,110 points).
+        # Noir plays Arcade's path, whose loader 0x0013E290 sets the first extend ($gp-28296) and the interval
+        # ($gp-28292) from the EXTEND setting (1M every by default): run 1's PS2 had an extend and so two lives at its
+        # second death (update 16498), where BL's death drop (0C075C00) adds items 4 and 5 again with none left.
+        # The player set-up's +0x284 and the stage snapshot (0x00114250) copy that value, so the loader itself
+        # answers 10M for both. KURO: `lw a0,(a0)`; `lw v1,(v1)`; `bnez v1` -> `lui a0,0x98`; `ori a0,0x9680`; `b`.
+        + [(0x0013E2B0, 0x8C840000, 0x3C040098), (0x0013E2B4, 0x8C630000, 0x34849680),
+           (0x0013E2B8, 0x14600005, 0x10000005)]
         + [(0x00210410, 0x00020000, 0x00040000), (0x00210414, 0x00060004, 0x000C0008),
            (0x00210418, 0xFFFCFFFE, 0xFFF8FFFC), (0x0021041C, 0x0000FFFA, 0x0000FFF4)]
         # BL's stage-2 boss arm (0C0B0760) turns each of its two bursts a further 0x22 away from the arm's heading
