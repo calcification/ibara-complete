@@ -3,7 +3,9 @@
 For any session working on the PS2 port's GAME LOGIC ARCADE (and RNG / RANK / SLOWDOWN ARCADE). Read this first,
 then STATUS.md (every finding, in order, with the evidence) and README.md (how runs are recorded and checked).
 
-## Where things stand (2026-12-09, replay format 62)
+## Where things stand (2026-12-10, replay format 63)
+
+Format 63 (2026-12-10): a recording made on a real PS2 parted from its playback in PCSX2 at Stage 2's load (run 9): the half-rate frames while the loader wait 0x00338F40 stays set depend on the disc. The hold after an early answer now lasts until that wait clears. Runs 1, 4, 5, 6, 7 match as before. A live check with a different load speed: PCSX2.ini [EmuCore/Speedhacks] fastCDVD = true for the playback, and RPL_TEST_INVINCIBLE so an automated recording lives long enough (STATUS.md "Run 9").
 
 Format 62 (2026-12-09): live PS2 recordings replay themselves (they did not at 61: loader holds; STATUS.md "Format
 62"). Runs 6 and 7 (player 2) also play to the end. Check live recordings too, not only converted ones: record in

@@ -590,3 +590,34 @@ Checks (live in PCSX2, release-equivalent image with a checkpoint every update):
 1,522 checks, 0 gates unmatched; a two-player recording with P2 joining in the opening, 3,803 of 3,803. Before the
 fix the same kind of recording parted at update 250. The small trace image (-O1) had replayed live recordings
 because its live play never held (its loads finished in time), which is why the trace pipeline never showed this.
+
+## Run 9: the user's first recording on a real PS2 (format 62), and format 63
+
+Run 9 is a one-player Arcade game recorded on the user's own PS2 with a Kuro disc (format 62, type D, 70,970 updates,
+score 466,599). Played in PCSX2 (base or Kuro disc: the same) it matched every checkpoint to 6,144 and parted by
+6,656 (score, seed), stopping at 7,908.
+
+Cause (release-equivalent traces of the playback: RPL_XTRACE_GATES, RPL_XTRACE_FRAMES with 0x00338E80, 0x00338F40 and
+the new RPL_XTRACE_FRAMES_HOLDS, SLOWDOWN_TRACE_COUNTS): Stage 2's load. The recording answered RES 6 early at 6,101
+and froze 12 frames; PCSX2 froze 23. Both then ran at half rate while the loader wait 0x00338F40 stayed set: the main
+state machine (0x00113400) calls the loader 0x0013BFA0 each frame while it is set, and on frames where that has work
+it runs 0x0013BE30 instead of the game loop. These frames are neither replay holds nor SLOWDOWN ARCADE holds (no
+prediction ran on them). The recording had 11 such updates (6,103..6,113), PCSX2 9 (6,103..6,111), and those frames
+move the stage script against the updates: the recording's next RES 6 checks came at 6,113 and 6,124, the playback's
+at 6,115 and 6,126. Their number follows the disc and the loader, so a recording made on one machine parts on another.
+Every live check before ran in PCSX2 on both sides (and fast CDVD in PCSX2 did not reproduce it: Stage 1's
+half-rate stretches move nothing that matters there).
+
+Format 63: the hold after an early answer (loader_freeze, formats 38 and 62) lasts until the loader wait clears as
+well as the queues, so a load ends inside the freeze and never reaches the updates. In a live PCSX2 recording each
+freeze at format 62 was followed by 10..17 half-rate updates; at format 63 there are none (the freezes are longer:
+33, 19, 19 and 97 frames against 17, 10, 10 and 59). The arcade never waits for a load, so no half-rate stretch is
+also the arcade's behaviour. Checks: live recordings with RPL_TEST_CHECK_EVERY=1 and the new RPL_TEST_INVINCIBLE
+(player 1 cannot be hit, both sides) replayed with fast CDVD: format 62, 9,507 of 9,507 checks; format 63, 6,965 of
+6,965. Runs 1, 4, 5, 6 and 7 (their format 62 cards with the format number changed) play to the end at 63 with the
+same comparison as before: rows match at every update (run 1's free-rank trace 0x10 from 26,011 as before), pools
+apart from the continues. Run 9 itself cannot be checked again: it was recorded with the half-rate stretches.
+
+Still open for run 9: the same inputs in MAME (tools/arcade_sync.lua, CLEAR_P2=1, -nodrc) parted before update 512
+(score 1,780 against 1,820) with the seed, rank and position injected at the start. A live recording's start state
+is the PS2's (RNG ARCADE's boot copy), not an arcade run's (START_ROWS); MAME's attract had left other slot bytes.

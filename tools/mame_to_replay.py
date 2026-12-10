@@ -39,7 +39,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from mc_read import Card, ecc  # noqa: E402
 from replay_check import MAGIC, adler  # noqa: E402
 
-FORMAT = 62
+FORMAT = 63
 FIELDS = 19
 CHECK_EVERY = 512
 # struct rpl_head offsets

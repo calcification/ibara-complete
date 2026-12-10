@@ -1,6 +1,6 @@
 # Merge prep: the Arcade line (formats 62+) and the Black Label / Noir line (formats 1001+)
 
-Written 2026-12-09 on `claude/keen-euler-bpq0a1` (Arcade line, head 132be9a, format 62). The Noir line is
+Written 2026-12-09 on `claude/keen-euler-bpq0a1` (Arcade line, format 63 since 2026-12-10). The Noir line is
 `claude/kind-darwin-wx2mu8` (head abfcf0a, format 1016). Both lines branch from 76db123 (format 61). **Nothing has
 been merged.** A trial merge in a throwaway worktree gave the conflicts listed below; it was then discarded.
 
@@ -17,6 +17,7 @@ been merged.** A trial merge in a throwaway worktree gave the conflicts listed b
 | f141502 | rng_arcade.c `rng_arcade_enemy_residue`: a P2 who joined in the opening keeps its own position (P2 vanished at Stage 1 in the user's 2P PS2 run 8) | auto-merges; sits after Noir's `kuro_on && !rpl_residue_own()` return, so Noir is only affected when it carries its own residue (1008). Check a 2P Noir start once |
 | 6c6eba8 | `RPL_TEST_CHECK_EVERY` test option (CHECK_EVERY, default 512); findings on live recordings | off by default, changes nothing |
 | 132be9a | **Format 62:** a loader gate answered ready early under GAME LOGIC ARCADE carries `GATE_EARLY` (bit 15); playback sets `loader_freeze` after that update, and the look-ahead hold skips early events. `GATE_KEY` 0x7FFE masks the key. Live PS2 recordings now replay themselves | replay-visible. Noir uses GAME LOGIC too (`arcade_rules()`), so live Noir recordings had the same desync. The merged line keeps this |
+| (format 63) | the hold after an early answer lasts until the loader wait 0x00338F40 clears (a real PS2's recording parted in PCSX2 at a load: run 9) | replay-visible; Noir's early answers take the same hold, so a Noir recording on hardware gets the same fix |
 | (also) tools/pcsx2_session/liverec.sh | records live PS2 play and turns the RAM buffer into a card | new file, no conflict |
 
 The Arcade line's hook image grew by 16 words (64 bytes) over 76db123: no space issue.
