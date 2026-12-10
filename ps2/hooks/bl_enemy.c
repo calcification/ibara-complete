@@ -416,3 +416,22 @@ __asm__(
 	"9:	j 0x001343B4\n"
 	"	nop\n"
 	".set pop\n");
+
+/* BL's death of enemy type 43 (0C0ACA90: a part's popup, explosion and sound 0x71, slot freed) ends with
+ * harder(0x40000); the PS2's 0x0019A5D0 (as the arcade's 0C0A44E0) has none. Run 1 update 40,264 (Stage 5): BL rank
+ * 0xC7FFFF -> 0xC3FFFF. The handler's sound call (0x0019A628 `jal 0x00137250`, a0 = 0x71 in its delay slot) -> jal
+ * here: the sound, then the PS2's harder 0x00129DF0(0x40000). */
+__asm__(
+	".set push\n.set noreorder\n"
+	".globl bl_part_death_rank\n"
+	"bl_part_death_rank:\n"
+	"	addiu	$29, $29, -16\n"
+	"	sd	$31, 0($29)\n"
+	"	jal	0x00137250\n"
+	"	nop\n"
+	"	jal	0x00129DF0\n"
+	"	lui	$4, 4\n"
+	"	ld	$31, 0($29)\n"
+	"	jr	$31\n"
+	"	addiu	$29, $29, 16\n"
+	".set pop\n");

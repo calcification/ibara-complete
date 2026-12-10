@@ -92,7 +92,7 @@ code]. Noir: done.
 | `0C0BBFF0` | `0C0BBF10` | enemy grid / proximity test (also in arcade `0C0A9BB0`) | −0x1000 |
 | `0C0BC090` | `0C0BC020` | an enemy within a radius of a live player (also arcade `0C0A9CC0`) | −0x1000 |
 | `0C0AE838` | `0C0AE800` (= arcade `0C0A6630`, identical) | rose enemy (type 79) subtype-0 path | −0x800 |
-| `0C0ACAE0` | `0C0ACA90` (arcade `0C0A44E0` has no call) | a part destroyed: popup, explosion, sound 0x71, slot freed | −0x40000 |
+| `0C0ACAE0` | `0C0ACA90`, enemy type 43's death (arcade `0C0A44E0` and the PS2's `0x0019A5D0` have no call) | a part destroyed: popup, explosion, sound 0x71, slot freed | −0x40000 |
 | `0C0991B6`, `0C0993D6`, `0C09F020`, `0C09F240`, `0C09F2A8`, `0C0B02F0`, `0C0B0710`, `0C0B4C30`, `0C0B4DE0`, `0C0B5000`, `0C093468` | boss part handlers in `0C098E60`, `0C09EFC0`, `0C09F1C0`, `0C09F250`, `0C0AFF20`, `0C0B4940`, `0C093370` | a boss **part** destroyed (score call `0C07CD80`) **while the boss-gauge state `0C175064` = 3** (gauge live; state machine `0C0709B0`), except `0C093468` (`0C093370`), which has no gauge test [measured, run 1 update 21,505: gauge state 0, rank 0xFFFFFF -> 0xE98EFF] | **−0x100000 each** |
 | `0C090BE8`, `0C093406`, `0C096B96`, `0C098FB6`, `0C09B876`, `0C09EE56`, `0C0A2586`, `0C0B0066`, `0C0B4A56` | same family (`0C090B20`, `0C093370`, `0C096AD0`, `0C098E60`, `0C09B7A0`, `0C09ED80`, `0C0A2440`, `0C0AFF20`, `0C0B4940`) | the boss enemy's slot is freed (killed) and its word `+0x40` ≤ 49 999 (first three) or ≤ 99 999 (the rest). Most also require gauge state 3 | **−(0x40000 + 16 × [+0x40])**, at most about −0x1C6A00 |
 
@@ -217,7 +217,7 @@ speeds do not depend on rank except through these patterns. [read: complete list
 | rose | harder table | easier table << 10 | **easier table(0x100,0x180,0x300,0x600) << 11** | done |
 | boss part (gauge live) | — | Arrange-only calls exist | **0x100000** | missing |
 | boss kill | — | Arrange-only | **0x40000 + 16 × [+0x40]** | missing |
-| part death `0C0ACA90` | — | ? | 0x40000 | missing [inferred] |
+| part death `0C0ACA90` (type 43) | — | none | 0x40000 | done (format 1017, `bl_part_death_rank`; run 1 update 40,264) |
 | proximity 0x1000 / rose-enemy 0x800 | yes | yes | yes | PS2 has them (kept) [inferred] |
 
 ## Gap list
