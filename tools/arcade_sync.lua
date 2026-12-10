@@ -72,7 +72,8 @@ if os.getenv("START_ROWS") then
     elseif key == "residue" then START_ROWS.residue = rest end
     if line:sub(1, 1) ~= "#" then break end
   end
-  assert(START_ROWS.p1 and START_ROWS.residue, "START_ROWS: no '# p1start' or '# residue' line")
+  -- a residue alone (no '# p1start') is a PS2 recording's start: RNG ARCADE's boot copy (tools/boot_residue.py)
+  assert(START_ROWS.residue, "START_ROWS: no '# residue' line")
 end
 local cfg, runs, gaps, ngaps = {}, {}, {}, 0
 for line in io.lines(replay) do
@@ -422,7 +423,7 @@ frame = function()
     end
     if START_ROWS then  -- the arcade run's own start (tools/mame_rows.lua's header lines), after the clears above
       local w = {}
-      for t in START_ROWS.p1:gmatch("%x+") do w[#w + 1] = tonumber(t, 16) end
+      for t in (START_ROWS.p1 or ""):gmatch("%x+") do w[#w + 1] = tonumber(t, 16) end
       for k = 1, #w do sp:write_u32(P1 + 4 * (k - 1), w[k]) end
       if START_ROWS.p2 then  -- player 2's start record (mame_rows.lua '# p2start', a side 2 run)
         local v = {}
