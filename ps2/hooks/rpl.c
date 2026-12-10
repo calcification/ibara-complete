@@ -1205,6 +1205,10 @@ void rpl_update(void)
 {
 	if (!active)
 		return;
+#ifdef RPL_TEST_INVINCIBLE /* TEST: player 1 cannot be hit, recording and playback alike (an automated live recording
+			      * reaches the later stages) */
+	EE_RAM(u8, PS2_PLAYER_BASE + PS2_PLAYER_INVINCIBLE) = 240;
+#endif
 #ifdef RPL_TRACE
 	if (started && cur == RPL_REC && rpl_test_finish) {
 		rpl_test_finish = 0;
