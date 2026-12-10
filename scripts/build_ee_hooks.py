@@ -352,10 +352,14 @@ HOOKS = {
         # core ring behind it in the same frame. 0x0012B5B4 `nop` -> `b 0x0012B370` (next shot; the delay slot only
         # sets a temporary). The pod loop (0x0012B8FC) already takes the next shot.
         (0x0012B5B4, 0x00000000, 0x1000FF6E),
-        # BL shot cap (Phase 16): BL's type-0 shot spawner (0C073830) allows 32 slots for one player (10 for two);
-        # PS2's fire routine 0x0013ACC0 allows 32 in Arrange but halves it to 16 in Arcade (0x0013AD14
-        # lw v0,$gp-28076 -> li v0,1 keeps 32). Per-frame logs: BL uses slots 0-31, PS2 Arcade only 0-15.
-                          (0x0013AD14, 0x8F829254, 0x24020001)]
+        # BL shot cap (Phase 16): BL's type-0 shot spawner (0C073830) allows 10 slots for two players; for one, 32
+        # once the shot has been held 8 frames (+0x270 > 7, auto-fire) and 16 before. PS2's fire routine 0x0013ACC0
+        # allows 32 in Arrange and 16 in Arcade (0x0013AD14 lw v0,$gp-28076). KURO: the held-frame counter
+        # ($gp-28068, BL's +0x270, bl_player.c) picks it: lw v0,$gp-28068; sra v0,3; li a2,16; beqz v0,+2; nop;
+        # li a2,32. Run 1 update 72,677: a tapped volley with 16 shots live, which BL refuses and the PS2 fired.
+                          (0x0013AD14, 0x8F829254, 0x8F82925C), (0x0013AD18, 0x14400004, 0x000210C3),
+                          (0x0013AD1C, 0x24060020, 0x24060010), (0x0013AD20, 0x00061043, 0x10400002),
+                          (0x0013AD24, 0x0002343C, 0x00000000), (0x0013AD28, 0x0006343F, 0x24060020)]
         # BL pods do not change rank when they fire (MAME rank-write log, research/phase13; BL pod routines
         # 0C078A70..0C078BC0 make no rank call). PS2's pod weapons call harder(n) per shot (n = 40, 20, 15, 75, 15,
         # 100, 50): `jal 0x00129DF0` -> nop (the delay slot only loads n). research/phase16.
