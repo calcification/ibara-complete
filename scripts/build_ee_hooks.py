@@ -481,6 +481,10 @@ HOOKS = {
         # 0x0012A980 lets it touch enemies for 10 points and sound 0x59 (0x0012ABC8). Run 1 update 31,948 (Stage 5):
         # the PS2 scored 10 more. KURO: 0x0012AB54 `bnez v1,0x0012ABC8` -> `bnez v1,0x0012ABE0` (the next enemy box).
         + [(0x0012AB54, 0x1460001C, 0x14600022)]
+        # BL's stage-6 boss part (type 0x4A subtype 0x35, BL 0C0A3800 at 0C0A5D5A) spawns its nine-enemy group when
+        # the fire timer 0C0BC1B0 passes with base 4; the PS2's call (0x00178108, bl_fire_timer) passes base 0, so at
+        # rank 0 it spawns a group every frame (run 1 update 68,053). KURO: 0x0017810C `move a2,zero` -> `li a2,4`.
+        + [(0x0017810C, 0x0000302D, 0x24060004)]
         # BL's respawn 0C06D170 leaves the pods' shots (0C2380D0, 48 a side) flying; the PS2's spawn 0x0012D520 clears
         # each pod's 16 (0x0012D6B0..0x0012D6D4). Run 1 update 32,019: two BL pod shots lived on and scored after the
         # respawn. KURO: the eight `sw zero,n(a2)` -> nop.
