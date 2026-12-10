@@ -487,6 +487,11 @@ HOOKS = {
         # the fire timer 0C0BC1B0 passes with base 4; the PS2's call (0x00178108, bl_fire_timer) passes base 0, so at
         # rank 0 it spawns a group every frame (run 1 update 68,053). KURO: 0x0017810C `move a2,zero` -> `li a2,4`.
         + [(0x0017810C, 0x0000302D, 0x24060004)]
+        # BL's type-0x4F spawner (0C0A8090, flags at 0C0A8194) makes its enemies 0xD300C100, the arcade 0xD3004100: the
+        # 0x8000 bit lets a bomb shell stick to them (0C07B3F0 checks it) and blow up there. Run 1 update 70,584: the
+        # shell stuck to a type-0x4F enemy and its explosion erased 12 bullets; the PS2's shell flew on.
+        # KURO: 0x00163274 `ori a1,a0,0x4100` -> `ori a1,a0,0xC100`.
+        + [(0x00163274, 0x34854100, 0x3485C100)]
         # BL's respawn 0C06D170 leaves the pods' shots (0C2380D0, 48 a side) flying; the PS2's spawn 0x0012D520 clears
         # each pod's 16 (0x0012D6B0..0x0012D6D4). Run 1 update 32,019: two BL pod shots lived on and scored after the
         # respawn. KURO: the eight `sw zero,n(a2)` -> nop.
