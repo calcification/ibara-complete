@@ -644,7 +644,9 @@ static const u32 part_arcade[3] = {0x00000000u, 0x0080802Du, 0x00000000u};
  * sets for it: from the kind dispatch (0x0C0A0836) it holds the handler's own address, so it reads 0x8298A424 and
  * the explosion falls outside the screen test (0x0C0AB240) and none spawns. Run 1's Stage 3 boss: at update 29,427
  * its three type 0x14..0x16 parts died with it; the PS2 exploded each at (242, 500) with a burst of 21, 18 and 15
- * (54 effects, 280 draws). With GAME LOGIC ARCADE that jal is a nop (its delay slot li a1,4 stays). Replay format 50. */
+ * (54 effects, 280 draws). With GAME LOGIC ARCADE that jal is a nop (its delay slot li a1,4 stays). Replay format 50.
+ * Black Label's case (0x0C0BD6F0's caller) does read enemy 0's position, as the port does: run 1's Stage 3 boss parts
+ * 0x14..0x16 exploded at update 26,344 (a kind-4 burst each), so Noir keeps the port's call (format 1017). */
 #define PART_BLAST 0x0016DE64u
 #define PART_BLAST_PORT 0x0C047DD8u /* jal 0x0011F760 */
 #define PART_BLAST_BEFORE 0x8C47A868u /* lw a3,-22424(v0): enemy 0's y */
@@ -1501,8 +1503,8 @@ void rng_arcade_frame(void)
 				changed = 1;
 			}
 	}
-	{ /* types 0x13..0x16 die without the explosion at enemy 0 */
-		const u32 arc = on;
+	{ /* types 0x13..0x16 die without the explosion at enemy 0 (Arcade only: Black Label's explodes them) */
+		const u32 arc = on && !kuro_on;
 		if (EE_RAM(u32, PART_BLAST - 4u) == PART_BLAST_BEFORE && EE_RAM(u32, PART_BLAST + 4u) == PART_BLAST_AFTER &&
 		    EE_RAM(u32, PART_BLAST) == (arc ? PART_BLAST_PORT : 0u)) {
 			EE_RAM(u32, PART_BLAST) = arc ? 0u : PART_BLAST_PORT;
