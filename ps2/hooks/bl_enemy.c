@@ -46,7 +46,7 @@ u32 bl_fire_timer(u32 part, u32 factor, u32 base)
  * case: flag 0x40000000 gone, HP left), in that frame (run 1 updates 8563 and 9892: they left with HP 1 and 7). The
  * stage-2 boss's bodies (type 45 subtypes 0x3D, 0x31, 0x2A; FREE) too: their handler's exit (0C0AFF20 -> 0C0B01FE)
  * explodes the part, frees it and sets the counter, killed or not (run 1 update 15459: 0x3D left with HP 1, with the
- * core; 16222: 0x31 with HP 8). Not covered: one stage-5 write with no part kill (MAME frame 55448).
+ * core; 16222: 0x31 with HP 8). The stage-5 write with no part kill (MAME frame 55448) is bl_t65_half_cancel.
  * Called every game frame from xtc_frame (KURO only). research/phase17. */
 #define EN_BASE   0x0045A840u /* 192 x 0xB4: +00 flags (bit 31 alive), +04 type, +08 subtype, +3C HP */
 #define EN_STRIDE 0xB4u
@@ -432,6 +432,31 @@ __asm__(
 	"	jal	0x00129DF0\n"
 	"	lui	$4, 4\n"
 	"	ld	$31, 0($29)\n"
+	"	jr	$31\n"
+	"	addiu	$29, $29, 16\n"
+	".set pop\n");
+
+/* BL's type-65 handler (0C0B5040, state 1) moves on when its HP is at most half (0C207564) or its timer passes 0xE0F,
+ * and sets the cancel counter only in the first case. The PS2's (0x001728C0) moves on alike and sets its own
+ * 0x00338F48 unconditionally, but Noir clears through bc_left. Run 1 update 51,929 (Stage 5: HP 205, half 206; BL
+ * cancels 8 bullets). The state change's sound call (0x0017290C `jal 0x00137250`, a0 = 0x6C in its delay slot) -> jal
+ * here: the sound, then bc_left = 16 when the enemy's HP (s0 + 0x3C) is at most the PS2's half ($gp - 0x6CB8). */
+__asm__(
+	".set push\n.set noreorder\n"
+	".globl bl_t65_half_cancel\n"
+	"bl_t65_half_cancel:\n"
+	"	addiu	$29, $29, -16\n"
+	"	sd	$31, 0($29)\n"
+	"	jal	0x00137250\n"
+	"	nop\n"
+	"	lh	$2, 0x3C($16)\n"
+	"	lh	$3, -0x6CB8($28)\n"
+	"	slt	$2, $3, $2\n"
+	"	bnez	$2, 1f\n"
+	"	li	$2, 16\n"
+	"	lui	$3, %hi(bc_left)\n"
+	"	sw	$2, %lo(bc_left)($3)\n"
+	"1:	ld	$31, 0($29)\n"
 	"	jr	$31\n"
 	"	addiu	$29, $29, 16\n"
 	".set pop\n");
