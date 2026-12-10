@@ -177,6 +177,15 @@ __asm__(
 	"	addiu	$3, $3, %lo(bl_item_boxes_list)\n"
 	"	jr	$31\n"
 	"	addiu	$16, $3, 4\n"
+	/* the same for BL's player-versus-enemy pass (0C06ECD0) in the PS2's 0x0012A980: 0x0012AA18 `lw v1,4(v1)` ->
+	 * jal here, s5 its first box (the delay slot `addiu s5,v1,4`). Run 1 update 31,958: BL's ship touched a Stage 5
+	 * enemy at half 1.0 at x + 2.0 and died; the PS2's ship 7 box (2.0 at x - 2.0) touched it two updates later. */
+	".globl bl_enemy_boxes\n"
+	"bl_enemy_boxes:\n"
+	"	lui	$3, %hi(bl_item_boxes_list)\n"
+	"	addiu	$3, $3, %lo(bl_item_boxes_list)\n"
+	"	jr	$31\n"
+	"	addiu	$21, $3, 4\n"
 	".set pop\n"
 );
 
