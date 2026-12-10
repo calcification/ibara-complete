@@ -46,6 +46,7 @@ u32 bl_roses_stat[2]; /* boss-clear roses made, picked up (read from savestates 
 int xtc_shown(unsigned side);
 extern const u32 bl_rose_rank[4];
 extern u32 kuro_on;
+extern u32 bl_bullet_pass_previous;
 
 void bl_roses_reset(void)
 {
@@ -191,7 +192,8 @@ __asm__(
 void bl_roses_frame(u32 clearing)
 {
 	u32 i, occupied = 0;
-	popup_divisor = (previous_count >> 4) | 1u;
+	/* Noir: BL's count is its previous bullet pass's (bl_enemy.c bl_bullet_pass) */
+	popup_divisor = ((kuro_on ? bl_bullet_pass_previous : previous_count) >> 4) | 1u;
 	for (i = PS2_BULLET_COUNT; i > 0u; i--) {
 		const u32 a = PS2_BULLETS_BASE + (i - 1u) * PS2_BULLET_STRIDE;
 		const u32 flags = EE_RAM(u32, a);

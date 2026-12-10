@@ -145,6 +145,7 @@ u32 bc_left; /* frames of clearing left (read by the BL_MIDLOG test logger) */
  * collision pass, a frame earlier (run 1 update 2636: the cancel's roses a frame ahead, the first picked up an update
  * early). The emitters refuse while this is set too, as BL's in that frame (noir_fire_gate_*). */
 u32 bc_arm;
+extern u32 bl_bullet_pass_count, bl_bullet_pass_previous;
 /* bl_boss_roses.c; absent in the profiles without it, which clear without roses */
 void bl_roses_frame(u32 clearing) __attribute__((weak));
 void bl_roses_reset(void) __attribute__((weak));
@@ -157,6 +158,7 @@ void bl_enemy_reset(void)
 		bc_hp[i] = bc_cyc[i] = bc_live[i] = 0;
 	bc_left = 0;
 	bc_arm = 0;
+	bl_bullet_pass_count = bl_bullet_pass_previous = 0;
 	s2_hold = 0;
 	s2_fresh = 1u;
 	if (bl_roses_reset)
@@ -497,3 +499,25 @@ __asm__(
 	"	jr	$31\n"
 	"	addiu	$29, $29, 16\n"
 	".set pop\n");
+
+/* BL's bullet update pass (0C0BBD90) counts the occupied slots as it reaches them (any flags: erase animations too)
+ * and, at its start, keeps the previous pass's count (0C2974C6), which a boss clear divides into its roses' popup
+ * delays (bl_boss_roses.c). The PS2's pass is 0x001256A0 (handler table 0x002055B0), called once from the main loop
+ * (0x0012E5F4); in BL builds that call runs this copy, which counts the same way. Run 1 update 69,031 (stage 6 boss
+ * clear: BL's previous pass saw 224 slots, divisor 15; the end-of-frame count was 221, divisor 13, so a rose's popup
+ * ran a frame long and it merged a frame late). */
+u32 bl_bullet_pass_count, bl_bullet_pass_previous;
+
+void bl_bullet_pass(void)
+{
+	u32 i;
+	bl_bullet_pass_previous = bl_bullet_pass_count;
+	bl_bullet_pass_count = 0;
+	for (i = 0; i < PS2_BULLET_COUNT; i++) {
+		const u32 a = PS2_BULLETS_BASE + i * PS2_BULLET_STRIDE;
+		if (!EE_RAM(u32, a))
+			continue;
+		bl_bullet_pass_count++;
+		((void (*)(u32))EE_RAM(u32, 0x002055B0u + EE_RAM(u32, a + 4) * 4u))(a);
+	}
+}
