@@ -143,8 +143,13 @@ u32 bc_left; /* frames of clearing left (read by the BL_MIDLOG test logger) */
 /* A kill seen this frame arms the clearing for the next one: BL's part handler finds its HP 0 on its next update and
  * sets the counter there, and the main loop's cancel-all runs after it in that frame. The PS2 sees the kill after the
  * collision pass, a frame earlier (run 1 update 2636: the cancel's roses a frame ahead, the first picked up an update
- * early). The emitters refuse while this is set too, as BL's in that frame (noir_fire_gate_*). */
+ * early). The emitters refuse while this is set too, as BL's in that frame (noir_fire_gate_*), but only from the
+ * dying part's own update on: BL's enemy pass is ascending and the counter is set when that part's handler runs, so
+ * enemies in lower slots still fire (run 1 update 72,633: a stage-6 rose in slot 1 fires, the five above the dying
+ * part do not). bc_arm_at is the lowest arming part's address; noir_enemy_call notes the enemy being updated. */
 u32 bc_arm;
+u32 bc_arm_at; /* address of the lowest part whose kill armed bc_arm */
+u32 bc_cur_en; /* enemy the enemy pass is updating (0 outside the pass, until its first enemy) */
 extern u32 bl_bullet_pass_count, bl_bullet_pass_previous;
 /* bl_boss_roses.c; absent in the profiles without it, which clear without roses */
 void bl_roses_frame(u32 clearing) __attribute__((weak));
@@ -157,7 +162,7 @@ void bl_enemy_reset(void)
 	for (i = 0; i < EN_COUNT; i++)
 		bc_hp[i] = bc_cyc[i] = bc_live[i] = 0;
 	bc_left = 0;
-	bc_arm = 0;
+	bc_arm = bc_arm_at = bc_cur_en = 0;
 	bl_bullet_pass_count = bl_bullet_pass_previous = 0;
 	s2_hold = 0;
 	s2_fresh = 1u;
@@ -171,7 +176,8 @@ void bl_boss_cancel_frame(void)
 	u32 i, k, core = 0;
 	if (bc_arm)
 		bc_left = 16u;
-	bc_arm = 0;
+	bc_arm = bc_arm_at = 0;
+	bc_cur_en = 0; /* the next frame's bullet pass runs before its enemy pass */
 	for (i = 0; i < EN_COUNT; i++) {
 		const u32 a = EN_BASE + i * EN_STRIDE;
 		const u32 alive = EE_RAM(u32, a) & 0x80000000u;
@@ -196,8 +202,11 @@ void bl_boss_cancel_frame(void)
 					/* type 48's death handler 0C093370 sets the counter as it is hit (run 1 update 21,505) */
 					if (bc_trig[k][3] & NOW)
 						bc_left = 16u;
-					else
+					else {
+						if (!bc_arm)
+							bc_arm_at = a;
 						bc_arm = 1u;
+					}
 				}
 			}
 		}
@@ -262,7 +271,7 @@ void noir_cancel_late(void)
  * store between the load and the branch run that branch's slot store here. Run 1 update 2615 (a stage-1 tank's death:
  * BL 19 bullets, PS2 20). */
 __asm__(
-	".set push\n.set noreorder\n"
+	".set push\n.set noreorder\n.set noat\n"
 	".macro fire_gate name, refuse, go, extra\n"
 	".globl \\name\n"
 	"\\name:\n"
@@ -270,9 +279,15 @@ __asm__(
 	"	lui	$v0, %hi(bc_left)\n"
 	"	lw	$v0, %lo(bc_left)($v0)\n"
 	"	bnez	$v0, 1f\n"
-	"	lui	$v0, %hi(bc_arm)\n"
-	"	lw	$v0, %lo(bc_arm)($v0)\n"
-	"	bnez	$v0, 1f\n"
+	"	lui	$v0, %hi(bc_arm_at)\n"
+	"	lw	$v0, %lo(bc_arm_at)($v0)\n"
+	"	beqz	$v0, 3f\n"
+	"	lui	$at, %hi(bc_cur_en)\n"
+	"	lw	$at, %lo(bc_cur_en)($at)\n"
+	"	sltu	$v0, $at, $v0\n"
+	"	beqz	$v0, 1f\n"
+	"	nop\n"
+	"3:\n"
 	"	lui	$v0, 0x0034\n"
 	"	lw	$v0, -0x70BC($v0)\n" /* 0x00338F44 */
 	"	beqz	$v0, 2f\n"
@@ -298,6 +313,17 @@ __asm__(
 	"fire_gate noir_fire_gate_10, 0x00124358, 0x00124360, nop\n"
 	"fire_gate noir_fire_gate_11, 0x00124608, 0x00124610, nop\n"
 	".purgem fire_gate\n"
+	".set pop\n");
+
+/* The enemy pass's handler call (0x0012855C `jalr $v0`, a0 = the enemy in its slot): KURO `jal` here, which notes
+ * the enemy for the fire gates' bc_arm test and goes on to the handler, returning to the pass. */
+__asm__(
+	".set push\n.set noreorder\n.set noat\n"
+	".globl noir_enemy_call\n"
+	"noir_enemy_call:\n"
+	"	lui	$at, %hi(bc_cur_en)\n"
+	"	jr	$v0\n"
+	"	sw	$a0, %lo(bc_cur_en)($at)\n"
 	".set pop\n");
 
 /* BL stage-5 script (research/phase25). The stage scripts are time-ordered records (time, type, position,

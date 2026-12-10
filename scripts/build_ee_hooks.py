@@ -248,6 +248,8 @@ BL_SYM_PATCHES.append((0x0012A4C4, 0x8C630004, "jal", "bl_item_boxes"))
 BL_SYM_PATCHES.append((0x0012AA18, 0x8C630004, "jal", "bl_enemy_boxes"))
 # BL's type-43 death 0C0ACA90 makes rank harder by 0x40000 (ps2/hooks/bl_enemy.c bl_part_death_rank).
 BL_SYM_PATCHES.append((0x0019A628, 0x0C04DC94, "jal", "bl_part_death_rank"))
+# The enemy pass's handler call notes the enemy being updated, for the fire gates' armed-cancel test (bl_enemy.c).
+BL_SYM_PATCHES.append((0x0012855C, 0x0040F809, "jal", "noir_enemy_call"))
 # BL's type-65 phase change 0C0B5040 cancels only at half HP (ps2/hooks/bl_enemy.c bl_t65_half_cancel).
 BL_SYM_PATCHES.append((0x0017290C, 0x0C04DC94, "jal", "bl_t65_half_cancel"))
 # BL's boss-intro spawner 0C0A7330 wipes leftover enemies in stages 1 and 6 (ps2/hooks/bl_enemy.c bl_intro_wipe).
