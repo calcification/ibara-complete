@@ -285,6 +285,8 @@ it [unknown]. Recommend a MAME bullet-type / emitter-PC log of the green and ros
 | Intro wipe, stages 1 and 6 (0C0A9020) | leftover non-boss parts killed at intro | killed (`bl_intro_wipe`, the PS2 spawner 0x001649C0's exit) | done (format 1017, run 1 update 66,569) | — | — |
 | Stage-6 roses (type 79) flags (0C0A8194) | 0xD3004100 | 0xD300C100: the 0x8000 bit lets a bomb shell stick to a rose (0C07B3F0) and blow up there | done (format 1017, `ori` at 0x00163274; run 1 update 70,584) | — | — |
 | Emitter gate while boss cancel 0C2B07FC > 0 | nothing spawned | spawned then erased within 16 frames (K68) | done (format 1012, `noir_fire_gate_*`) | — | early return in the emitters while `bc_left` > 0 |
+| Emitters in the frame a part's kill arms the cancel | the part's handler sets 0C2B07FC in the (ascending) enemy pass, so enemies in lower slots still fire | refused only from the arming part's slot on (`noir_enemy_call` at 0x0012855C notes the enemy updating; `bc_arm_at`) | done (format 1017, run 1 update 72,633) | — | — |
+| Stage-6 core type 74 subtype 2 at HP 0 (0C0A3800 case 0C0A3A80) | sets the cancel counter to 16 every update while alive | HOLD in `bc_trig`, as subtype 0 | done (format 1017, run 1 update 72,659) | — | — |
 | Stage-biased rank, stage-4 boss 42 | `max(0, rank − stage·0x100000)` | raw rank | missing | high | PS2 0x001A44B0 (find the rank load) |
 | Stage-biased rank, stage-5 boss 65 pattern | table[(biased>>16)&15] | raw rank | missing | high | PS2 0x0016E470 |
 | 0C0B2E90 counter `12 − ((rank>>stage)>>21)` | stage-divided rank | `12 − (rank>>21)` | missing | high | PS2 counterpart of arcade 0C0910D0 (locate) |

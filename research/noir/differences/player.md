@@ -43,7 +43,7 @@ Shot spawner, BL 0C073830 (arcade 0C0627D0) [read]:
 Noir:
 - Held fire every 2 frames (0x0013B310), done.
 - No per-shot rank (0x0013ADE4, 0x0013B410), done.
-- Shot cap 32 via 0x0013AD14 **always**. GAP: **wrong** while tapping (BL is 16). This changes which shots spawn, and so the RNG draws and the damage. High.
+- Shot cap: BL 0C073830 gives one player 32 slots once +0x270 > 7 (held 8 frames), 16 before; 10 with two players. Done (format 1017): KURO words at 0x0013AD14..0x0013AD28 pick 16 or 32 from the held-frame counter $gp-28068 [measured, run 1 update 72,677: a tapped volley with 16 shots live, which BL refused].
 - RNG per shot: kept as in retail [inferred]. Sync depends on the same number of shots being spawned.
 
 ## 4. Shot levels, P items, shot damage
@@ -224,7 +224,7 @@ Noir xtc.c:
 | Retail graze score | none outside XTC; enemy contact 0 pts | +10 at 0x0012A92C and 0x0012ABD8 still active | wrong | high | build_ee_hooks.py bl_mode: nop both adds |
 | XTC side parity | (tick+1)&1 from 0C2380B2 | own toggle in xtc.c | wrong | high | xtc.c xtc_frame: derive side from game tick |
 | Ship slowdown while auto-firing | +0x271 ramp 0..4, speed × (1−n/10); diagonals ×0.707 | Arrange path of 0x0013B510 via KURO | done | — | — |
-| Shot slot cap | 16 tapping, 32 held, 10 in 2P | 32 always (0x0013AD14) | wrong | high | hook at 0x0013AD14: choose cap by held counter |
+| Shot slot cap | 16 tapping, 32 held, 10 in 2P | the same (0x0013AD14..0x0013AD28, held-frame counter) | done (format 1017) | — | — |
 | Pod formation per weapon | 0C17F51B via 0C077140 | the pod turn reads it (format 1010) | done for turning | — | other pod code still reads the PS2's bytes |
 | Pod fire volume (homing, 5-way) | reference | −19.7% / −11.9% | wrong | high | pod slot residence and spark slots (phase40/41) |
 | Death: pods/stock lost, weapon drops | all pods lost; 1P stock cleared; other weapons dropped; 2 RNG per item | unverified (Arrange restores pods) | unknown | high | PS2 death-drop and respawn hooks (arr_death_drops / arr_respawn equivalents) |

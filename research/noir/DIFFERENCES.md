@@ -78,7 +78,7 @@ Rank values are stored values: 0 is hardest, 0xFFFFFF easiest. "Harder by d" mea
 | R4 | Retail graze score | none: points come only through XTC (+10, +110 at rank 0); touching an enemy gives no points | +10 adds at `0x0012A92C` and `0x0012ABD8` still active | KURO: nop both | [read] |
 | R5 | XTC side | one player per frame, (tick + 1) & 1 | own toggle in xtc.c | use the game tick | [read] |
 | R6 | Slow while firing | counter 0..4 while A is held, speed × (1 − n/10) (60% after 4 frames) | none | move-routine hook | [read] |
-| R7 | Shot slot cap | 16 tapping, 32 holding, 10 with two players | 32 always (`0x0013AD14`) | cap hook | [read] |
+| R7 | Shot slot cap | 16 tapping, 32 holding, 10 with two players | done (format 1017): `0x0013AD14..0x0013AD28` pick 16 or 32 by the held-frame counter | — | [read][measured] |
 | R8 | Start rank | rank = cap = 0xFFFFFF at game start | probably Arcade's 0xD00000 [?] | KURO game start | [read][run1: Stage 1 starts at ffffff] |
 | R9 | Harder clamp | a step ≥ rank lands on 0 | Arcade helper `0x00129DF0` skips the step | take Arrange's store-0 path | [read] |
 | R10 | Full-bomb item (type 5) | harder by 0x400000 on every pickup | Arcade amount | `0x0012F570` literal | [read] |

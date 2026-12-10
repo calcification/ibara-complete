@@ -9,7 +9,8 @@ import mame_to_replay  # noqa: E402
 
 def rows(spec):
     """(tick, start held) per frame, in scene 7."""
-    return [dict(frame=i, scene=7, tick=t, in1=bytes((0x80 if s else 0, 0, 0, 0)), port_d=0x7F)
+    return [dict(frame=i, scene=7, tick=t, in1=bytes((0x80 if s else 0, 0, 0, 0)), port_d=0x7F,
+                 select=None)  # an Ibara log: no Black Label select column
             for i, (t, s) in enumerate(spec)]
 
 
