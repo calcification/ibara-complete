@@ -188,7 +188,9 @@ Respawn BL 0C06D170 (arcade 0C05B260, Arrange 0C7C03D4) [read]:
 - In 1P the stock and the count 0C297498 are cleared. +0x26F = 0xFF.
 - **Invincibility 240 frames** (arcade 240).
 - If the select flag is set, rank = 0C237C0C.
-- Extends and continue were not read [unknown]. Lives are at +0x25A.
+- It also clears +0x270..+0x272 (the held-frame and slow-down counters) [measured, run 1 update 21,266: the ship moved 2.0 after a respawn where BL moved 2.5]. Done (format 1017): the PS2 spawn's store at 0x0012D55C goes through `bl_respawn_clear`, which zeroes 0x00338F4C and 0x00338F50.
+- A continue (and a join) also runs 0C06D170, so it sets rank to the cap too [measured, run 1 update 27,894: 0xAC9EFF -> 0xFFFFFF]. Done (format 1017): the PS2 set-up's spawn (join_pieces, rng_arcade.c) sets rank to the cap in Noir.
+- Extends were not read [unknown]. Lives are at +0x25A.
 - Done (format 1009): the PS2 spawn 0x0012D520 adds 40 pieces in Noir (`addiu v1,v1,20` at 0x0012D5E0 -> 40), as BL. The same spawn starts a game, so a Noir game starts with 1 bomb and 0 pieces, as BL measured in MAME (run 1: the first bomb, about update 1500, has power 40; the PS2 had 0 bombs and 31 pieces, so its power-31 bomb ran its shots 36 frames short and split the run at update 1668). A Noir replay's start record takes BL's +0x25B..+0x25E (the same offsets on both).
 - GAP: Noir's stock clear and pod loss on respawn are unverified. High.
 

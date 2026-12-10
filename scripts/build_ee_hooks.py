@@ -463,6 +463,10 @@ HOOKS = {
         # PS2 made only the epilogue's 0x67100). KURO: the three `bne a0,v1` gauge tests -> nop.
         + [(0x0017F1DC, 0x14830019, 0x00000000), (0x0017F2F8, 0x1483FFD2, 0x00000000),
            (0x0017F3A8, 0x1483FFA6, 0x00000000)]
+        # BL's player-versus-enemy pass 0C06ECD0 skips a player hit box whose word has 0x20000000; the PS2's
+        # 0x0012A980 lets it touch enemies for 10 points and sound 0x59 (0x0012ABC8). Run 1 update 31,948 (Stage 5):
+        # the PS2 scored 10 more. KURO: 0x0012AB54 `bnez v1,0x0012ABC8` -> `bnez v1,0x0012ABE0` (the next enemy box).
+        + [(0x0012AB54, 0x1460001C, 0x14600022)]
         # BL rose rank: easier(table[level] << 11) (0x0012F70C sll a0,v0,10 -> 11; the table is BL_SYM_PATCHES').
         + [(0x0012F70C, 0x00022280, 0x000222C0)]
         # BL item rank (BL handlers 0C07CEC0 / 0C07D100 / 0C07E250 / 0C07E350 for item types 0 / 1 / 4 / 6): no rank
