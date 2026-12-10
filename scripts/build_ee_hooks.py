@@ -466,6 +466,12 @@ HOOKS = {
             (0x001A3B28, 2), (0x001A3BD8, 2),
             (0x00169048, 3), (0x0016DFD4, 3), (0x001732B8, 3), (0x001795A8, 3), (0x0017D3A8, 3), (0x0017F1F0, 3),
             (0x0017F244, 3), (0x00185A58, 3), (0x001A4080, 3), (0x001A8924, 3))]
+        # ... and the compiler's copies of those loads in the delay slots of `b gate + 4` (run 1 update 67,770: the
+        # stage-6 boss part type 0x4A subtype 0x11 dies through 0x00179354, whose slot loads the real flag, so its
+        # epilogue was skipped: BL 0x8E200 harder). KURO: the eight copies -> `li 1` as well.
+        + [(a, 0x8F809254 | rt << 16, 0x24000001 | rt << 16) for a, rt in (
+            (0x00168D10, 3), (0x0016DB4C, 3), (0x00173374, 2), (0x00179358, 3), (0x0017D3FC, 3), (0x0018578C, 3),
+            (0x001A389C, 3), (0x001A86D8, 3))]
         # ... but BL's 0C093370 (the PS2's 0x0017F180; its three part-kill paths, 0C093466) makes the 0x100000 step with
         # no gauge test (run 1 update 21,505: slot 13 killed with BL's gauge state 0, rank 0xFFFFFF -> 0xE98EFF; the
         # PS2 made only the epilogue's 0x67100). KURO: the three `bne a0,v1` gauge tests -> nop.

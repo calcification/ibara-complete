@@ -101,7 +101,7 @@ budget) is [unknown]. Noir (format 1017) [measured, run 1 update 6002]: the PS2'
 same gauge test: its gauge state `0x00338B5C` is stepped by `0x00128960` exactly as BL's `0C0709B0` (1 at the boss
 portrait, 2 growing 1 px a frame to 222, 3 shown, 4 when the boss HP word `0x00338B60` is gone). Noir runs that machine
 (its sprites stay Arrange's) and the Arrange tests in front of the 14 part-kill calls and the 10 epilogues (KURO
-`li 1` for each `lw $gp-28076`). BL's 11 part-kill sites are 14 on the PS2 because its compiler duplicated shared tails.
+`li 1` for each `lw $gp-28076`). BL's 11 part-kill sites are 14 on the PS2 because its compiler duplicated shared tails. The compiler also copied eight of those loads into the delay slots of `b gate + 4` branches (0x00168D10, 0x0016DB4C, 0x00173374, 0x00179358, 0x0017D3FC, 0x0018578C, 0x001A389C, 0x001A86D8); Noir patches them too (run 1 update 67,770: stage-6 part type 0x4A subtype 0x11, epilogue 0x8E200).
 
 ### 3c. "The last boss's hadou sends rank from 0 to full"
 
