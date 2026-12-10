@@ -63,7 +63,7 @@ static const u8 bc_trig[][4] = { /* stage byte (2 = stage 1), type, subtype, HOL
 	{4, 48, 4, NOW}, {4, 48, 7, NOW}, {4, 48, 0, NOW}, {4, 51, 2, 0}, {4, 51, 0, 0}, /* stage 3 */
 	{5, 41, 0, 0}, {5, 42, 0, 0},                                              /* stage 4 */
 	{6, 65, 0, 0}, {6, 65, 6, 0},                                              /* stage 5 */
-	{7, 69, 0, 0}, {7, 74, 0, HOLD}, {7, 74, 2, 0},                            /* stage 6 */
+	{7, 69, 0, 0}, {7, 74, 0, HOLD}, {7, 74, 2, HOLD},                         /* stage 6 */
 };
 /* BL's stage-2 boss core (type 45, subtype 0x45; PS2 handler case 0x001A1960, BL 0C0B3FE0). BL's boss setup
  * (0C0AFE9A) puts 0x340 in a hold-off counter (0C207574). While it is non-zero the core does not run its fire timer;
