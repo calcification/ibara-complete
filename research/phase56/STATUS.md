@@ -621,3 +621,26 @@ apart from the continues. Run 9 itself cannot be checked again: it was recorded 
 Still open for run 9: the same inputs in MAME (tools/arcade_sync.lua, CLEAR_P2=1, -nodrc) parted before update 512
 (score 1,780 against 1,820) with the seed, rank and position injected at the start. A live recording's start state
 is the PS2's (RNG ARCADE's boot copy), not an arcade run's (START_ROWS); MAME's attract had left other slot bytes.
+
+## Format 64: normal PS2 loads for live play (2026-12-10)
+
+The user's run 10 (format 63, recorded on a real PS2: 17,734 updates, type C, score 381,452) froze play for up to
+601 frames at a time (GATE_HOLD_MAX) in its loads: format 63's hold waits for the real disc, which is slower than
+PCSX2's. Format 63 had been checked only to Stage 1 in PCSX2 (longest freeze 97 frames). The user's decision: live
+play loads as the retail game does; the arcade's load timing stays for replays made from arcade runs.
+
+Format 64: game_opts bit 3 marks a replay made from an arcade run (tools/mame_to_replay.py writes game_opts 15). Only
+with bits 0 and 3 (and not Noir, not the PS2's own opening wait 0x00338F44) does gate() answer loader checks as the
+arcade (format 38's early answers and their holds, format 39's background answers). The hold after an early answer
+is format 62's again (until the queues are empty; 63's wait for 0x00338F40 removed, as converted replays matched
+without it in PCSX2).
+
+Checks: runs 6, 7, 1, 4, 5 (their format 62 cards rewritten to format 64 with game_opts 15) give the same comparison
+as at 63, every row matching (run 1's free-rank trace from 26,011 as before). A live PCSX2 recording at 64 (130 s,
+RPL_TEST_CHECK_EVERY=1, RPL_TEST_INVINCIBLE) replays itself with fast CDVD: 10,602 of 10,602 updates, 10,601 checks.
+
+PS2 to MAME after 64: a live recording keeps the PS2's own load waits, so MAME (tools/arcade_sync.lua) has to wait
+where the recording waited (the replay's gate log and frames without an update) to stay in step past a load. Runs 9
+and 10 both part in MAME before update 512, before any stage load, so there is also an earlier difference (the
+start state is the first suspect); run 10's per-update PS2 trace is the next step.
+

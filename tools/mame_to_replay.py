@@ -39,7 +39,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from mc_read import Card, ecc  # noqa: E402
 from replay_check import MAGIC, adler  # noqa: E402
 
-FORMAT = 63
+FORMAT = 64
 FIELDS = 19
 CHECK_EVERY = 512
 # struct rpl_head offsets
@@ -361,7 +361,7 @@ def convert(rows, template: bytes, limit=None, gate_calls=None, textures=None, p
     struct.pack_into("<I", h, H_RANK0 + 8, start["rank"])
     struct.pack_into("<I", h, H_TICK0, start["tick"])
     struct.pack_into("<I", h, H_END_SCORE2, end["score2"])
-    struct.pack_into("<I", h, H_GAME_OPTS, 7)  # GAME LOGIC and SLOWDOWN: ARCADE
+    struct.pack_into("<I", h, H_GAME_OPTS, 15)  # GAME LOGIC and SLOWDOWN: ARCADE; bit 3 (format 64): the arcade's load timing
     if players is not None:  # the start state's player records from another replay (the run's fighter type)
         h[H_PLAYERS0:H_PLAYERS0 + len(players)] = players
     if side:  # a side 2 run: player 2's record is the side 1 template's player 1, on side 2 (the ship word side * 4 +
