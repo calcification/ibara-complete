@@ -469,6 +469,12 @@ HOOKS = {
         # 0x0012A980 lets it touch enemies for 10 points and sound 0x59 (0x0012ABC8). Run 1 update 31,948 (Stage 5):
         # the PS2 scored 10 more. KURO: 0x0012AB54 `bnez v1,0x0012ABC8` -> `bnez v1,0x0012ABE0` (the next enemy box).
         + [(0x0012AB54, 0x1460001C, 0x14600022)]
+        # BL's respawn 0C06D170 leaves the pods' shots (0C2380D0, 48 a side) flying; the PS2's spawn 0x0012D520 clears
+        # each pod's 16 (0x0012D6B0..0x0012D6D4). Run 1 update 32,019: two BL pod shots lived on and scored after the
+        # respawn. KURO: the eight `sw zero,n(a2)` -> nop.
+        + [(a, 0xACC00000 | o, 0x00000000) for a, o in (
+            (0x0012D6B0, 0x000), (0x0012D6B4, 0x034), (0x0012D6BC, 0x068), (0x0012D6C4, 0x09C),
+            (0x0012D6C8, 0x0D0), (0x0012D6CC, 0x104), (0x0012D6D0, 0x138), (0x0012D6D4, 0x16C))]
         # BL rose rank: easier(table[level] << 11) (0x0012F70C sll a0,v0,10 -> 11; the table is BL_SYM_PATCHES').
         + [(0x0012F70C, 0x00022280, 0x000222C0)]
         # BL item rank (BL handlers 0C07CEC0 / 0C07D100 / 0C07E250 / 0C07E350 for item types 0 / 1 / 4 / 6): no rank
