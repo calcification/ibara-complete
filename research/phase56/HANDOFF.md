@@ -10,8 +10,9 @@ background answers) applies only to a replay made from an arcade run (game_opts 
 A game played on the PS2 waits for its disc as the retail game does. Format 63's longer hold froze live play on a real
 PS2 for up to 10 seconds (the user's run 10), and the user chose normal loads for live play. Runs 1, 4, 5, 6, 7 give the same comparison
 as at 63; a live PCSX2 recording replays itself with fast CDVD (10,602 updates, 10,601 checks). A live recording
-therefore no longer has the arcade's load timing: playing one in MAME needs the MAME side to wait where the
-recording waited (not done yet; STATUS.md "Format 64").
+therefore no longer has the arcade's load timing: in MAME, GATE_MATCH gives the arcade the PS2's residency answers.
+The user's run 10 (live, real PS2) matches MAME to its end that way, with START_ROWS (tools/boot_residue.py),
+CLEAR_P2, CLEAR_FREE and MATCH_TICK (which now also sets the frame counter): STATUS.md "Run 10 in MAME" has the command.
 
 Format 63 (2026-12-10): a recording made on a real PS2 parted from its playback in PCSX2 at Stage 2's load (run 9): the half-rate frames while the loader wait 0x00338F40 stays set depend on the disc. The hold after an early answer now lasts until that wait clears. Runs 1, 4, 5, 6, 7 match as before. A live check with a different load speed: PCSX2.ini [EmuCore/Speedhacks] fastCDVD = true for the playback, and RPL_TEST_INVINCIBLE so an automated recording lives long enough (STATUS.md "Run 9").
 

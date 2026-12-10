@@ -19,9 +19,10 @@
 -- RANK_TRACE=ps2.txt copies the PS2 rank into MAME before each update (diagnostic only).
 -- COMBAT_OUT=path logs live enemy and bullet records in updates 600..799.
 -- COIN_AT=refresh puts the coin in at another refresh than 2400 (Start 60 refreshes later), for a longer attract.
--- CLEAR_FREE=1 zeroes the free enemy slots at the first Stage 1 update, as the PS2 has them. The arcade's spawners
--- leave some fields as the slot's last user left them (the parent of a type 18/19 sub-24 part, the distance at +0x50),
--- and what the attract left there depends on how long it ran (research/phase49, "Update 1118").
+-- CLEAR_FREE=1 zeroes the free enemy slots and 0x50 shots at the first Stage 1 update, as the PS2 has them. The
+-- arcade's spawners leave some fields as the slot's last user left them (the parent of a type 18/19 sub-24 part, the
+-- distance at +0x50, a homing shot's target +0x46), and what the attract left there depends on how long it ran
+-- (research/phase49, "Update 1118").
 -- CLEAR_P2=1 zeroes the absent player's record (P2: 0x0C283794 + 0x280, 0x280 bytes) at the first Stage 1 update of a one-player game,
 -- as the PS2 has it. The arcade leaves the attract demo's P2 there (its position depends on COIN_AT), and enemies that
 -- alternate their aim between the players (0x0C057430 toggles +0x9E when neither has flag 0x04000000) turn toward it
@@ -54,7 +55,8 @@ local CLEAR_P2 = os.getenv("CLEAR_P2") == "1"
 local KEEP_LIVES = os.getenv("INVINCIBLE") == "1"
 local counted, away = 0, 0
 local FRAMES = tonumber(os.getenv("FRAMES_ADDR") or "0")  -- test: the arcade counter that takes the PS2's frames0
--- MATCH_TICK=1 (research/phase55): start the gameplay tick at the PS2's (the replay's tick0, or the stage state's tick).
+-- MATCH_TICK=1 (research/phase55): start the gameplay tick at the PS2's (the replay's tick0, or the stage state's
+-- tick), and from Stage 1 the frame counter 0x0C286298 at the replay's frames0 - 1 (below, where both are written).
 -- The game reads its low bits: the second shot list's collisions take one player per update by its parity (PS2
 -- 0x0012B310, arcade 0x0C05EAB4), so with the parities apart a shot hits an update early or late (N1 Stage 4 at 344).
 local MATCH_TICK = os.getenv("MATCH_TICK") == "1"
@@ -240,7 +242,9 @@ local function gap_frame()
   -- the PS2 takes a continue's Start a frame after the arcade (rpl.c format 44): its gap holds one frame more, so the
   -- next update's words come on the gap's last frame
   local off, at = refresh - gap_from + 1, 0
-  if off == 5 then coin_at = refresh end  -- still no update: a continue screen, which takes a credit
+  -- still no update on the gap's third frame: a continue screen, which takes a credit, on its fourth (coin_pulse runs
+  -- before this in a frame, so the coin is scheduled a refresh ahead)
+  if off == 3 then coin_at = refresh + 1 end
   for _, r in ipairs(gap) do
     if off < at + r[1] then set_word(1, r[2]); set_word(2, r[3]); return end
     at = at + r[1]
@@ -254,6 +258,7 @@ local function coin_pulse()  -- a coin scheduled at coin_at, held 8 refreshes
 end
 local warped = false
 local ENEMIES, BULLETS = 0x0C26CD40, 0x0C27E0FC  -- 192 x 0xB4, 256 x 0x54 (the PS2's pools)
+local SHOTSC = 0x0C217A04  -- 2 x 128 x 0x50 (the PS2's 0x0044EA40)
 local function align_first_plane(n)
   if n ~= lane_update then return end
   for k = 0, 190 do
@@ -379,7 +384,13 @@ frame = function()
     -- type A none, B shot, C bomb, D shot + bomb
     set_word(start_side, ({0, 0x10, 0x20, 0x30})[(cfg.ship[start_side] & 3) + 1])
     if both then set_word(other, ({0, 0x10, 0x20, 0x30})[(cfg.ship[other] & 3) + 1]) end
-  elseif refresh == COIN_AT + 72 and cfg.ship then set_word(start_side, 0); if both then set_word(other, 0) end end
+  elseif refresh == COIN_AT + 72 and cfg.ship then
+    -- let go of the ship's buttons, except those the replay's first update still holds (held through the opening,
+    -- no new press: the arcade's bomb counts frames from a press, +0x261, and fires a held bomb 16 frames after it)
+    local a, b = input_at(0)
+    set_word(start_side, (start_side == 1 and a or b) & 0x70 & ({0, 0x10, 0x20, 0x30})[(cfg.ship[start_side] & 3) + 1])
+    if both then set_word(other, (other == 1 and a or b) & 0x70 & ({0, 0x10, 0x20, 0x30})[(cfg.ship[other] & 3) + 1]) end
+  end
   if refresh == COIN_AT + 60 then START[start_side]:set_value(1); held[start_side] = held[start_side] | 0x200
   elseif refresh == COIN_AT + 68 then START[start_side]:clear_value(); held[start_side] = held[start_side] & ~0x200 end
   if both and refresh == (tonumber(os.getenv("JOIN2_AT")) or COIN_AT + 64) then START[other]:set_value(1)
@@ -390,8 +401,10 @@ frame = function()
     if warped then return end
   end
   if phase == "boot" and not stage_entry and refresh > COIN_AT + 70 and sp:read_u8(SCENE) == 1 and not opening then
-    opening = true  -- the PS2 player usually holds shot through the opening: so does the arcade one
-    local a, b = input_at(0); set_word(start_side, (start_side == 1 and a or b) & 0x10)
+    opening = true  -- the PS2 player usually holds shot (and a type C or D bomb) through the opening: so does the
+    -- arcade one, with the buttons the replay's first update holds
+    local a, b = input_at(0); set_word(start_side, (start_side == 1 and a or b) & 0x70)
+    if both then set_word(other, (other == 1 and a or b) & 0x70) end
   end
   if phase == "boot" and refresh > COIN_AT + 60 and sp:read_u8(SCENE) == stage_number + 1 then
     phase = "feed"
@@ -415,6 +428,12 @@ frame = function()
       for k = 0, 191 do
         local a = ENEMIES + k * 0xB4
         if sp:read_u32(a) == 0 then for o = 0, 0xB0, 4 do sp:write_u32(a + o, 0) end end
+      end
+      -- and the free 0x50 shots (both players' halves): a bomb's homing shots keep their slot's last target (+0x46)
+      -- until they find one, and the attract demo's bomb leaves 0xC0 there (no target), the PS2's start 0 (enemy 0)
+      for k = 0, 255 do
+        local a = SHOTSC + k * 0x50
+        if sp:read_u32(a) & 0x80000000 == 0 then for o = 0, 0x4C, 4 do sp:write_u32(a + o, 0) end end
       end
     end
     if CLEAR_P2 then  -- the absent P2 as the PS2 has it: all zero
@@ -445,6 +464,11 @@ frame = function()
     end
     if MATCH_TICK then
       sp:write_u32(LOGIC, assert(stage_entry and stage_entry.tick or (cfg.tick0 and cfg.tick0[1]), "no PS2 tick to match"))
+      -- and the frame counter 0x0C286298 (every main-loop refresh since boot): enemies read its low bits (a boss and
+      -- others fire on its parity, 0x0C092750; kind 0x31 turns on (counter + slot) & 3), and the arcade's own value
+      -- depends on how long the boot took. The PS2 header's frames0 is the counter after the first update
+      -- (tools/mame_to_replay.py writes an arcade run's + 1): a live PS2 recording parted at update 13,902 without it.
+      if not stage_entry and cfg.frames0 then sp:write_u32(0x0C286298, (cfg.frames0[1] - 1) & 0xFFFFFFFF) end
     end
     base = sp:read_u32(LOGIC); last = base
     row(0)
@@ -475,7 +499,9 @@ frame = function()
   align_rank(n)
   loader_barriers(n)
   local a, b = input_at(n); set_word(1, a); set_word(2, b)
-  if gap and n >= gap_next then gap = nil end  -- the arcade did not stop: a PS2-only hold (disc loading), not a continue
+  -- the arcade ran on past the gap's update without stopping: a PS2-only hold (disc loading), not a continue (a
+  -- continue's gap belongs to the update before it: the death's update still runs, then the continue screen)
+  if gap and n > gap_next then gap = nil end
   if gaps[n + 1] then gap, gap_from, gap_next = gaps[n + 1], refresh + 1, n + 1 end
   for p = 1, 2 do  -- a join: a side not playing (record +0x00 bit 31 clear) presses Start soon
     if start_presses[p][n + JOIN_LEAD] and sp:read_u32(P1 + (p - 1) * STRIDE) & 0x80000000 == 0 then coin_at = refresh + 1 end

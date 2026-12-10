@@ -644,3 +644,46 @@ where the recording waited (the replay's gate log and frames without an update) 
 and 10 both part in MAME before update 512, before any stage load, so there is also an earlier difference (the
 start state is the first suspect); run 10's per-update PS2 trace is the next step.
 
+
+## Run 10 in MAME: a live PS2 recording matches the arcade to the end (2026-12-10)
+
+Run 10 (the user's format 63 recording on a real PS2, 17,734 updates, one player, type C) now plays in MAME with every
+row matching the PS2's trace except the two continues' own rows (10,578 and 14,328: the machines sample either side of
+the press). Run from a checkout's root (arcade_gate_match.lua opens tools/arcade_sync.lua by relative path):
+
+    python3 tools/boot_residue.py ibara.zip residue.txt
+    START_ROWS=residue.txt GATE_MATCH=ps2_gates.tsv REPLAY=inputs.txt OUT=arcade.txt CLEAR_P2=1 CLEAR_FREE=1 MATCH_TICK=1 \
+      mame ibara -nodrc -nothrottle -video none -sound none -skip_gameinfo -autoboot_delay 0 \
+      -autoboot_script research/phase53/arcade_gate_match.lua
+    python3 tools/arcade_sync.py ps2.txt arcade.txt
+
+inputs.txt is tools/replay_inputs.py's export of the card's replay; ps2.txt and ps2_gates.tsv come from a trace disc
+playing the card (research/phase55/build_trace_disc.py, tools/replay_check.py). GATE_MATCH is needed by design since
+format 64: live play waits for its disc as the retail game does, and the arcade's texture-residency check
+(0x0C057A50) takes the PS2's answers. The splits found on the way, each fixed in tools/arcade_sync.lua or by an option:
+
+- Update 16 (rank, an arcade bomb): the recording holds bomb from before Stage 1 with no new press. The script let go
+  of the ship's buttons after Start and the replay's hold then pressed bomb again; the arcade's bomb counts frames from
+  a press (player +0x261) and fires a held bomb 16 frames after it. The buttons the replay's first update holds now
+  stay held from Start (and through the opening, bomb as well as shot).
+- Update 251 (script): the arcade's type 13 residency check answers not ready at update 250 in all five arcade runs,
+  the PS2's live play ready: GATE_MATCH.
+- Update 976 (enemy +0x98): START_ROWS with tools/boot_residue.py's residue, the boot copy RNG ARCADE starts from.
+- Update 1,365 (two bullets cancelled an update early): a type C bomb's homing shots (0x50 shots, arcade 0x0C06A020)
+  keep their slot's last target +0x46 until they pick one (0x0C065950). The attract demo's bomb left 0xC0 (none) in
+  the arcade's slots, the PS2 starts at 0 (enemy 0), so the arcade scanned from the global cursor and picked other
+  enemies. CLEAR_FREE now also zeroes the free 0x50 shots.
+- Update 13,902 (a bullet an update early on the PS2): an enemy's fire (caller 0x0C092750) runs on even values of the
+  frame counter 0x0C286298, which counts every refresh since boot. MATCH_TICK set the gameplay tick but not this
+  counter, so its parity depended on how long MAME's boot took (MAME with -debug started a frame earlier and matched
+  by chance). MATCH_TICK now also writes the replay's frames0 - 1 (the counter before the first update; the header's
+  frames0 is after it, as tools/mame_to_replay.py writes an arcade run's + 1).
+
+Also fixed in the script (regressions from 9776ed8): a continue's coin was scheduled after coin_pulse had run for the
+frame, so no coin went in and the run ended at the first continue (run 7's round trip stopped at 6,699); and a
+continue's frame gap was dropped at the death's own update (`>=`), since a continue's gap belongs to the update
+before it. Runs 6 and 7's round trips (their converted replays fed back into MAME) give the same rows as before
+those commits.
+
+Run 9 (format 62) cannot be checked this way: its own playback parts at update 6,113 (format 63's fix), so there is
+no full PS2 trace of it.
