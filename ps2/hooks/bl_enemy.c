@@ -460,3 +460,40 @@ __asm__(
 	"	jr	$31\n"
 	"	addiu	$29, $29, 16\n"
 	".set pop\n");
+
+/* BL's boss-intro spawner (0C0A7330, the PS2's 0x001649C0: six parts of type 0x37 + the stage's index) ends, for
+ * stages 1 and 6 (types 0x37 and 0x3C), with 0C0A9020: every enemy slot whose flags word is non-zero, except types 5,
+ * 0x2A, 0x2D, 0x33, 0x41, 0x4A and 0x37..0x3C, takes the damage routine 0C0A8E90 (player 0, mask 0, damage 0xFF), in
+ * slot order. The arcade's 0C09E5D0 has no such call. Run 1 update 66,569 (stage 6: three type-12 groups and a type
+ * 0x44 explode in BL, live on the PS2). The PS2's damage routine is 0x001278B0(player, enemy, mask, damage). */
+void bl_intro_wipe(u32 type)
+{
+	u32 i;
+	if (type != 0x37u && type != 0x3Cu)
+		return;
+	for (i = 0; i < EN_COUNT; i++) {
+		const u32 a = EN_BASE + i * EN_STRIDE;
+		const u32 t = EE_RAM(u32, a + 4);
+		if (!EE_RAM(u32, a) || t == 5u || t == 0x2Au || t == 0x2Du || t == 0x33u || t == 0x41u || t == 0x4Au ||
+		    t - 0x37u <= 5u)
+			continue;
+		((void (*)(u32, u32, u32, u32))0x001278B0u)(0u, a, 0u, 0xFFu);
+	}
+}
+
+/* 0x00164B68 `sh zero,$gp-0x6D24` (the spawner's success exit; its delay slot sets v0 = 1) -> jal here: that store,
+ * then the wipe with the spawned type (fp), and v0 = 1 again. */
+__asm__(
+	".set push\n.set noreorder\n"
+	".globl bl_intro_wipe_hook\n"
+	"bl_intro_wipe_hook:\n"
+	"	addiu	$29, $29, -16\n"
+	"	sd	$31, 0($29)\n"
+	"	sh	$0, -0x6D24($28)\n"
+	"	jal	bl_intro_wipe\n"
+	"	move	$4, $30\n"
+	"	ld	$31, 0($29)\n"
+	"	li	$2, 1\n"
+	"	jr	$31\n"
+	"	addiu	$29, $29, 16\n"
+	".set pop\n");

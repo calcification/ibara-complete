@@ -282,7 +282,7 @@ it [unknown]. Recommend a MAME bullet-type / emitter-PC log of the green and ros
 |---|---|---|---|---|---|
 | Bullet trail particles | none (block deleted in 0C0BA0E0) | PS2 Arcade spawns a particle + rand(63) per period per bullet (0x00124FC4) | **missing BL rule; extra RNG draws** | **high (replay sync)** | KURO word 0x00124E40 0x10600060 → 0x100000F4 |
 | Boss-intro no-fire flag 0C234BEC | emitters silent from intro spawn until the intro timer passes 0x807 | fires through the intro | missing | high | flag at the PS2 counterpart of arcade 0C09E5D0 / 0x00164D60; gate in the emitters (PS2 0x00123950 and siblings) |
-| Intro wipe, stages 1 and 6 (0C0A9020) | leftover non-boss parts killed at intro | survive | missing | high | same hook, walk the 0x0045A840 pool |
+| Intro wipe, stages 1 and 6 (0C0A9020) | leftover non-boss parts killed at intro | killed (`bl_intro_wipe`, the PS2 spawner 0x001649C0's exit) | done (format 1017, run 1 update 66,569) | — | — |
 | Emitter gate while boss cancel 0C2B07FC > 0 | nothing spawned | spawned then erased within 16 frames (K68) | done (format 1012, `noir_fire_gate_*`) | — | early return in the emitters while `bc_left` > 0 |
 | Stage-biased rank, stage-4 boss 42 | `max(0, rank − stage·0x100000)` | raw rank | missing | high | PS2 0x001A44B0 (find the rank load) |
 | Stage-biased rank, stage-5 boss 65 pattern | table[(biased>>16)&15] | raw rank | missing | high | PS2 0x0016E470 |

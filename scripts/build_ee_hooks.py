@@ -250,6 +250,8 @@ BL_SYM_PATCHES.append((0x0012AA18, 0x8C630004, "jal", "bl_enemy_boxes"))
 BL_SYM_PATCHES.append((0x0019A628, 0x0C04DC94, "jal", "bl_part_death_rank"))
 # BL's type-65 phase change 0C0B5040 cancels only at half HP (ps2/hooks/bl_enemy.c bl_t65_half_cancel).
 BL_SYM_PATCHES.append((0x0017290C, 0x0C04DC94, "jal", "bl_t65_half_cancel"))
+# BL's boss-intro spawner 0C0A7330 wipes leftover enemies in stages 1 and 6 (ps2/hooks/bl_enemy.c bl_intro_wipe).
+BL_SYM_PATCHES.append((0x00164B68, 0xA78092DC, "jal", "bl_intro_wipe_hook"))
 # BL's respawn 0C06D170 clears the held-frame, slow-down and +0x272 bytes (+0x270..+0x272); the PS2 keeps its two
 # counters ($gp-28068 / $gp-28064, one for both sides) through a death, so a ship that died while auto-firing moved
 # slowed after its respawn (run 1 update 21,266: 2.0 where BL moved 2.5). The spawn 0x0012D520 (ra saved):
