@@ -159,13 +159,14 @@ free it outside x ∈ [0xFF60 0000 + …] / |y − camera − 0x78| > 0xA8.
   code at that point). The main loop also clears it at game start.
 * **Damage bypass.** While the flag is set, the damage routine (below) skips its "part is beyond x 0x120"
   invulnerability, so the wipe also reaches enemies not yet on screen.
-* **Noir:** nothing equivalent (grep of `ps2/hooks` and the patch tables). PS2 enemies keep firing through the intro,
-  and stage-1 / stage-6 leftovers survive into the boss fight. This affects bullets on screen, kills, score, drops and
-  RNG. Phases 14 and 15 also measured **18 type-55/56 objects in BL vs 6 on PS2**. That count difference is still
-  unexplained and may be tied to this object [unknown].
-* **Implement:** at the PS2 counterpart of arcade 0C09E5D0 (the script command that spawns types 55–60; PS2 handler
-  0x00164D60 for the clear), set a Noir flag. Then gate PS2 emitter 0x00123950 and its siblings (the Arcade-path
-  callers of the 11 emitters), and run a wipe for stages 1 and 6.
+* **Noir (format 1018):** `bl_intro_flag` (`ps2/hooks/bl_enemy.c`). `bl_intro_wipe` sets it at the PS2 spawner's
+  exit (0x00164B68), before the stage 1/6 wipe. The PS2 handler's free branch (0x001651E0 → 0x001655F4, timer low half
+  < 0x808, as BL's 0x807 test) clears it through `bl_intro_end`, and `bl_enemy_reset` clears it at game start. Each
+  of the 11 PS2 emitters (0x0012226C..0x001243EC) jumps at its Arrange-flag load, after the bounds test, allocation
+  and colour draws, to `bl_intro_no_fire_*`, which leaves by the emitter's allocation-failure exit (v0 = 1) while the
+  flag is set. The damage routine's x > 0x120 test (0x00127A04) passes while it is set (`bl_intro_damage`).
+* The **18 vs 6 type-55/56 objects** measured in phases 14 and 15 predate the intro wipe and the enemy fixes: run 1's
+  enemy count and type columns now match BL on every update, so that count no longer differs.
 
 ## 7. Damage routine (bombs / Hadou / scripted kills): BL 0C0A8E90, arcade 0C0A0730 [read]
 
@@ -287,11 +288,11 @@ it [unknown]. Recommend a MAME bullet-type / emitter-PC log of the green and ros
 | Emitter gate while boss cancel 0C2B07FC > 0 | nothing spawned | spawned then erased within 16 frames (K68) | done (format 1012, `noir_fire_gate_*`) | — | early return in the emitters while `bc_left` > 0 |
 | Emitters in the frame a part's kill arms the cancel | the part's handler sets 0C2B07FC in the (ascending) enemy pass, so enemies in lower slots still fire | refused only from the arming part's slot on (`noir_enemy_call` at 0x0012855C notes the enemy updating; `bc_arm_at`) | done (format 1017, run 1 update 72,633) | — | — |
 | Stage-6 core type 74 subtype 2 at HP 0 (0C0A3800 case 0C0A3A80) | sets the cancel counter to 16 every update while alive | HOLD in `bc_trig`, as subtype 0 | done (format 1017, run 1 update 72,659) | — | — |
-| Stage-biased rank, stage-4 boss 42 | `max(0, rank − stage·0x100000)` | raw rank | missing | high | PS2 0x001A44B0 (find the rank load) |
-| Stage-biased rank, stage-5 boss 65 pattern | table[(biased>>16)&15] | raw rank | missing | high | PS2 0x0016E470 |
-| 0C0B2E90 counter `12 − ((rank>>stage)>>21)` | stage-divided rank | `12 − (rank>>21)` | missing | high | PS2 counterpart of arcade 0C0910D0 (locate) |
+| Stage-biased rank, stage-4 boss 42 | `max(0, rank − stage·0x100000)` | biased (`bl_s4_rank` at the rank load 0x001A667C) | done (format 1018) | — | — |
+| Stage-biased rank, stage-5 boss 65 pattern | table[(biased>>16)&15] | biased (`bl_s5_rank` at 0x001718EC); differs from raw only while rank < stage·0x100000 | done (format 1018) | — | — |
+| 0C0B2E90 counter `12 − ((rank>>stage)>>21)` | stage-divided rank | `bl_s2_burst` (0x001A2C70) | done | — | — |
 | Kill-rank epilogues (62 routines) | rank harder by score·16 + 0x40000 under conditions | none | missing, trigger unverified | high if it fires | verify in MAME first; then a hook in the PS2 death dispatch |
-| Damage routine flash cap / intro bypass | per-flash cap, bypass while intro | arcade rule | small | low–medium | PS2 counterpart of arcade 0C0A0730 |
+| Damage routine flash cap / intro bypass | per-flash cap, bypass while intro | intro bypass done (format 1018, `bl_intro_damage`); flash cap: arcade rule | small | low–medium | PS2 0x001278B0 |
 | Bullet graphics / colours | BL data (unreadable statically) | arcade bullet art (list 0x001F1D70) | likely different | medium (visual) | test PS2 BULLET DESIGN = COLOR (`$gp-27972` = 1, branches 0x00117098 / 0x0013A454); else dump BL 0C1F7E08 / textures |
 | Fire timer stage bias | yes | done K12 | done | — | `bl_enemy.c` |
 | Enemy HP stage formula | yes | done K11 | done | — | build patch 0x00126C4C |
@@ -299,7 +300,7 @@ it [unknown]. Recommend a MAME bullet-type / emitter-PC log of the green and ros
 | Stage-6 rose type-14 shot + burst | yes | done K58 | done | — | `bl_rose_create` / `bl_rose_burst_*` |
 | Stage-6 boss (0C0A3800 rewrite), first core duration | BL code | PS2 type-74 code | open (~55 % longer core) | high | needs a decode of 0C0A3800 vs PS2 0x00173790 |
 | Stage-2 boss length / type-11 burst | — | — | open measurement (phase 15) | medium | re-run `run_stage.py --stage 2` on current Noir |
-| Type 55/56 intro-object count (18 vs 6) | 18 | 6 | open | medium | same hook as the intro flag; log the spawner |
+| Type 55/56 intro-object count (18 vs 6) | — | — | stale (run 1 enemy counts match throughout) | — | — |
 | Revenge bullets | none | none | none | — | — |
 | Arrange bullet slow-down / spawn kill | not in BL | not used (Arcade path) | correct | — | do **not** enable `arr_spawn_*` behaviour |
 | Live-bullet count → rose +0x5C | BL (0C2974C6 → 0C07CD80) | — | item research | medium | items |

@@ -254,6 +254,18 @@ BL_SYM_PATCHES.append((0x0012855C, 0x0040F809, "jal", "noir_enemy_call"))
 BL_SYM_PATCHES.append((0x0017290C, 0x0C04DC94, "jal", "bl_t65_half_cancel"))
 # BL's boss-intro spawner 0C0A7330 wipes leftover enemies in stages 1 and 6 (ps2/hooks/bl_enemy.c bl_intro_wipe).
 BL_SYM_PATCHES.append((0x00164B68, 0xA78092DC, "jal", "bl_intro_wipe_hook"))
+# BL's boss-intro flag 0C234BEC (ps2/hooks/bl_enemy.c bl_intro_flag): the eleven enemy-bullet emitters' Arrange-flag
+# loads jump to bl_intro_no_fire_*, the intro handler's free branch clears it, and the damage routine's x > 0x120
+# immunity test honours it.
+BL_SYM_PATCHES += [(x, 0x8F829254, "j", f"bl_intro_no_fire_{i}") for i, x in enumerate(
+    (0x00122294, 0x00122564, 0x001228B4, 0x00122C78, 0x00122FE0, 0x0012339C, 0x001236B8, 0x00123A6C, 0x00123DD0,
+     0x001240B8, 0x00124420))]
+BL_SYM_PATCHES += [(x, 0x1040000B, "raw", 0) for x in (0x001228B8, 0x00122C7C, 0x00122FE4, 0x001233A0)]
+# Stage-biased rank in the stage 4 and 5 boss attacks (ps2/hooks/bl_enemy.c bl_s4_rank / bl_s5_rank).
+BL_SYM_PATCHES += [(0x001A667C, 0x8F8291C4, "jal", "bl_s4_rank"), (0x001718EC, 0x8F8391C4, "jal", "bl_s5_rank")]
+BL_SYM_PATCHES += [(0x001655F4, 0x1000FEFC, "j", "bl_intro_end"), (0x00127A04, 0x8CA20024, "jal", "bl_intro_damage")]
+BL_SYM_PATCHES += [(x, w, "raw", 0) for x, w in ((0x00127A08, 0x3C010120), (0x00127A0C, 0x34210001),
+                                                  (0x00127A10, 0x0041082A))]
 # BL's bullet pass counts occupied slots for the boss-clear popup delays (ps2/hooks/bl_enemy.c bl_bullet_pass).
 BL_SYM_PATCHES.append((0x0012E5F4, 0x0C0495A8, "jal", "bl_bullet_pass"))
 # BL's respawn 0C06D170 clears the held-frame, slow-down and +0x272 bytes (+0x270..+0x272); the PS2 keeps its two
@@ -359,7 +371,16 @@ HOOKS = {
         # li a2,32. Run 1 update 72,677: a tapped volley with 16 shots live, which BL refuses and the PS2 fired.
                           (0x0013AD14, 0x8F829254, 0x8F82925C), (0x0013AD18, 0x14400004, 0x000210C3),
                           (0x0013AD1C, 0x24060020, 0x24060010), (0x0013AD20, 0x00061043, 0x10400002),
-                          (0x0013AD24, 0x0002343C, 0x00000000), (0x0013AD28, 0x0006343F, 0x24060020)]
+                          (0x0013AD24, 0x0002343C, 0x00000000), (0x0013AD28, 0x0006343F, 0x24060020),
+        # BL enemy drop 0C07DCE0 (arcade 0C06CB10): once 7 weapons are owned (0C297498 > 6) every on-screen kill
+        # drops. The PS2's 0x00130AD0 has the same test (player +0x278 >= 7) behind the Arrange flag: drop the gate
+        # (0x00130B3C `beqz v1` -> nop).
+                          (0x00130B3C, 0x1060000E, 0x00000000),
+        # BL item selector 0C07CC00 kind 1 (random weapon): the first weapon not owned in order [5,6,2,0,1,4,3]
+        # (0C186870), rand(7) only once all 7 are owned; the arcade always draws rand(7). The PS2's 0x001306D0 has
+        # the same rule (table 0x00213660, player +0x271.. owned flags, +0x278 count) behind the Arrange flag:
+        # 0x00130904 `beqz v1` -> nop.
+                          (0x00130904, 0x10600068, 0x00000000)]
         # BL pods do not change rank when they fire (MAME rank-write log, research/phase13; BL pod routines
         # 0C078A70..0C078BC0 make no rank call). PS2's pod weapons call harder(n) per shot (n = 40, 20, 15, 75, 15,
         # 100, 50): `jal 0x00129DF0` -> nop (the delay slot only loads n). research/phase16.

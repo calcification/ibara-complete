@@ -75,7 +75,7 @@ Rank values are stored values: 0 is hardest, 0xFFFFFF easiest. "Harder by d" mea
 | R1 | Start y | 469 | 480 | stage-start hook | [run1][read] |
 | R2 | RNG cadence | seed advances every other update; draws per shot, per death drop, 8 per Hadou update | every update | RNG hook | [run1][read] |
 | R3 | Bullet trail particles | removed from the bullet update | PS2 spawns one per period per bullet, with a rand() each (`0x00124FC4`) | KURO word `0x00124E40`: branch to the exit `0x00125214` [?] | [read] |
-| R4 | Retail graze score | none: points come only through XTC (+10, +110 at rank 0); touching an enemy gives no points | +10 adds at `0x0012A92C` and `0x0012ABD8` still active | KURO: nop both | [read] |
+| R4 | Retail graze score | none: points come only through XTC (+10, +110 at rank 0); touching an enemy gives no points | done: both adds sit in 0x0012A680, which Noir replaces whole (`noir_graze_entry`) | — | [read] |
 | R5 | XTC side | one player per frame, (tick + 1) & 1 | own toggle in xtc.c | use the game tick | [read] |
 | R6 | Slow while firing | counter 0..4 while A is held, speed × (1 − n/10) (60% after 4 frames) | none | move-routine hook | [read] |
 | R7 | Shot slot cap | 16 tapping, 32 holding, 10 with two players | done (format 1017): `0x0013AD14..0x0013AD28` pick 16 or 32 by the held-frame counter | — | [read][measured] |
@@ -84,14 +84,14 @@ Rank values are stored values: 0 is hardest, 0xFFFFFF easiest. "Harder by d" mea
 | R10 | Full-bomb item (type 5) | harder by 0x400000 on every pickup | Arcade amount | `0x0012F570` literal | [read] |
 | R11 | Boss part kills | harder by 0x100000 per part while the boss gauge is live (11 sites) | none | per-boss hook | [read] |
 | R12 | Boss kill | harder by 0x40000 + 16 × score word (+0x40), under a score limit (9 sites); boss parts −0x100000 while the gauge state is 3 (11 sites) | done (format 1017): the PS2's Arrange code has both (gauge state `0x00338B5C`, machine `0x00128960`); Noir takes it | — | [read][measured] |
-| R13 | Stage-adjusted rank in three more readers | rank − stage × 0x100000 (floor 0) in the Stage 4 boss spread `0C09CB10`, the Stage 5 boss pattern choice `0C0B5BF0` and `0C0B2E90` | raw rank (only the fire timer and the Stage 6 rose burst are adjusted) | wrap the PS2 counterparts `0x001A44B0` and `0x0016E470` (the third is not located yet) | [read] |
-| R14 | Boss intro | emitters silent from the intro object's spawn until its timer passes 0x807; on Stages 1 and 6 the leftover non-boss enemies are killed (0xFF damage) | fires through; leftovers survive | intro hook (PS2 `0x00164D60`) | [read] |
+| R13 | Stage-adjusted rank in three more readers | rank − stage × 0x100000 (floor 0) in the Stage 4 boss spread `0C09CB10`, the Stage 5 boss pattern choice `0C0B5BF0` and `0C0B2E90` | done (format 1018): `bl_s4_rank` (0x001A667C), `bl_s5_rank` (0x001718EC), `bl_s2_burst` (0x001A2C70) | — | [read] |
+| R14 | Boss intro | emitters silent from the intro object's spawn until its timer passes 0x807; on Stages 1 and 6 the leftover non-boss enemies are killed (0xFF damage) | done: wipe (format 1017), emitter silence and the damage bypass (format 1018, `bl_intro_flag`) | — | [read] |
 | R15 | Emitters during boss cancel | the twelve emitters (`0C0BA480`..) return 0 at entry while the cancel counter (`0C2B07FC`) runs | done (format 1012): `noir_fire_gate_*` refuse while `bc_left` > 0 | — | [read][measured] |
 | R16 | Rose scoring for all roses | 10 × (rank part + XTC part); popup delay 1 + ordinal / ((bullets/16) \| 1); merges add up | only boss-clear roses (`bl_boss_roses.c`); bomb, shot-cancel and drop roses pay 100/200/400/800 | drop the boss-only condition | [read][booklet] |
 | R17 | Rose motion | frozen until the popup; then fall (gravity −0x800 to −3.0); after 32 frames home on the nearest player at 7 px/frame, 1/4 easing; wobble after the script ends | arcade rose motion | rose-update hook (type 7) | [read][booklet] |
 | R18 | Item magnet | items of types 0–6 home at 5 px/frame (1/4 easing) while the player is alive and not shooting, radius (0x60 − speed >> 12) << 17 ≈ 80–124 px | none | item-motion hook | [read][booklet] |
 | R19 | Item bounce and fall | bounce at x 372/652; terminal velocity −3.0 fixed | removed at the sides; rank-based terminal velocity [?] | same hook (Arrange already does both) | [read][booklet] |
-| R20 | Weapon drop choice | first unowned weapon in the order MG, 5WAY, gatling, rocket, burner, napalm, homing; random once all are owned | [?] | drop-selector hook | [read] |
+| R20 | Weapon drop choice | first unowned weapon in the order MG, 5WAY, gatling, rocket, burner, napalm, homing; random once all are owned | done (format 1018): the PS2's Arrange path of 0x001306D0 has this rule; KURO drops its Arrange gate (0x00130904) | — | [read] |
 | R21 | Drops with full stock | every kill drops an item | no [?] | enemy-drop hook | [read][booklet] |
 | R22 | Pod formation per weapon | per-weapon table, copied on every change | BL's pod turn uses it (format 1010, `noir_pod_turn`) | other pod code | [read][measured] |
 | R23 | Pod fire volume | reference | homing −19.7 %, 5-way −11.9 % (phases 40/41) | open | [run] |
@@ -155,6 +155,6 @@ example frames 72215–72270, from a38c7f to 160fff in 55 frames.
 - BL's bullet art and its pod-formation table. Both need the unpacked U4 image or captures.
 - Death in BL: does rank change? The code says no (only the select-screen flag resets it); the web says it resets.
   Check run 1's deaths.
-- The type-55/56 intro objects: BL places 18, the PS2 6.
+- The type-55/56 intro objects: BL places 18, the PS2 6 (phases 14–15; stale: run 1's enemy counts now match).
 - Name entry, continue and result screens: not read.
 - Kill scoring: not analysed.

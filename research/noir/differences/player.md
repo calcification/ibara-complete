@@ -212,7 +212,7 @@ BL hit/graze 0C06EF50 [read]:
 Noir xtc.c:
 - Formula and constants match.
 - Side alternation is its own toggle (xtc.side), **not tied to the tick parity**.
-- GAP: the retail +10 graze at 0x0012A92C (bullet) and 0x0012ABD8 (enemy contact) is **still active**. BL scores grazes only through XTC, and gives nothing for enemy contact. **wrong**, high (score sync).
+- The retail +10 graze at 0x0012A92C (bullet) and 0x0012ABD8 (enemy contact) is unreachable in Noir: both sit in 0x0012A680, which `noir_graze_entry` replaces. BL scores grazes only through XTC, and gives nothing for enemy contact.
 - GAP: XTC parity must follow game tick + 1. **wrong**, high.
 
 ---
@@ -221,7 +221,7 @@ Noir xtc.c:
 
 | feature | BL | Noir now | gap | priority | where to implement |
 |---|---|---|---|---|---|
-| Retail graze score | none outside XTC; enemy contact 0 pts | +10 at 0x0012A92C and 0x0012ABD8 still active | wrong | high | build_ee_hooks.py bl_mode: nop both adds |
+| Retail graze score | none outside XTC; enemy contact 0 pts | both +10 adds are in 0x0012A680, replaced whole by `noir_graze_entry` | done | — | — |
 | XTC side parity | (tick+1)&1 from 0C2380B2 | own toggle in xtc.c | wrong | high | xtc.c xtc_frame: derive side from game tick |
 | Ship slowdown while auto-firing | +0x271 ramp 0..4, speed × (1−n/10); diagonals ×0.707 | Arrange path of 0x0013B510 via KURO | done | — | — |
 | Shot slot cap | 16 tapping, 32 held, 10 in 2P | the same (0x0013AD14..0x0013AD28, held-frame counter) | done (format 1017) | — | — |

@@ -214,8 +214,8 @@ Shared motion routine 0C07C160 [read]. The arcade routine is 0C06AE80; Arrange's
 | Item magnet (types 0–6) | not shooting, radius (0x60−speed>>12)<<17 (about 80–124 px), 5 px/f | noir_item_magnet | done | — | — |
 | Item side bounce | velocity negated at 372/652 | Arrange path of 0x00132050 | done | — | — |
 | Item terminal velocity | −3.0 fixed | Arrange path of the spawners | done | — | — |
-| Weapon drop choice | first unowned in [5,6,2,0,1,4,3], then random | [unknown] | check | high | drop selector hook (PS2 equivalent of 0C07CC00) |
-| Drop on every kill once 7 weapons owned | yes (0C07DCE0) | no [inferred] | missing | high | enemy-drop hook |
+| Weapon drop choice | first unowned in [5,6,2,0,1,4,3], then random | the PS2's Arrange rule (0x001306D0, table 0x00213660), gate dropped at 0x00130904 | done (format 1018) | — | — |
+| Drop on every kill once 7 weapons owned | yes (0C07DCE0) | the PS2's Arrange rule (0x00130AD0, +0x278 ≥ 7), gate dropped at 0x00130B3C | done (format 1018) | — | — |
 | Streak secrets | streaks written, never read | arcade type-0 secret may still read them | possible extra | high only if reachable | KURO: skip the streak check in the type-0 handler |
 | Full-medal miss voice | 0xAE/0xB4 chosen by player; random only for 0 or 2 players | random | small | medium (high if the RNG is shared) | PS2 item-removal hook |
 | Medal ladder, values, award sounds | same as arcade | arcade | done | — | — |

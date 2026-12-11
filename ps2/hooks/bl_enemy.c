@@ -149,6 +149,7 @@ u32 bc_left; /* frames of clearing left (read by the BL_MIDLOG test logger) */
  * part do not). bc_arm_at is the lowest arming part's address; noir_enemy_call notes the enemy being updated. */
 u32 bc_arm;
 u32 bc_arm_at; /* address of the lowest part whose kill armed bc_arm */
+u32 bl_intro_flag; /* BL 0C234BEC, see bl_intro_no_fire_* */
 u32 bc_cur_en; /* enemy the enemy pass is updating (0 outside the pass, until its first enemy) */
 extern u32 bl_bullet_pass_count, bl_bullet_pass_previous;
 /* bl_boss_roses.c; absent in the profiles without it, which clear without roses */
@@ -163,6 +164,7 @@ void bl_enemy_reset(void)
 		bc_hp[i] = bc_cyc[i] = bc_live[i] = 0;
 	bc_left = 0;
 	bc_arm = bc_arm_at = bc_cur_en = 0;
+	bl_intro_flag = 0;
 	bl_bullet_pass_count = bl_bullet_pass_previous = 0;
 	s2_hold = 0;
 	s2_fresh = 1u;
@@ -407,6 +409,39 @@ __asm__(
 	".purgem rose_burst\n"
 	".set pop\n");
 
+/* Stage-biased rank in two boss attacks (BL: rank - stage * 0x100000, floored at 0, as bl_fire_timer):
+ *  - Stage 4 boss (type 42, BL 0C09CB10 at 0C09D1F6): an attack term (biased >> 16) * table[i] >> 8 + base. The
+ *    PS2's 0x001A667C `lw v0,rank` (delay slot `srl v0,v0,16` re-done here) -> jal bl_s4_rank: v0 = biased >> 16.
+ *  - Stage 5 boss (type 65, BL 0C0B5BF0 at 0C0B6148): pattern = table[(biased >> 16) & 15]. Equal to the raw rank's
+ *    entry except where the floor applies (rank < stage * 0x100000). The PS2's 0x001718EC `lw v1,rank` -> jal
+ *    bl_s5_rank: v1 = biased (v0 is live; the delay slot is unrelated).
+ * Both handlers keep ra on their stacks. */
+__asm__(
+	".set push\n.set noreorder\n.set noat\n"
+	".globl bl_s4_rank\n"
+	"bl_s4_rank:\n"
+	"	lw $2,-0x6E3C($28)\n"
+	"	lbu $1,-28244($28)\n"
+	"	sll $1,$1,20\n"
+	"	subu $2,$2,$1\n"
+	"	bgez $2,1f\n"
+	"	nop\n"
+	"	move $2,$0\n"
+	"1:	jr $31\n"
+	"	srl $2,$2,16\n"
+	".globl bl_s5_rank\n"
+	"bl_s5_rank:\n"
+	"	lw $3,-0x6E3C($28)\n"
+	"	lbu $1,-28244($28)\n"
+	"	sll $1,$1,20\n"
+	"	subu $3,$3,$1\n"
+	"	bgez $3,1f\n"
+	"	nop\n"
+	"	move $3,$0\n"
+	"1:	jr $31\n"
+	"	nop\n"
+	".set pop\n");
+
 /* BL homing pods with no target (research/phase36, phase40). When the target query finds nothing, BL's homing pods
  * take formation headings: the outer pods 288 and 224 (of 512) always, the centre pod opposite the stick (none 0, up
  * 256, down 0, left 128, right 384, up-left 192, up-right 320, down-left 64, down-right 448; MAME, enemy pool cleared,
@@ -489,6 +524,82 @@ __asm__(
 	"	addiu	$29, $29, 16\n"
 	".set pop\n");
 
+/* BL's boss-intro flag (0C234BEC). The intro spawner 0C0A7330 sets it after spawning any intro object (types
+ * 0x37..0x3C), before the stage 1/6 wipe; the intro handler 0C0A6A70 clears it when it frees the object (state 1,
+ * timer low half <= 0x807: the PS2's 0x001651E0 branch to 0x001655F4); game start (0C06C630) clears it. While set:
+ *  - all eleven enemy-bullet emitters (0C0BA480..0C0BB7B0) return 1 and spawn nothing, after their bounds test,
+ *    allocation and colour draw; the PS2's (0x0012226C..0x001243EC, same order reversed) check it in
+ *    bl_intro_no_fire_* at the Arrange-flag load that follows those draws, and leave by their allocation-failure exit;
+ *  - the damage routine 0C0A8E90 skips its "x > 0x120 is immune" test (the PS2's 0x00127A04), so the stage 1/6 wipe
+ *    also hits enemies still entering from the right. */
+
+
+__asm__(
+	".set push\n.set noreorder\n.set noat\n"
+	/* X = the emitter's `lw v0,$gp-0x6DAC`, replaced by `j name`; its next word stays as the delay slot. */
+	".macro intro_no_fire name, x, fail\n"
+	".globl \\name\n"
+	"\\name:\n"
+	"	lui $2,%hi(bl_intro_flag)\n"
+	"	lw $2,%lo(bl_intro_flag)($2)\n"
+	"	bnez $2,1f\n"
+	"	nop\n"
+	"	lw $2,-0x6DAC($28)\n"
+	"	j \\x+8\n"
+	"	nop\n"
+	"1:	j \\fail\n"
+	"	nop\n"
+	".endm\n"
+	/* X+4 = `beqz v0,target` (delay slot nop at X+8): X+4 becomes a nop and the stub takes the branch. */
+	".macro intro_no_fire_b name, x, fail, target\n"
+	".globl \\name\n"
+	"\\name:\n"
+	"	lui $2,%hi(bl_intro_flag)\n"
+	"	lw $2,%lo(bl_intro_flag)($2)\n"
+	"	bnez $2,1f\n"
+	"	nop\n"
+	"	lw $2,-0x6DAC($28)\n"
+	"	bnez $2,2f\n"
+	"	nop\n"
+	"	j \\target\n"
+	"	nop\n"
+	"2:	j \\x+12\n"
+	"	nop\n"
+	"1:	j \\fail\n"
+	"	nop\n"
+	".endm\n"
+	"intro_no_fire bl_intro_no_fire_0,0x00122294,0x00122434\n"
+	"intro_no_fire bl_intro_no_fire_1,0x00122564,0x00122730\n"
+	"intro_no_fire_b bl_intro_no_fire_2,0x001228B4,0x00122B10,0x001228E8\n"
+	"intro_no_fire_b bl_intro_no_fire_3,0x00122C78,0x00122E54,0x00122CAC\n"
+	"intro_no_fire_b bl_intro_no_fire_4,0x00122FE0,0x00123230,0x00123014\n"
+	"intro_no_fire_b bl_intro_no_fire_5,0x0012339C,0x00123570,0x001233D0\n"
+	"intro_no_fire bl_intro_no_fire_6,0x001236B8,0x001238EC\n"
+	"intro_no_fire bl_intro_no_fire_7,0x00123A6C,0x00123C58\n"
+	"intro_no_fire bl_intro_no_fire_8,0x00123DD0,0x00123F5C\n"
+	"intro_no_fire bl_intro_no_fire_9,0x001240B8,0x001242B0\n"
+	"intro_no_fire bl_intro_no_fire_10,0x00124420,0x001245AC\n"
+	".purgem intro_no_fire\n.purgem intro_no_fire_b\n"
+	/* 0x001655F4 `b 0x001651E8` (the handler's free branch; delay slot `sw zero,(s0)` stays) -> j here. */
+	".globl bl_intro_end\n"
+	"bl_intro_end:\n"
+	"	lui $1,%hi(bl_intro_flag)\n"
+	"	j 0x001651E8\n"
+	"	sw $0,%lo(bl_intro_flag)($1)\n"
+	/* 0x00127A04 `lw v0,0x24(a1)` -> jal here, 0x00127A08..0x00127A10 -> nops: at = (x <= 0x120 or flag). The
+	 * damage routine keeps ra on its stack; v0 is reloaded before its next use on both paths. */
+	".globl bl_intro_damage\n"
+	"bl_intro_damage:\n"
+	"	lw $2,0x24($5)\n"
+	"	lui $1,0x120\n"
+	"	ori $1,$1,1\n"
+	"	slt $1,$2,$1\n"
+	"	lui $2,%hi(bl_intro_flag)\n"
+	"	lw $2,%lo(bl_intro_flag)($2)\n"
+	"	jr $31\n"
+	"	or $1,$1,$2\n"
+	".set pop\n");
+
 /* BL's boss-intro spawner (0C0A7330, the PS2's 0x001649C0: six parts of type 0x37 + the stage's index) ends, for
  * stages 1 and 6 (types 0x37 and 0x3C), with 0C0A9020: every enemy slot whose flags word is non-zero, except types 5,
  * 0x2A, 0x2D, 0x33, 0x41, 0x4A and 0x37..0x3C, takes the damage routine 0C0A8E90 (player 0, mask 0, damage 0xFF), in
@@ -497,6 +608,7 @@ __asm__(
 void bl_intro_wipe(u32 type)
 {
 	u32 i;
+	bl_intro_flag = 1u;
 	if (type != 0x37u && type != 0x3Cu)
 		return;
 	for (i = 0; i < EN_COUNT; i++) {
