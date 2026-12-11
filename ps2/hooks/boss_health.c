@@ -1,4 +1,15 @@
-/* Boss health overlay for Arcade and Noir. Arrange uses its native gauge. */
+/* Boss health bars (OPTION > CONFIG > HEALTH BARS, one switch per mode).
+ *
+ * Arrange's own gauge 0x00128960 is a port of Black Label's 0C0709B0: a state word (1 at the portrait, 2 while the
+ * frame grows a pixel an update to 222, 3 shown, 4 once the boss HP is gone, shrinking 2 px an update), the boss HP
+ * that the boss parts' handlers write (BL's sums: Stage 3's core with its armor, Stage 5's two cores, ...), a shown
+ * value that chases it down by an eighth, and sprites centred at x 120. Noir runs that machine too (BL's boss rank
+ * reads its state; build_ee_hooks.py KURO), so with the user's Black Label ROM it draws Arrange's sprites, as BL;
+ * without the ROM it keeps the plain bar, full width at once, filled from the same HP.
+ *
+ * Arcade has no HP sum or gauge state of its own: the bar follows the boss core found here (Stage 2's armor, Stage
+ * 3's armor and Stage 5's second core added, as BL's sums). With the BL ROM it grows, chases and shrinks as BL's,
+ * from this file's own copy of the machine (the retail state words stay the Arcade's); without it, the plain bar. */
 #include "ibara_ps2.h"
 
 #define MAIN_STATE 0x00338B08u
@@ -7,6 +18,12 @@
 #define TICK 0x00338EA0u
 #define ARRANGE 0x00338F44u
 #define RETAIL_BOSS_INTRO 0x00338B5Cu /* boss-script reveal state consumed by 0x00128960 */
+#define GAUGE_HP 0x00338B60u        /* $gp-29072: the boss HP the parts' Arrange/Noir paths write */
+#define GAUGE_MAX 0x00338B64u       /* $gp-29068: its value at the portrait */
+#define BOSS_UP 0x00338B68u         /* $gp-29064: a gauge is up (the rank gauges and 0x0012C2E0 move down); HUD only */
+#define ART_TAG 0x01F1FFF0u         /* "BLSELECT-ART-ON": the patcher found the user's Black Label ROM (bl_select.c) */
+#define GAUGE_W 222
+#define NOIR_Y 12                   /* BL's and Arrange's gauge row */
 
 #define PARTS 0x0045A840u
 #define PART_STRIDE 0xB4u
@@ -24,7 +41,15 @@
 static const u8 boss_kind[] = {0, 0, 5, 45, 51, 42, 65, 74};
 static u32 tracked_part, tracked_core, max_hp, last_tick, scan_tick;
 static u8 last_stage, revealed;
+static s32 g_state, g_disp, g_width, g_tick;
 extern u32 opt_health_bars, kuro_on;
+u32 boss_gauge_native; /* arrange_health_gate: draw the retail machine's sprites this frame */
+
+static u32 bl_rom(void)
+{
+	return EE_RAM(u32, ART_TAG) == 0x45534C42u && EE_RAM(u32, ART_TAG + 4u) == 0x5443454Cu &&
+	       EE_RAM(u32, ART_TAG + 8u) == 0x5452412Du && EE_RAM(u32, ART_TAG + 12u) == 0x004E4F2Du;
+}
 
 static u32 core_id(u32 part, u32 stage)
 {
@@ -40,18 +65,20 @@ static u32 core_hp(u32 part)
 	return hp > 0 ? (u32)hp : 0;
 }
 
-/* Stage 2 exposes armor before the main core. These are the independently
- * damageable boss parts identified in the Stage 2 damage/cancel traces. */
-static u32 stage_two_armor_hp(void)
+static u32 parts_hp(u32 type, u32 stage)
 {
 	u32 hp = 0;
 	for (u32 slot = 0; slot < PART_COUNT; slot++) {
 		const u32 part = PARTS + slot * PART_STRIDE;
-		if (!(EE_RAM(u32, part) & 0x80000000u) || EE_RAM(u32, part + 4u) != 45u)
+		if (!(EE_RAM(u32, part) & 0x80000000u) || EE_RAM(u32, part + 4u) != type)
 			continue;
 		const u32 subtype = EE_RAM(u32, part + 8u);
-		if (subtype == 0x2Au || subtype == 0x31u || subtype == 0x33u ||
-		    subtype == 0x3Cu || subtype == 0x3Du)
+		/* Stage 2 exposes armor before the main core: the independently damageable parts identified in the Stage 2
+		 * damage/cancel traces. Stage 3: the armor (subtype 2; BL 0C0A02E0 adds it to the core's HP). Stage 5:
+		 * both cores (BL's bar holds 0 and 6 from the portrait on; MAME run 1, 411 + 343 of 755). */
+		if ((stage == 3u && (subtype == 0x2Au || subtype == 0x31u || subtype == 0x33u ||
+				     subtype == 0x3Cu || subtype == 0x3Du)) ||
+		    (stage == 4u && subtype == 2u) || (stage == 6u && (subtype == 0u || subtype == 6u)))
 			hp += core_hp(part);
 	}
 	return hp;
@@ -66,44 +93,109 @@ struct gauge_sprite {
 
 void boss_gauge_sprite(const struct gauge_sprite *sprite);
 
-static void draw_gauge(u32 hp, u32 peak)
+static void sprite(u32 flags, u32 u, u32 v, u32 tint, s32 x, s32 y, s32 width, s32 height)
+{
+	const struct gauge_sprite g = {flags, 35, u, v, tint, x, y, width, height};
+	boss_gauge_sprite(&g);
+}
+
+/* Arrange's (BL's) layout: caps at x0 - 9 and x0 + frame, 44-px tiles, the fill over the backing's 6 rows. */
+static void draw_frame(s32 x0, s32 y, s32 frame, s32 fill, u32 fill_color)
+{
+	sprite(0x10000000u, 128, 160, 0x808080u, x0 - 9, y, 9, 15);
+	for (s32 x = 0; x < frame; x += (s32)TILE_LENGTH) {
+		const s32 w = frame - x < (s32)TILE_LENGTH ? frame - x : (s32)TILE_LENGTH;
+		sprite(0x10000000u, 137, 160, 0x808080u, x0 + x, y, w, 15);
+		sprite(0x12048080u, 0, 201, 0x808080u, x0 + x, y + 5, w, 6);
+	}
+	sprite(0x10000000u, 181, 160, 0x808080u, x0 + frame, y, 9, 15);
+	for (s32 x = 0; x < fill; x += (s32)TILE_LENGTH)
+		sprite(0x10000000u, 44, 201, fill_color, x0 + x, y + 5,
+		       fill - x < (s32)TILE_LENGTH ? fill - x : (s32)TILE_LENGTH, 6);
+}
+
+/* The plain bar: full length from the start, red to green. */
+static void draw_gauge(u32 hp, u32 peak, s32 y)
 {
 	const u32 length = (hp * BAR_LENGTH + peak - 1u) / peak;
 	const u32 red = (peak - hp) * 224u / peak + 31u;
 	const u32 green = hp * 224u / peak + 31u;
-	const u32 fill_color = red << 16 | green << 8 | 0x20u;
-	const struct gauge_sprite left = {0x10000000u, 35, 128, 160, 0x808080u, BAR_X - 9, BAR_Y, 9, 15};
-	const struct gauge_sprite right = {0x10000000u, 35, 181, 160, 0x808080u, BAR_X + BAR_LENGTH, BAR_Y, 9, 15};
-	boss_gauge_sprite(&left);
-	for (u32 x = 0; x < BAR_LENGTH; x += TILE_LENGTH) {
-		const struct gauge_sprite frame = {0x10000000u, 35, 137, 160, 0x808080u,
-						  (s32)x + BAR_X, BAR_Y, TILE_LENGTH, 15};
-		const struct gauge_sprite backing = {0x12048080u, 35, 0, 201, 0x808080u,
-						    (s32)x + BAR_X, BAR_Y + 5, TILE_LENGTH, 6};
-		boss_gauge_sprite(&frame);
-		boss_gauge_sprite(&backing);
+	draw_frame(BAR_X, y, (s32)BAR_LENGTH, (s32)length, red << 16 | green << 8 | 0x20u);
+}
+
+/* BL 0C0709B0's step, once an update (the pause holds the tick, as BL skips its steps while paused). */
+static void gauge_step(s32 hp)
+{
+	if (g_disp < hp)
+		g_disp = hp;
+	if (g_disp > hp)
+		g_disp -= ((g_disp - hp) >> 3) + 1;
+	if (g_state == 1) {
+		g_width = 0;
+		g_state = 2;
 	}
-	boss_gauge_sprite(&right);
-	for (u32 x = 0; x < length; x += TILE_LENGTH) {
-		const u32 width = length - x < TILE_LENGTH ? length - x : TILE_LENGTH;
-		const struct gauge_sprite fill = {0x10000000u, 35, 44, 201, fill_color,
-						 (s32)x + BAR_X, BAR_Y + 5, (s32)width, 6};
-		boss_gauge_sprite(&fill);
+	if (g_state == 2 && ++g_width >= GAUGE_W) {
+		g_width = GAUGE_W;
+		g_state = 3;
 	}
+	if (g_state == 3 && hp <= 0)
+		g_state = 4;
+	if (g_state == 4 && (g_width -= 2) <= 0) {
+		g_width = 0;
+		g_state = 0;
+	}
+}
+
+/* BL's sprites: the frame centred at x 120, the fill disp x width / max (at least 1 px), coloured from red through
+ * green to blue as the shown value runs from 0 to max. */
+static void draw_animated(s32 peak)
+{
+	const s32 half = g_width / 2;
+	s32 fill = 0;
+	u32 color = 0;
+	if (g_disp > 0 && peak > 0) {
+		const s32 r2 = g_disp * 255 / peak * 2;
+		fill = g_disp * g_width / peak;
+		if (!fill)
+			fill = 1;
+		color = (u32)(r2 < 255 ? 255 - r2 : 0) << 16 | (u32)(r2 < 255 ? r2 : 255) << 8 | (u32)(r2 > 255 ? r2 - 255 : 0);
+	}
+	draw_frame(0x78 - half, NOIR_Y, g_width, fill, color);
 }
 
 void boss_health_draw(void)
 {
 	const u32 stage = EE_RAM(u8, STAGE);
 	const u32 tick = EE_RAM(u32, TICK);
-	if (EE_RAM(u32, MAIN_STATE) != 5u || EE_RAM(u8, ATTRACT) ||
-	    EE_RAM(u32, ARRANGE) || !(opt_health_bars & (kuro_on ? 4u : 1u)) || stage < 2u || stage >= sizeof boss_kind) {
+	boss_gauge_native = 0;
+	if (EE_RAM(u32, MAIN_STATE) != 5u || EE_RAM(u8, ATTRACT) || stage < 2u || stage >= sizeof boss_kind) {
 		last_stage = 0;
+		return;
+	}
+	if (EE_RAM(u32, ARRANGE)) { /* Arrange: its own gauge, as retail, when the switch is on */
+		boss_gauge_native = opt_health_bars & 2u;
+		return;
+	}
+	if (!(opt_health_bars & (kuro_on ? 4u : 1u))) {
+		last_stage = 0;
+		return;
+	}
+	if (kuro_on) {
+		/* Noir: the retail machine holds BL's state, HP and max */
+		if (bl_rom())
+			boss_gauge_native = 1;
+		else {
+			const s32 hp = EE_RAM(s32, GAUGE_HP), peak = EE_RAM(s32, GAUGE_MAX);
+			if (EE_RAM(u32, RETAIL_BOSS_INTRO) && hp > 0 && peak > 0)
+				draw_gauge(hp < peak ? (u32)hp : (u32)peak, (u32)peak, NOIR_Y);
+		}
 		return;
 	}
 	if (last_stage != stage || tick < last_tick) {
 		tracked_part = 0;
 		revealed = 0;
+		g_state = g_disp = g_width = 0;
+		g_tick = (s32)tick;
 		scan_tick = tick - RESCAN_TICKS;
 		last_stage = stage;
 	}
@@ -114,34 +206,51 @@ void boss_health_draw(void)
 		hp = core_hp(tracked_part);
 	if (!hp) {
 		tracked_part = 0;
-		if (tick - scan_tick < RESCAN_TICKS)
-			return;
-		scan_tick = tick;
-		for (u32 slot = 0; slot < PART_COUNT; slot++) {
-			const u32 part = PARTS + slot * PART_STRIDE;
-			const u32 core = core_id(part, stage);
-			if (core && (hp = core_hp(part))) {
-				tracked_part = part;
-				tracked_core = core;
-				max_hp = hp;
-				break;
+		if (tick - scan_tick >= RESCAN_TICKS) {
+			scan_tick = tick;
+			for (u32 slot = 0; slot < PART_COUNT; slot++) {
+				const u32 part = PARTS + slot * PART_STRIDE;
+				const u32 core = core_id(part, stage);
+				if (core && (hp = core_hp(part))) {
+					tracked_part = part;
+					tracked_core = core;
+					max_hp = 0;
+					break;
+				}
 			}
 		}
-		if (!hp)
-			return;
 	}
-	if (stage == 3u)
-		hp += stage_two_armor_hp();
-	if (hp > max_hp)
-		max_hp = hp;
-	/* A boss can be allocated a long time before its portrait. The portrait sets the retail gauge state to 1;
-	 * only Arrange's gauge steps it through 2 and 3, and in Arcade and Noir it is 4 for most of the fight (a
-	 * Stage 3 boss at 249 HP read 4), so any non-zero state reveals the bar. Stage 6 keeps the reveal when the
-	 * opening core gives way to the rose form. */
+	if (hp) {
+		if (stage == 6u)
+			hp = parts_hp(65u, stage);
+		else if (stage == 3u || stage == 4u)
+			hp += parts_hp(boss_kind[stage], stage);
+		if (hp > max_hp)
+			max_hp = hp;
+	}
+	/* A boss can be allocated a long time before its portrait. The portrait sets the retail gauge state to 1, and
+	 * in Arcade it stays non-zero for the fight, so any non-zero state reveals the bar. Stage 6 keeps the reveal
+	 * when the opening core gives way to the rose form. */
 	if (EE_RAM(u32, RETAIL_BOSS_INTRO))
 		revealed = 1;
-	if (revealed)
-		draw_gauge(hp, max_hp);
+	if (!revealed)
+		return;
+	if (!bl_rom()) {
+		if (hp)
+			draw_gauge(hp, max_hp, BAR_Y);
+		return;
+	}
+	if (!g_state && hp && g_width <= 0) { /* the portrait, or Stage 6's rose form once the first bar is gone */
+		g_state = 1;
+		g_disp = (s32)hp;
+	}
+	for (; g_tick != (s32)tick; g_tick++)
+		if (g_state)
+			gauge_step((s32)hp);
+	if (g_state) {
+		EE_RAM(u32, BOSS_UP) = 1; /* the rank gauge (0x00129360, called after this) moves down, as in Arrange */
+		draw_animated((s32)max_hp);
+	}
 }
 
 /* 0x0010FE30 takes four integer texture arguments, a tint in retail register $8,
@@ -180,12 +289,8 @@ __asm__(
 	".set push\n.set noreorder\n"
 	".globl arrange_health_gate\n"
 	"arrange_health_gate:\n"
-	"lw $2,-28076($28)\n" /* Arrange only (Noir runs the state machine for BL's boss rank, not its sprites) */
-	"beqz $2,1f\n"
-	"nop\n"
-	"lui $2,%hi(opt_health_bars)\n"
-	"lw $2,%lo(opt_health_bars)($2)\n"
-	"andi $2,$2,2\n"
+	"lui $2,%hi(boss_gauge_native)\n" /* boss_health_draw: Arrange with the switch on, Noir with the BL ROM */
+	"lw $2,%lo(boss_gauge_native)($2)\n"
 	"beqz $2,1f\n"
 	"lw $2,-29056($28)\n"
 	"bltz $2,2f\n"

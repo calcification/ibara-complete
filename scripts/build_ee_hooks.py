@@ -489,6 +489,9 @@ HOOKS = {
         # drawing stays Arrange's, boss_health.c) and those in front of the 14 part-kill calls and the 10 epilogue
         # tests -> `li 1`.
         + [(0x00128984, 0x8F839254, 0x24030001)]
+        # The bottom HUD's 0x001285C0 draws Arrange's formation box ("F", 77 x 12 at u 179 v 244) while the player has
+        # pods (+0x27B); Black Label has no formations. KURO: `beqz v0` -> `b` to the no-pods path (HUD only).
+        + [(0x00128678, 0x10400095, 0x10000095)]
         + [(a, 0x8F809254 | rt << 16, 0x24000001 | rt << 16) for a, rt in (
             (0x001690F4, 3), (0x00169300, 3), (0x00169440, 3), (0x0016DCBC, 2), (0x0016E0D4, 3), (0x0016E14C, 3),
             (0x00172EBC, 2), (0x001730E8, 2), (0x00173290, 3), (0x0017F1C8, 3), (0x0017F2E4, 3), (0x0017F394, 3),
