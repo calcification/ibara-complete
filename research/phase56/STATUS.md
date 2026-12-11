@@ -746,6 +746,12 @@ both sides; runs 1, 2, 3 and 5 drop only presses on screens that never continued
 end of each log, and P2's press in run 3's attract before the game), so their replays change only after the last
 update of play; run 11 drops the three presses on its last screen and keeps the seven continues.
 
+Run 11 replayed with the fix (the same trace disc): every row column (seed, scene, tick, x, y, score, enemies,
+bullets, types, rank, scroll) matches at all 45,420 common updates, through the GAME OVER. The PS2 stops there
+(played 45,421 of 45,675: the converter also counts the 254 ticks of the arcade's title timer after the game over,
+which a replay cannot reach). Pools as before: players only at the continues; items the known artefact; bullets
+from 3,754 with equal live counts (open).
+
 ## Noir session (branch `claude/kind-darwin-wx2mu8`, 2026-12-08): Black Label runs
 
 The second session's work: Noir against MAME's Black Label (`ibarablk`), the same method. Everything is in
