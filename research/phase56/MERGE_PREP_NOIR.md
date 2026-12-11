@@ -38,11 +38,14 @@ Result: the release sequence passes (both patches rebuild byte-identical ISOs; 8
 
 ## Checks
 
-- Noir run 1 (74,178 updates) on the merged build: running when the merge was committed; the result is added here
-  in the next commit.
-- The merged `tools/mame_rows.lua` on ibarablk (run 1's rows with `# p2start`): running likewise.
-- A trace disc built and booted: the Noir run 1 check builds and boots one (`research/phase55/build_trace_disc.py`
-  with `--define` options, the overlay copy included).
+- **Noir run 1 on the merged build: matches to its end** (74,178 updates; seed, scene, tick, x, y, score, enemies,
+  bullets, types, rank and scroll on every update; the shot, enemy, bullet and effect pools the same throughout). The
+  run's trace disc (`research/phase55/build_trace_disc.py` with `--define` options, the overlay copy included) built
+  and booted. The player and item pools differ in stretches, as before the merge, and in a few more updates
+  (15,368..15,373, 48,160..48,165, 55,457..55,867, where format 1018 matched): pool fields only, no column changed.
+  A lead for the Noir line: the Arcade line's P2 start-position residue (f141502, `rng_arcade_enemy_residue`).
+- The merged `tools/mame_rows.lua` on ibarablk: run 1's rows are identical to the old ones, plus a `# p2start` line
+  of 168 words (BL's 0x2A0 record). With it the converter picks side 1 and writes a byte-identical card.
 - **Arcade runs 1, 4, 5, 6, 7 and the live recordings: only the Arcade line's session has them.** After the merge it
   should reconvert them (FORMAT 1019) and play them to the end, and record a live 1P and 2P game with
   `RPL_TEST_CHECK_EVERY=1`, as MERGE_PREP.md lists.
