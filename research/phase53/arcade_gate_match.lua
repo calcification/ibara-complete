@@ -67,6 +67,25 @@ if boss_wait > 0 then
   end
   for t in pairs(run) do close(t) end
 end
+-- GATE_NEAR=N GATE_NEAR_FROM=u (diagnostic, off by default): from update u on, a type the PS2 did not check in an
+-- update takes the PS2's nearest answer for it within N updates. For a PS2 trace that has left its recording (a build
+-- that plays the recording's game differently from some update on): its checks move by a few updates, the recorded
+-- answers stay where the recording had them, and the PS2 answers an unrecorded check from its own texture cache.
+local near_n, near_from = tonumber(os.getenv("GATE_NEAR") or "0"), tonumber(os.getenv("GATE_NEAR_FROM") or "0")
+local near = {}  -- near[update][type] = {answer, distance}
+if near_n > 0 then
+  for m, types in pairs(want) do
+    for t, r in pairs(types) do
+      for n = math.max(near_from, m - near_n), m + near_n do
+        if not (want[n] and want[n][t] ~= nil) then
+          near[n] = near[n] or {}
+          local d = math.abs(n - m)
+          if not near[n][t] or d < near[n][t][2] then near[n][t] = {r, d} end
+        end
+      end
+    end
+  end
+end
 local SCRIPT = BL and 0x0C2ABAA4 or 0x0C2859A0
 local ff08_held  -- {record, time}: the arcade's FF08 record being held and its own time
 local function ff08_hold(n)
@@ -142,6 +161,7 @@ local function gate_match(n)
   end
   for t = 0, 255 do sp:write_u8(COUNTS + t, 0); sp:write_u8(TABLE + t, 0xFF) end
   for t, r in pairs(want[n] or {}) do sp:write_u8(TABLE + t, r) end
+  for t, r in pairs(near[n] or {}) do sp:write_u8(TABLE + t, r[1]) end
   last_n = n
   ff08_hold(n)
 end
