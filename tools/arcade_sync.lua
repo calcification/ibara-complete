@@ -32,7 +32,21 @@
 -- MATCH_STAGE_LOADER=1 matches the PS2 opening loader wait for diagnostic comparisons.
 -- TYPE13_LANE_TRACE=combat.txt matches the first type-13 plane's initial Y for the combat experiment.
 -- Its modified command timing makes that run unsuitable as the native arcade cadence reference.
-assert(emu.romname() == "ibara", "use the original Ibara arcade set (ibara)")
+--
+-- Black Label (ibarablk, research/noir): the same lockstep for a PS2 Noir replay (tools/replay_inputs.py "mode noir")
+-- in MAME's ibarablk, chosen by the set. Its addresses are tools/mame_rows.lua's (the player record 0x2A0 bytes, lives
+-- +0x25A, score +0x290); the frame counter is 0x0C2B039C. The ship is picked on Black Label's select screen (the
+-- replay's "fighter", ship * 4 + type, as tools/mame_replay.lua navigates it), confirmed so that Stage 1 starts near
+-- the replay's tick0; the buttons of the replay's first update are held from the moment the select screen closes.
+-- Black Label's four buttons: the replay word's 0x10 (A, shot) and 0x20 (B, bomb) are Buttons 1 and 2, its 0x80 (BL's
+-- C, full auto) Button 3 and its 0x40 (BL's D) Button 4 (tools/mame_to_replay.py noir_words); 0x100 (Black Label's own
+-- Start bit, in replays made from a BL run) and 0x200 are Start. START_ROWS, CLEAR_FREE, CLEAR_P2, MATCH_TICK, RANK_TRACE,
+-- CONTINUES, KINDS_OUT, COMBAT_OUT and PADLOG work as for ibara; the Stage 1 loader diagnostics, later-stage entry and
+-- FRAMES_ADDR are ibara only. A live Noir recording starts from zeroed slots (game_start.c clears them and RNG ARCADE
+-- writes no boot copy in Noir unless the replay carries a BL run's own, format 1008): START_ROWS=zero writes that
+-- (a residue of zeros, P2's position 0).
+local BL = emu.romname() == "ibarablk"
+assert(BL or emu.romname() == "ibara", "use the original Ibara arcade set (ibara) or Black Label (ibarablk)")
 local machine = manager.machine
 local sp = machine.devices[":maincpu"].spaces["program"]
 local ports = machine.ioport.ports
@@ -40,6 +54,15 @@ local SEED, SCENE, LOGIC, RANK = 0x0C1F6178, 0x0C392B08, 0x0C21F880, 0x0C27DFF8
 local SCRIPT, CLOCK = 0x0C2859A0, 0x0C283CA4
 local P1, STRIDE = 0x0C283794, 0x280
 local SCORE, LIVES = 0x270, 0x26C  -- the PS2 record's +0x280 / +0x27C (its tail is 0x10 further on)
+-- the frame counter (every main-loop pass), the camera, list-B shots, the select screen's flag (Black Label)
+local FRAME_COUNTER, CAMERA, SHOTSB, SELECT = 0x0C286298, 0x0C3929E0, 0x0C21F8A0, nil
+if BL then  -- tools/mame_rows.lua, research/noir/README.md
+  SEED, SCENE, LOGIC, RANK = 0x0C207578, 0x0C3C4170, 0x0C2380B0, 0x0C297A3C
+  SCRIPT, CLOCK = 0x0C2ABAA4, 0x0C29D728
+  P1, STRIDE = 0x0C29D1D8, 0x2A0
+  SCORE, LIVES = 0x290, 0x25A
+  FRAME_COUNTER, CAMERA, SHOTSB, SELECT = 0x0C2B039C, 0x0C3C4048, 0x0C2380D0, 0x0C3C86AC
+end
 
 local replay = assert(os.getenv("REPLAY"), "set REPLAY (tools/replay_inputs.py output)")
 local out = assert(io.open(assert(os.getenv("OUT"), "set OUT"), "w"))
@@ -64,7 +87,9 @@ local MATCH_TICK = os.getenv("MATCH_TICK") == "1"
 -- play its .inp): with INJECT, also write the run's own start from tools/mame_rows.lua's header: player 1's record
 -- ('# p1start'), the camera ('# camera0') and the slot bytes no spawn clears ('# residue'), as the PS2 replay has them.
 local START_ROWS
-if os.getenv("START_ROWS") then
+if os.getenv("START_ROWS") == "zero" then  -- zeroed slots (a live Noir recording's start)
+  START_ROWS = {residue = string.rep("00", 2344)}
+elseif os.getenv("START_ROWS") then
   START_ROWS = {}
   for line in io.lines(os.getenv("START_ROWS")) do
     local key, rest = line:match("^# (%S+) (.*)$")
@@ -93,13 +118,16 @@ for line in io.lines(replay) do
     for i = 2, #w do cfg[w[1]][i - 1] = tonumber(w[i]) end
   end
 end
-assert(cfg.mode == "arcade", "export an Arcade replay with tools/replay_inputs.py")
+assert(cfg.mode == (BL and "noir" or "arcade"),
+  BL and "export a Noir replay with tools/replay_inputs.py" or "export an Arcade replay with tools/replay_inputs.py")
 local total = cfg.updates[1]
 local stage_number = tonumber(os.getenv("START_STAGE") or "1")
 assert(stage_number and stage_number >= 1 and stage_number <= 6 and math.type(stage_number) == "integer", "invalid START_STAGE")
 local stage_state = os.getenv("STAGE_STATE")
 assert((stage_number ~= 1) == (stage_state ~= nil), "START_STAGE and STAGE_STATE must be set together")
 local stage_entry
+assert(not BL or (not stage_state and not os.getenv("LOADER_GATES") and not os.getenv("FRAMES_ADDR")),
+  "Black Label: no later-stage entry, loader diagnostics or FRAMES_ADDR")
 if stage_state then
   assert(INJECT and not os.getenv("LOADER_GATES") and not CLEAR_FREE and not CLEAR_P2,
     "later-stage entry needs injection and does not use the Stage 1 loader or attract-state corrections")
@@ -200,6 +228,10 @@ end
 
 local NAMES = {[0x01] = "Up", [0x02] = "Down", [0x04] = "Left", [0x08] = "Right",
                [0x10] = "Button 1", [0x20] = "Button 2", [0x40] = "Button 3"}
+-- Black Label: the replay's 0x40 is BL's D (Button 4), its 0x80 BL's C (Button 3); 0x100 (BL's Start bit) is Start
+if BL then NAMES[0x40], NAMES[0x80] = "Button 4", "Button 3" end
+local START_BITS, HELD_MASK = 0x200, 0x27F
+if BL then START_BITS, HELD_MASK = 0x300, 0x3FF end
 local pad = {{}, {}}
 for p = 1, 2 do
   for bit, n in pairs(NAMES) do pad[p][bit] = ports[p == 1 and ":PORT_D" or ":PORT_L"].fields["P" .. p .. " " .. n] end
@@ -209,8 +241,8 @@ local COIN = ports[":PORT_C"].fields["Coin 1"]
 local held = {0, 0, 0}  -- P1 word, P2 word (bits as the replay's, Start 0x200), coin
 local function set_word(p, word)
   for bit, f in pairs(pad[p]) do if word & bit ~= 0 then f:set_value(1) else f:clear_value() end end
-  if word & 0x200 ~= 0 then START[p]:set_value(1) else START[p]:clear_value() end
-  held[p] = word & 0x27F
+  if word & START_BITS ~= 0 then START[p]:set_value(1) else START[p]:clear_value() end
+  held[p] = word & HELD_MASK
 end
 local padlog = os.getenv("PADLOG") and assert(io.open(os.getenv("PADLOG"), "w"))
 if padlog then
@@ -257,8 +289,44 @@ local function coin_pulse()  -- a coin scheduled at coin_at, held 8 refreshes
   if refresh == coin_at then COIN:set_value(1) elseif refresh >= coin_at + 8 then COIN:clear_value(); coin_at = nil end
 end
 local warped = false
+-- Black Label's select screen (tools/mame_replay.lua): presses planned by refresh, the ship (Right for ship 1), Button 1
+-- to open its types, Down per type; the confirm (Button 1) once the gameplay tick reaches the replay's tick0 less the
+-- select screen's close (33 updates) and the takeoff before Stage 1 (280), so Stage 1 starts near the PS2's tick
+local bl_plan, bl_select, bl_nav_end = {}, nil, nil
+local function bl_press(f, field, len)
+  for _, e in ipairs({{f, 1}, {f + (len or 6), 0}}) do
+    bl_plan[e[1]] = bl_plan[e[1]] or {}
+    table.insert(bl_plan[e[1]], function() if e[2] == 1 then field:set_value(1) else field:clear_value() end end)
+  end
+end
+local function bl_select_frame()
+  if bl_plan[refresh] then for _, fn in ipairs(bl_plan[refresh]) do fn() end; bl_plan[refresh] = nil end
+  if bl_select == "closed" then return end
+  local flag, tick = sp:read_u32(SELECT), sp:read_u32(LOGIC)
+  local f = cfg.fighter and cfg.fighter[start_side] or 0
+  if not bl_select and flag ~= 0 then
+    bl_select = "nav"
+    local t = refresh + 90
+    if f & 4 ~= 0 then bl_press(t, pad[start_side][0x08]); t = t + 50 end
+    bl_press(t + 10, pad[start_side][0x10]); t = t + 50
+    for _ = 1, f & 3 do bl_press(t, pad[start_side][0x02]); t = t + 20 end
+    bl_nav_end = t + 20
+    emu.print_info(string.format("select screen at refresh %d, tick %d", refresh, tick))
+  elseif bl_select == "nav" and refresh >= bl_nav_end and tick >= (cfg.tick0 and cfg.tick0[1] or 0) - 280 - 33 then
+    bl_press(refresh + 1, pad[start_side][0x10])
+    bl_select = "confirm"
+  elseif bl_select == "confirm" and flag == 0 then
+    bl_select = "closed"
+    local got = sp:read_u32(P1 + (start_side - 1) * STRIDE + 4)
+    assert(got == f, string.format("the select screen chose fighter %d, the replay's is %d", got, f))
+    emu.print_info(string.format("select closed at refresh %d, tick %d (fighter %d)", refresh, tick, got))
+    opening = true  -- the takeoff: hold the buttons the replay's first update holds (all four), as for ibara's opening
+    local a, b = input_at(0); set_word(start_side, (start_side == 1 and a or b) & 0xF0)
+  end
+end
 local ENEMIES, BULLETS = 0x0C26CD40, 0x0C27E0FC  -- 192 x 0xB4, 256 x 0x54 (the PS2's pools)
 local SHOTSC = 0x0C217A04  -- 2 x 128 x 0x50 (the PS2's 0x0044EA40)
+if BL then ENEMIES, BULLETS, SHOTSC = 0x0C286578, 0x0C297B40, 0x0C229004 end  -- the same strides
 local function align_first_plane(n)
   if n ~= lane_update then return end
   for k = 0, 190 do
@@ -379,12 +447,17 @@ frame = function()
   -- a game both players start (replay_inputs.py "ship": both words set): a second coin, the other side's Start
   local other = 3 - start_side
   local both = cfg.ship and cfg.ship[other] ~= 0
+  if BL then  -- one player on side 1 (two-player Noir starts are not handled here yet)
+    assert(start_side == 1 and not (cfg.players and cfg.players[2] ~= 0), "Black Label: one player on side 1 only")
+    both = false
+    if phase == "boot" then bl_select_frame() end
+  end
   if both and refresh == COIN_AT + 20 then COIN:set_value(1) elseif both and refresh == COIN_AT + 28 then COIN:clear_value() end
-  if refresh == COIN_AT + 56 and cfg.ship then  -- the start ship's buttons, held over the Start press (arcade_ship.c):
+  if refresh == COIN_AT + 56 and cfg.ship and not BL then  -- the start ship's buttons, held over the Start press (arcade_ship.c):
     -- type A none, B shot, C bomb, D shot + bomb
     set_word(start_side, ({0, 0x10, 0x20, 0x30})[(cfg.ship[start_side] & 3) + 1])
     if both then set_word(other, ({0, 0x10, 0x20, 0x30})[(cfg.ship[other] & 3) + 1]) end
-  elseif refresh == COIN_AT + 72 and cfg.ship then
+  elseif refresh == COIN_AT + 72 and cfg.ship and not BL then
     -- let go of the ship's buttons, except those the replay's first update still holds (held through the opening,
     -- no new press: the arcade's bomb counts frames from a press, +0x261, and fires a held bomb 16 frames after it)
     local a, b = input_at(0)
@@ -400,7 +473,7 @@ frame = function()
     assert(warped or refresh < COIN_AT + 600, "native later-stage selector was not reached")
     if warped then return end
   end
-  if phase == "boot" and not stage_entry and refresh > COIN_AT + 70 and sp:read_u8(SCENE) == 1 and not opening then
+  if phase == "boot" and not stage_entry and not BL and refresh > COIN_AT + 70 and sp:read_u8(SCENE) == 1 and not opening then
     opening = true  -- the PS2 player usually holds shot (and a type C or D bomb) through the opening: so does the
     -- arcade one, with the buttons the replay's first update holds
     local a, b = input_at(0); set_word(start_side, (start_side == 1 and a or b) & 0x70)
@@ -416,7 +489,7 @@ frame = function()
       if FRAMES ~= 0 then sp:write_u32(FRAMES, cfg.frames0[1]) end
       -- auto-fire state: the PS2 record's +607..+613 are the arcade's +600..+606 (fired, hold, counter, period,
       -- rapid-fire timers; PS2 0x0013B380, arcade 0x0C062424)
-      if cfg.fire0 then for i = 1, 7 do sp:write_u8(sampled_player + 599 + i, cfg.fire0[i]) end end
+      if cfg.fire0 and not BL then for i = 1, 7 do sp:write_u8(sampled_player + 599 + i, cfg.fire0[i]) end end
       sp:write_u32(sampled_player + 0x10, cfg.xy0[1]); sp:write_u32(sampled_player + 0x14, cfg.xy0[2])
       if cfg.xyboth and cfg.ship and cfg.ship[3 - start_side] ~= 0 then  -- a two-player start: the other one too
         local o = 3 - start_side
@@ -449,17 +522,17 @@ frame = function()
         for x in START_ROWS.p2:gmatch("%x+") do v[#v + 1] = tonumber(x, 16) end
         for k = 1, #v do sp:write_u32(P1 + STRIDE + 4 * (k - 1), v[k]) end
       end
-      if START_ROWS.camera then sp:write_u32(0x0C3929E0, START_ROWS.camera) end
+      if START_ROWS.camera then sp:write_u32(CAMERA, START_ROWS.camera) end
       local r, at = START_ROWS.residue, 1
       local function byte() local v = tonumber(r:sub(at, at + 1), 16); at = at + 2; return v end
       for k = 0, 255 do sp:write_u8(BULLETS + k * 0x54 + 0x51, byte()) end
-      for k = 0, 95 do sp:write_u8(0x0C21F8A0 + k * 0x34 + 0x30, byte()) end
+      for k = 0, 95 do sp:write_u8(SHOTSB + k * 0x34 + 0x30, byte()) end
       for k = 0, 191 do sp:write_u8(ENEMIES + k * 0xB4 + 0x98, byte()) end
-      for k = 0, 7 do sp:write_u8(P1 + 0x290 + k, byte()) end
+      for k = 0, 7 do sp:write_u8(P1 + STRIDE + 0x10 + k, byte()) end  -- P2's position
       for k = 0, 191 do sp:write_u16(ENEMIES + k * 0xB4 + 0x86, byte() << 8 | byte()) end
       if #r >= 2 * 2344 then  -- formats 58 and 61: the enemies' +0x8A, the 0x50 shots' +0x4C and +0x4E
         for k = 0, 191 do sp:write_u16(ENEMIES + k * 0xB4 + 0x8A, byte() << 8 | byte()) end
-        for k = 0, 255 do for j = 0, 3 do sp:write_u8(0x0C217A04 + k * 0x50 + 0x4C + j, byte()) end end
+        for k = 0, 255 do for j = 0, 3 do sp:write_u8(SHOTSC + k * 0x50 + 0x4C + j, byte()) end end
       end
     end
     if MATCH_TICK then
@@ -468,7 +541,7 @@ frame = function()
       -- others fire on its parity, 0x0C092750; kind 0x31 turns on (counter + slot) & 3), and the arcade's own value
       -- depends on how long the boot took. The PS2 header's frames0 is the counter after the first update
       -- (tools/mame_to_replay.py writes an arcade run's + 1): a live PS2 recording parted at update 13,902 without it.
-      if not stage_entry and cfg.frames0 then sp:write_u32(0x0C286298, (cfg.frames0[1] - 1) & 0xFFFFFFFF) end
+      if not stage_entry and cfg.frames0 then sp:write_u32(FRAME_COUNTER, (cfg.frames0[1] - 1) & 0xFFFFFFFF) end
     end
     base = sp:read_u32(LOGIC); last = base
     row(0)
@@ -502,7 +575,9 @@ frame = function()
   -- the arcade ran on past the gap's update without stopping: a PS2-only hold (disc loading), not a continue (a
   -- continue's gap belongs to the update before it: the death's update still runs, then the continue screen)
   if gap and n > gap_next then gap = nil end
-  if gaps[n + 1] then gap, gap_from, gap_next = gaps[n + 1], refresh + 1, n + 1 end
+  -- (Black Label: a Noir gap holds the arcade's own frames, the last one the Start that ends it, so its words start a
+  -- frame later: run 1's continue at update 16,558 then takes as many frames as in the arcade run)
+  if gaps[n + 1] then gap, gap_from, gap_next = gaps[n + 1], refresh + (BL and 2 or 1), n + 1 end
   for p = 1, 2 do  -- a join: a side not playing (record +0x00 bit 31 clear) presses Start soon
     if start_presses[p][n + JOIN_LEAD] and sp:read_u32(P1 + (p - 1) * STRIDE) & 0x80000000 == 0 then coin_at = refresh + 1 end
   end

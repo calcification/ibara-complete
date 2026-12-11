@@ -8,12 +8,23 @@
 -- arcade's calls per type, and GATE_LOG=path lists per update the arcade's calls next to the PS2's checks.
 -- GATE_STUB=hex: free arcade RAM for the stub and its tables (0x300 bytes; default 0x0C7C0000, checked zero).
 -- Runs tools/arcade_sync.lua with its options (Stage 1 from the start, or START_STAGE/STAGE_STATE).
+-- Black Label (ibarablk, a PS2 Noir replay; research/noir): the same stub at Black Label's check 0x0C069510 (the
+-- routine matcher's twin of 0x0C057A50, the same code; rpl.c format 1002), which a Noir recording's gate log answers.
+-- The Stage 2 and port controls below (BATCH_EFFECTS, PORT_LEFT, PORT_PART_WINDOW), RNG_OUT and TAPS are ibara only.
 local sp = manager.machine.devices[":maincpu"].spaces.program
-local CHECK = 0x0C057A50
+local BL = emu.romname() == "ibarablk"
+local CHECK = BL and 0x0C069510 or 0x0C057A50
 local base = tonumber(os.getenv("GATE_STUB") or "0C7C0000", 16)
 local STUB, COUNTS, TABLE = base, base + 0x100, base + 0x200
 
 local want = {}  -- want[update][type] = first PS2 answer
+-- FF08_MATCH (default on for Black Label, off for ibara): a PS2 recording played live waits on its disc at each stage's
+-- opening (script FF27 / FF28, G_QUEUE / G_QUEUES: the user's Noir recording, Stage 1 updates 5..462), and its FF08
+-- (background textures resident, G_BG, kind 1) passes only after that. The arcade's stage script has no FF27: its
+-- first record is the FF08, which waits on the arcade's own images (7 updates each). The arcade's FF08 is held (its
+-- record's time set out of reach, the clock still at 0 there) until the update whose FF08 the PS2 answered ready.
+local ff08_match = os.getenv("FF08_MATCH") == "1" or (BL and os.getenv("FF08_MATCH") ~= "0")
+local bg_ready = {}  -- the updates whose FF08 answered ready (the first of a run of answers)
 for line in io.lines((assert(os.getenv("GATE_MATCH"), "set GATE_MATCH to a gates.tsv"))) do
   local n, kind, arg, ready = line:match("^(%d+)%s+(%d+)%s+(%d+)%s+([01])$")
   if kind == "0" then
@@ -21,11 +32,67 @@ for line in io.lines((assert(os.getenv("GATE_MATCH"), "set GATE_MATCH to a gates
     assert(arg < 256, "type out of the stub's range")
     want[n] = want[n] or {}
     if want[n][arg] == nil then want[n][arg] = tonumber(ready) end
+  elseif kind == "1" and ready == "1" then
+    n = tonumber(n)
+    if #bg_ready == 0 or bg_ready[#bg_ready] < n - 1 then bg_ready[#bg_ready + 1] = n end
+  end
+end
+-- BOSS_WAIT (default 100 for Black Label, off for ibara): the PS2 stops waiting for a type's textures after 100
+-- not-ready answers in a row and spawns it on the 100th (the user's Noir recording: the bosses of Stages 2, 3, 4 and 6,
+-- types 56, 57, 58 and 60, each 100 answers of 0 and then no check, the boss in the trace an update after the last).
+-- Black Label's factory keeps asking until its own check answers ready (MAME spawned the Stage 2 boss 56 updates
+-- later), so the 100th answer of such a run is given as ready.
+local boss_wait = tonumber(os.getenv("BOSS_WAIT") or (BL and "100" or "0"))
+if boss_wait > 0 then
+  local upd = {}
+  for n in pairs(want) do upd[#upd + 1] = n end
+  table.sort(upd)
+  local run = {}  -- type -> {first, last} of its current run of not-ready answers
+  local function close(t)
+    local r = run[t]
+    if r and r[2] - r[1] + 1 == boss_wait and not (want[r[2] + 1] and want[r[2] + 1][t] ~= nil) then
+      want[r[2]][t] = 1
+      emu.print_info(string.format("type %d: %d not-ready answers %d..%d, the last answered ready", t, boss_wait, r[1], r[2]))
+    end
+    run[t] = nil
+  end
+  for _, n in ipairs(upd) do
+    for t, r in pairs(want[n]) do
+      if r == 0 and run[t] and run[t][2] == n - 1 then run[t][2] = n
+      else
+        close(t)
+        if r == 0 then run[t] = {n, n} end
+      end
+    end
+  end
+  for t in pairs(run) do close(t) end
+end
+local SCRIPT = BL and 0x0C2ABAA4 or 0x0C2859A0
+local ff08_held  -- {record, time}: the arcade's FF08 record being held and its own time
+local function ff08_hold(n)
+  if not ff08_match then return end
+  local rec = sp:read_u32(SCRIPT)
+  if ff08_held and ff08_held[1] ~= rec then  -- the record moved (a new stage's script): give back the time
+    sp:write_u16(ff08_held[1], ff08_held[2]); ff08_held = nil
+  end
+  if sp:read_u16(rec + 2) ~= 0xFF08 then return end
+  local due  -- the PS2's next FF08 pass
+  for _, r in ipairs(bg_ready) do if r >= n then due = r; break end end
+  -- row n is written as update n - 1 ends (tools/arcade_sync.lua): the record is given back there, and the arcade's
+  -- update n runs it, as the PS2's did
+  if due and due - 1 > n then
+    if not ff08_held then
+      ff08_held = {rec, sp:read_u16(rec)}
+      sp:write_u16(rec, 0x7FFF)
+      emu.print_info(string.format("FF08 at %08x held from update %d to %d", rec, n, due - 1))
+    end
+  elseif ff08_held then
+    sp:write_u16(rec, ff08_held[2]); ff08_held = nil
   end
 end
 local log = os.getenv("GATE_LOG") and assert(io.open(os.getenv("GATE_LOG"), "w"))
 
-local ORIGINAL = {0x2F86, 0x2F96, 0x2FA6, 0x2FB6, 0x6A4F, 0x2FE6}  -- 0x0C057A50..0x0C057A5A
+local ORIGINAL = {0x2F86, 0x2F96, 0x2FA6, 0x2FB6, 0x6A4F, 0x2FE6}  -- 0x0C057A50..0x0C057A5A (Black Label's the same)
 local installed, last_n = false, nil
 -- IBARA_DRC_FLUSH=1 (the probed MAME of research/phase54): after each code patch, ask the recompiler to drop its
 -- cache, so these patches also work under -drc (slowdown measurement). The word at 0x0C7FFFF8 is written back unchanged.
@@ -53,6 +120,11 @@ local function install()
   installed = true
 end
 
+if BL then
+  for _, v in ipairs({"BATCH_EFFECTS", "PORT_LEFT", "PORT_PART_WINDOW", "RNG_OUT", "TAPS"}) do
+    assert(not os.getenv(v), v .. " is an ibara control")
+  end
+end
 local function gate_match(n)
   if not installed then install() end
   if last_n and log then  -- the calls made during the previous update
@@ -71,6 +143,7 @@ local function gate_match(n)
   for t = 0, 255 do sp:write_u8(COUNTS + t, 0); sp:write_u8(TABLE + t, 0xFF) end
   for t, r in pairs(want[n] or {}) do sp:write_u8(TABLE + t, r) end
   last_n = n
+  ff08_hold(n)
 end
 
 -- BATCH_EFFECTS=1 (Stage 2 only; EXTEND_BATCH=1 one update longer): the PS2 runs the secondary background-event

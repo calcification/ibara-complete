@@ -146,3 +146,29 @@ Run 0 is a test of the tools, not the reference: the work starts on the player's
 3. Each Arcade fix (formats 13-61) has a likely Noir twin: the port code is the same engine. Read research/phase56
    STATUS.md's "Kinds of split" first; many Noir splits will be an Arcade fix extended to Noir with Black Label's
    addresses and residue.
+
+## PS2 Noir replays in MAME's ibarablk, in lockstep (2026-12-11)
+
+`tools/arcade_sync.lua` and `research/phase53/arcade_gate_match.lua` now also run under `ibarablk` (chosen by the set;
+the ibara behaviour is unchanged): Black Label's addresses, its select screen (the replay's fighter), its four buttons
+and Start bit 0x100, the residency stub at 0x0C069510, and two loader rules a live Noir recording needs, both on by
+default under ibarablk: `FF08_MATCH` (the arcade's stage-opening FF08 is held until the update the PS2's FF08 passed,
+after its disc wait FF27) and `BOSS_WAIT` (the PS2 spawns a boss after 100 not-ready residency answers; Black Label
+waits for its own). `START_ROWS=zero` is a live Noir recording's start (no boot residue in Noir). From a checkout's root:
+
+    python3 tools/replay_inputs.py CARD OUT_DIR    # inputs.txt, with "G" lines for the continue screens
+    START_ROWS=zero GATE_MATCH=gates.tsv REPLAY=inputs.txt OUT=arcade.txt CLEAR_P2=1 CLEAR_FREE=1 MATCH_TICK=1 \
+      mame ibarablk -rompath ROMS -nodrc -nothrottle -video none -sound none -skip_gameinfo -noreadconfig \
+      -cfg_directory FRESH_CFG -nvram_directory FRESH_NVRAM -nonvram_save -autoboot_delay 0 \
+      -autoboot_script research/phase53/arcade_gate_match.lua
+    python3 tools/arcade_sync.py ps2.txt arcade.txt
+
+A replay made from a Black Label run uses that run's rows instead (`START_ROWS=arc_rows.txt`, tools/mame_rows.lua).
+
+- **Run 1** (the BL run converted to a Noir replay): every row matches the PS2's trace for all 74,178 updates except
+  the ten continues' own rows (the machines sample either side of the press, as Arcade run 10).
+- **The user's live Noir recording** (75,381 updates, ship 1 type D, eight continues): every row matches through
+  update 22,269 (Stage 3; the continue at 21,145 included). In update 22,269 (row 22,270, the first that differs) the shot kills part slot 8 (subtype 9) of the
+  type-48 enemy; Black Label erases all 12 enemy bullets (8 at once, the other 4 the next update) and sets 0x02008000
+  on part slot 5; the PS2 keeps them (the earlier kill of the subtype-4 part at 22,057 erased its bullets on both).
+  The seed parts at 22,276.
