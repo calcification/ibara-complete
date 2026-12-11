@@ -55,12 +55,14 @@ u32 bl_fire_timer(u32 part, u32 factor, u32 base)
 #define CYCLE     0x40u /* clears from its explosion cycle only (below) */
 #define FREE      0x20u /* also clears the frame its handler frees it, HP or not (below) */
 #define NOW       0x10u /* clears in the kill's own frame: BL's hit routine (0C0A8E90) calls the death handler */
+#define ANY       0xFFu /* every subtype: type 48's death handler 0C093370 sets the counter before its subtype switch
+                         * (the user's live Noir recording, update 22,269: subtype 9, which run 1 never killed) */
 
 static const u8 bc_trig[][4] = { /* stage byte (2 = stage 1), type, subtype, HOLD */
 	{2, 11, 0, HOLD}, {2, 11, 1, HOLD}, {2, 5, 0, CYCLE},                      /* stage 1 */
 	{3, 34, 0, FREE}, {3, 33, 0, FREE},                                        /* stage 2 mid-bosses */
 	{3, 45, 0x3D, FREE}, {3, 45, 0x31, FREE}, {3, 45, 0x2A, FREE}, {3, 45, 0, 0}, /* stage 2 boss */
-	{4, 48, 4, NOW}, {4, 48, 7, NOW}, {4, 48, 0, NOW}, {4, 51, 2, 0}, {4, 51, 0, 0}, /* stage 3 */
+	{4, 48, ANY, NOW}, {4, 51, 2, 0}, {4, 51, 0, 0}, /* stage 3 */
 	{5, 41, 0, 0}, {5, 42, 0, 0},                                              /* stage 4 */
 	{6, 65, 0, 0}, {6, 65, 6, 0},                                              /* stage 5 */
 	{7, 69, 0, 0}, {7, 74, 0, HOLD}, {7, 74, 2, HOLD},                         /* stage 6 */
@@ -188,14 +190,14 @@ void bl_boss_cancel_frame(void)
 		if (bc_live[i] && !alive) {
 			const u32 type = EE_RAM(u32, a + 4), sub = EE_RAM(u32, a + 8);
 			for (k = 0; k < sizeof bc_trig / sizeof bc_trig[0]; k++)
-				if (bc_trig[k][0] == stage && bc_trig[k][1] == type && bc_trig[k][2] == sub &&
+				if (bc_trig[k][0] == stage && bc_trig[k][1] == type && (bc_trig[k][2] == sub || bc_trig[k][2] == ANY) &&
 				    (bc_trig[k][3] & FREE))
 					bc_left = 16u;
 		}
 		if (hp == 0u && (bc_hp[i] || alive)) {
 			const u32 type = EE_RAM(u32, a + 4), sub = EE_RAM(u32, a + 8);
 			for (k = 0; k < sizeof bc_trig / sizeof bc_trig[0]; k++) {
-				if (bc_trig[k][0] != stage || bc_trig[k][1] != type || bc_trig[k][2] != sub)
+				if (bc_trig[k][0] != stage || bc_trig[k][1] != type || (bc_trig[k][2] != sub && bc_trig[k][2] != ANY))
 					continue;
 				if (bc_trig[k][3] & CYCLE) {
 					if (alive && !bc_hp[i] && bc_cyc[i] == 2u && cyc == 0u)
