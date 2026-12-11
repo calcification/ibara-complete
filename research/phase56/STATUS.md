@@ -38,7 +38,7 @@ continue screen ran 41 passes in the 42 frames before the accepting one. The PS2
 the death's frame and once in each of the 42 recorded frames: one step (0x10) more, kept until the death at 26,661
 resets rank. Run 3's 25 deaths all fit in their frame (0xDFFFF0 in the death's frame). A replay carries the recorded
 rank, so only RANK ARCADE's live rank (and RPL_TEST_FREE_RANK) sees this; it is one frame of creep and would need
-RANK ARCADE to know which updates the arcade ran long. Left as it is.
+RANK ARCADE to know which updates the arcade ran long. Left as it is. Closed (2026-12-09): the user does not need exact live rank.
 
 ## Effects from update 12,854: the six-piece burst's angles (format 51)
 
@@ -444,6 +444,14 @@ tick, x, y, score, enemies, bullets, types, rank, scroll) matches throughout; th
 effect pools match at every update compared. Left: the players pool's fingerprint (13 single updates, each a
 continue's own update, sampled either side of the press; and five stretches, below) and shotsc's at 12,964..13,142.
 
+**Run 5 at format 61 matches everywhere** (2026-12-08): every row column and all seven pools at all 88,655 updates,
+except the players pool at the 13 continues' own updates (13,175 ... 82,685, each a continue's tick − 320: the
+sampling artefact). The player's +0x268 fingerprint word now has its own layout ('m', test builds only): PS2 +0x268
+is the arcade's +0x261 (the charge, 0x0C062550 counts it to 15) and PS2 +0x26B the arcade's +0x263, so neither 'h'
+(which made the five stretches at 21,780 ... 53,313) nor 'b' (which made 72 stretches from 5,921 once the charge
+counted there) holds; every dump pair on hand (updates 5,921, 12,962..12,965, 21,780, 39,795, 50,427, 52,321,
+85,255..85,258) matches with 'm'.
+
 - **12,964 (Stage 2), format 61.** A shot of the 0x50 pool (slot 3, kind 7.1, a type D triple shot) lived an
   update longer on the PS2 (shotsc 12,964..13,142; no row column moved). A type D pod (pool slot 1, PS2 0x0011ACD0,
   arcade 0x0C0686B0) fires three shots at the angles +0x44, +0x4C and +0x4E and refills them with draws; its spawn
@@ -457,6 +465,228 @@ continue's own update, sampled either side of the press; and five stretches, bel
   the replay header) grows from 1,320 to 2,344 bytes. Run 5's `# residue` (from an empty NVRAM folder: a folder
   MAME has saved into gives another attract demo and other bytes) has 92 of the 256 records nonzero, slot 1 at
   0x0400 / 0x0008, the arcade's start.
+
+## Runs 1 and 4 at format 61
+
+Both reconverted (new `# residue` lines, 2,344 bytes; run 1's arcade rows, pools, gates and textures remade with
+today's scripts) and replayed to the end (2026-12-08). Run 4: every row column and all seven pools match at all
+35,611 updates except the players pool at its four continues' own updates (15,877, 18,847, 22,123, 24,827). Its old
+arcade pools file had six pools (made before shotsc was traced), which reads as an empty shotsc: remade. Run 1: as
+before format 61, the free-rank trace's rank is 0x10 lower from 26,011 (the long pass at a death, above) and the
+items differ from 26,018 to 26,960 with it; everything else matches, the players pool apart from 16,009, 19,119
+and 26,011 (sampling).
+
+
+## Run 6: player 2 (no format change)
+
+Run 6 is the user's first player 2 run: type D on side 2, `-nodrc`, empty NVRAM, two continues (frames 10,280 and
+12,698), ending in Stage 2. mame_to_replay.py now converts side 2 runs (format 61, nothing replay-visible changed):
+- `--side {1,2}`, else taken from the `# p1start` / `# p2start` lines' active bits, else from the scores; the
+  header's start side (H_START_SIDE) says which.
+- Side 2's inputs go in stream fields 3-5 (port 1 pad block) and 11-15 (P2 input words); P1's are zero.
+- Header players0: the P2 record is built from the template's P1 record (ship word 4 + type, P2's colour at
+  +0x288) and then given the arcade's own P2 start fields (`# p2start`, new in mame_rows.lua): position, speed
+  (+0x18/+0x1C: the PS2's speed table gives side 2 slower speeds, 0x28000 for type D, which the template's side 1
+  0x38000 does not), and the +0x22C..+0x24B and +0x25B fields. The P1 record is zeroed apart from the arcade's idle
+  P1 position.
+- mame_rows.lua: the rows (x, y, score, lives) follow P2 when P1 is not active and P2 is.
+
+Runs 1, 4 and 5 reconvert byte-identical. Run 6 plays all 13,202 updates (25 checks, no divergence): x, y, score,
+enemies, bullets, types, rank and scroll match at every update, and all seven pools match except the players pool
+at the continues' own updates (7,166 and 9,362), as with runs 1, 4 and 5. replay_check counts 68 loader gates as
+unmatched, as with runs 1 and 4. The first replay, made with the template's speed, parted at update 41 (y).
+
+## Run 7: player 2, type C (no format change)
+
+Run 7: type C on side 2, `-nodrc`, empty NVRAM, three continues, 27,477 frames. mame_to_replay.py now takes the
+ship word (+0x04, side * 4 + type) from the arcade's start record with the other start fields: the type A (N1) and
+type D template records differ only there and in fields already taken from the arcade (+0x0C, +0x18, +0x1C), so
+`--players-from` is no longer needed for any type. Runs 1, 4, 5 and 6 reconvert byte-identical with or without it.
+
+Run 7 plays all 22,630 updates (44 checks, no divergence): every row column matches at every update, and all seven
+pools match except the players pool at the three continues' own updates (6,698, 17,926, 19,866). The PS2 pool trace
+held updates 809 on only (its ring of 8,192 updates had wrapped before the first savestate poll), so the pools were
+not compared for 1..808; the rows were. replay_check counts 124 loader gates as unmatched, as with the other runs.
+
+Note for the pipeline: stopping it during the arcade stage leaves a short gates.txt that the next run reuses ("the
+gate log follows the run to frame N"): delete the work folder's arcade outputs before running again.
+
+## PS2 to MAME: continue screens, credits, side 2 (round trip of runs 6 and 7)
+
+The next two-player run will be recorded on the PS2 and played in MAME (tools/replay_inputs.py, then
+tools/arcade_sync.lua). That path predated format 61 and handled one player without continues. Changes:
+- replay_inputs.py exports each continue screen (a gap of 30+ frames without an update) as "G entry frames P1 P2"
+  runs of arcade input words from the recorded pad blocks, and the start ship words ("ship", players0 +0x04).
+- arcade_sync.lua holds the start ship's buttons over the Start press (type A none, B shot, C bomb, D both); feeds
+  a continue screen's words frame by frame from the update before it, and the next update's words (the Start and
+  the ship's buttons) on the gap's last frame (the PS2 takes a continue a frame after the arcade, format 44).
+- Credits: a credit in the machine is game logic. With one in hand a death does not stop for the continue screen
+  (the first round trip, with credits coined at the start, continued at once and parted). So a coin goes in 4
+  refreshes into each continue screen, and 12 updates before a Start on a side that is not playing (a join).
+- START_ROWS writes the full 2,344-byte residue (the format 58 +0x8A and format 61 shot +0x4C/+0x4E were missing:
+  run 7's seed parted at 2,335 on a type C bomb) and '# p2start'.
+
+Round trip (the converted PS2 replays of runs 6 and 7 played in MAME with START_ROWS, `-nodrc`): every row matches
+the arcade run's own at all 13,202 and 22,630 updates except the continue updates themselves (7,166, 9,362;
+6,698, 13,012, 17,926, 19,866; the row is sampled before the respawn) and the game-over row.
+
+Not covered yet, for a live PS2 recording: its start state. START_ROWS comes from an arcade run; a PS2 recording
+starts from the PS2's own (RNG ARCADE's boot residue from the ROM, its seed and rank: INJECT writes those, not the
+residue). And a two-player join has not been seen in either direction.
+
+## Run 8: the user's first two-player game, recorded on the PS2 (2026-12-09)
+
+A PS2 Arcade recording (format 61, 16,845 updates, score 188,462): both players type A; player 2 pressed Start in
+the Stage 1 opening. The user: P2 loaded in and was there; after the first long load P2 disappeared; Start then
+paused the game (perhaps more than once); then P2 reappeared. P2's bomb slowdown in Stage 1 is worth a look.
+
+What the recording shows:
+- P2's start record holds the boot residue's position (+0x10 / +0x14 = 0x71010009 / 0x00090009) with its entry
+  counter at 1: rng_arcade_enemy_residue wrote the boot's P2 position over a player who had joined, so the ship
+  vanished at Stage 1's start. Fixed: the write skips a P2 whose +0x00 bit 31 is set. A replay's start state
+  overwrites both records after it, so playback is unchanged (no format change).
+- The recording starts at stage tick 550, where the arcade (MAME, both players starting) and every one-player PS2
+  recording start at 320: the opening ran 230 ticks longer on the PS2 with the join's load. Not fixed yet.
+- Five gaps of 30+ frames without an update: entries 6 and 88 (the pauses, P2's Start on a live player) and 4,686,
+  8,460, 15,345. Start presses in play: side 2 at 6,379 and 10,696, side 1 at 7,155 and 13,150 (rejoins).
+- In MAME (arcade_sync, both players started) the run parts at once (update 512: score 13,550 against the PS2's 210),
+  as expected from the different start. The recording cannot check MAME playback until the PS2's start matches.
+
+arcade_sync.lua for two-player games: both players start (a second coin, the other side's Start with its ship's
+buttons; JOIN2_AT sets the refresh), INJECT writes the other player's position too (replay_inputs.py "xyboth"), and
+a recorded gap is fed as a continue screen only once the arcade has stopped (a coin after 5 refreshes without an
+update; an update during the gap ends it: a PS2 pause or disc hold, which the arcade does not have).
+
+## Live PS2 recordings do not replay themselves (found 2026-12-09, open)
+
+Recording live in PCSX2 (tools/pcsx2_session; pad 2 on I/K/J/L, N, M, P in PCSX2.ini for joins) and replaying the
+recording read from RAM, or the user's own saved run 8 card:
+- release-equivalent image (-O2): the user's run 8 leaves its recording at its first checkpoint (update 512, seed)
+  and stalls at 3,914; a one-player 30-second recording leaves at 512 (score, seed); with RPL_TEST_CHECK_EVERY=1
+  (new, test only: a checkpoint every update) at update 250 (seed), with 66 loader gates unmatched and 970 holds.
+- the same with the small trace image (-O1, RPL_XTRACE_RING): 2,660 checks, no divergence, 0 gates unmatched, 1 hold.
+Every check since format 55 used replays converted from arcade runs, whose loader answers come from the arcade's
+gate log; a live recording's come from the PS2's own loaders. The loader gates (rpl.c "Loader gates") are the lead.
+
+The PS2's Stage 1 starts at tick ~550-572 with or without a join (a one-player game in PCSX2: scene 2 at 570): the
+PS2's opening waits for the disc. So a recording's tick0 of 550 is normal, not the join (arcade_sync injects the
+start state and compares ticks from the start).
+
+## Format 62: live recordings replay themselves (fixed)
+
+Cause, from a release-equivalent image with RPL_TEST_CHECK_EVERY=1 and RPL_XTRACE_GATES=240: the playback made each
+loader check one update before the recording had (type 0x0B at its update 977, recorded at 978; type 0x0D at 249,
+recorded at 250, whose spawn draws: the seed parted there). Under GAME LOGIC ARCADE a check that would fail answers
+ready early and the recording freezes after that update (loader_freeze) until the disc and texture queues are
+empty (372 frames before update 6, 63 before 95). Playback gave the recorded answer but never froze; its look-ahead
+held before the update whose recorded check came true instead. The hold sat on the other side of an update, and a
+hold's frames are not neutral to the stage script, so the script ran a step early from the first hold on.
+
+Format 62: an early answer carries bit 15 of its gate event (GATE_EARLY; the key is bits 1..14); playback freezes
+after that update as the recording did and does not hold ahead for it. Replays made from arcade runs have no early
+answers (their gates come from the arcade's log), so they play as before.
+
+Checks (live in PCSX2, release-equivalent image with a checkpoint every update): a one-player recording, 1,522 of
+1,522 checks, 0 gates unmatched; a two-player recording with P2 joining in the opening, 3,803 of 3,803. Before the
+fix the same kind of recording parted at update 250. The small trace image (-O1) had replayed live recordings
+because its live play never held (its loads finished in time), which is why the trace pipeline never showed this.
+
+## Run 9: the user's first recording on a real PS2 (format 62), and format 63
+
+Run 9 is a one-player Arcade game recorded on the user's own PS2 with a Kuro disc (format 62, type D, 70,970 updates,
+score 466,599). Played in PCSX2 (base or Kuro disc: the same) it matched every checkpoint to 6,144 and parted by
+6,656 (score, seed), stopping at 7,908.
+
+Cause (release-equivalent traces of the playback: RPL_XTRACE_GATES, RPL_XTRACE_FRAMES with 0x00338E80, 0x00338F40 and
+the new RPL_XTRACE_FRAMES_HOLDS, SLOWDOWN_TRACE_COUNTS): Stage 2's load. The recording answered RES 6 early at 6,101
+and froze 12 frames; PCSX2 froze 23. Both then ran at half rate while the loader wait 0x00338F40 stayed set: the main
+state machine (0x00113400) calls the loader 0x0013BFA0 each frame while it is set, and on frames where that has work
+it runs 0x0013BE30 instead of the game loop. These frames are neither replay holds nor SLOWDOWN ARCADE holds (no
+prediction ran on them). The recording had 11 such updates (6,103..6,113), PCSX2 9 (6,103..6,111), and those frames
+move the stage script against the updates: the recording's next RES 6 checks came at 6,113 and 6,124, the playback's
+at 6,115 and 6,126. Their number follows the disc and the loader, so a recording made on one machine parts on another.
+Every live check before ran in PCSX2 on both sides (and fast CDVD in PCSX2 did not reproduce it: Stage 1's
+half-rate stretches move nothing that matters there).
+
+Format 63: the hold after an early answer (loader_freeze, formats 38 and 62) lasts until the loader wait clears as
+well as the queues, so a load ends inside the freeze and never reaches the updates. In a live PCSX2 recording each
+freeze at format 62 was followed by 10..17 half-rate updates; at format 63 there are none (the freezes are longer:
+33, 19, 19 and 97 frames against 17, 10, 10 and 59). The arcade never waits for a load, so no half-rate stretch is
+also the arcade's behaviour. Checks: live recordings with RPL_TEST_CHECK_EVERY=1 and the new RPL_TEST_INVINCIBLE
+(player 1 cannot be hit, both sides) replayed with fast CDVD: format 62, 9,507 of 9,507 checks; format 63, 6,965 of
+6,965. Runs 1, 4, 5, 6 and 7 (their format 62 cards with the format number changed) play to the end at 63 with the
+same comparison as before: rows match at every update (run 1's free-rank trace 0x10 from 26,011 as before), pools
+apart from the continues. Run 9 itself cannot be checked again: it was recorded with the half-rate stretches.
+
+Still open for run 9: the same inputs in MAME (tools/arcade_sync.lua, CLEAR_P2=1, -nodrc) parted before update 512
+(score 1,780 against 1,820) with the seed, rank and position injected at the start. A live recording's start state
+is the PS2's (RNG ARCADE's boot copy), not an arcade run's (START_ROWS); MAME's attract had left other slot bytes.
+
+## Format 64: normal PS2 loads for live play (2026-12-10)
+
+The user's run 10 (format 63, recorded on a real PS2: 17,734 updates, type C, score 381,452) froze play for up to
+601 frames at a time (GATE_HOLD_MAX) in its loads: format 63's hold waits for the real disc, which is slower than
+PCSX2's. Format 63 had been checked only to Stage 1 in PCSX2 (longest freeze 97 frames). The user's decision: live
+play loads as the retail game does; the arcade's load timing stays for replays made from arcade runs.
+
+Format 64: game_opts bit 3 marks a replay made from an arcade run (tools/mame_to_replay.py writes game_opts 15). Only
+with bits 0 and 3 (and not Noir, not the PS2's own opening wait 0x00338F44) does gate() answer loader checks as the
+arcade (format 38's early answers and their holds, format 39's background answers). The hold after an early answer
+is format 62's again (until the queues are empty; 63's wait for 0x00338F40 removed, as converted replays matched
+without it in PCSX2).
+
+Checks: runs 6, 7, 1, 4, 5 (their format 62 cards rewritten to format 64 with game_opts 15) give the same comparison
+as at 63, every row matching (run 1's free-rank trace from 26,011 as before). A live PCSX2 recording at 64 (130 s,
+RPL_TEST_CHECK_EVERY=1, RPL_TEST_INVINCIBLE) replays itself with fast CDVD: 10,602 of 10,602 updates, 10,601 checks.
+
+PS2 to MAME after 64: a live recording keeps the PS2's own load waits, so MAME (tools/arcade_sync.lua) has to wait
+where the recording waited (the replay's gate log and frames without an update) to stay in step past a load. Runs 9
+and 10 both part in MAME before update 512, before any stage load, so there is also an earlier difference (the
+start state is the first suspect); run 10's per-update PS2 trace is the next step.
+
+
+## Run 10 in MAME: a live PS2 recording matches the arcade to the end (2026-12-10)
+
+Run 10 (the user's format 63 recording on a real PS2, 17,734 updates, one player, type C) now plays in MAME with every
+row matching the PS2's trace except the two continues' own rows (10,578 and 14,328: the machines sample either side of
+the press). Run from a checkout's root (arcade_gate_match.lua opens tools/arcade_sync.lua by relative path):
+
+    python3 tools/boot_residue.py ibara.zip residue.txt
+    START_ROWS=residue.txt GATE_MATCH=ps2_gates.tsv REPLAY=inputs.txt OUT=arcade.txt CLEAR_P2=1 CLEAR_FREE=1 MATCH_TICK=1 \
+      mame ibara -nodrc -nothrottle -video none -sound none -skip_gameinfo -autoboot_delay 0 \
+      -autoboot_script research/phase53/arcade_gate_match.lua
+    python3 tools/arcade_sync.py ps2.txt arcade.txt
+
+inputs.txt is tools/replay_inputs.py's export of the card's replay; ps2.txt and ps2_gates.tsv come from a trace disc
+playing the card (research/phase55/build_trace_disc.py, tools/replay_check.py). GATE_MATCH is needed by design since
+format 64: live play waits for its disc as the retail game does, and the arcade's texture-residency check
+(0x0C057A50) takes the PS2's answers. The splits found on the way, each fixed in tools/arcade_sync.lua or by an option:
+
+- Update 16 (rank, an arcade bomb): the recording holds bomb from before Stage 1 with no new press. The script let go
+  of the ship's buttons after Start and the replay's hold then pressed bomb again; the arcade's bomb counts frames from
+  a press (player +0x261) and fires a held bomb 16 frames after it. The buttons the replay's first update holds now
+  stay held from Start (and through the opening, bomb as well as shot).
+- Update 251 (script): the arcade's type 13 residency check answers not ready at update 250 in all five arcade runs,
+  the PS2's live play ready: GATE_MATCH.
+- Update 976 (enemy +0x98): START_ROWS with tools/boot_residue.py's residue, the boot copy RNG ARCADE starts from.
+- Update 1,365 (two bullets cancelled an update early): a type C bomb's homing shots (0x50 shots, arcade 0x0C06A020)
+  keep their slot's last target +0x46 until they pick one (0x0C065950). The attract demo's bomb left 0xC0 (none) in
+  the arcade's slots, the PS2 starts at 0 (enemy 0), so the arcade scanned from the global cursor and picked other
+  enemies. CLEAR_FREE now also zeroes the free 0x50 shots.
+- Update 13,902 (a bullet an update early on the PS2): an enemy's fire (caller 0x0C092750) runs on even values of the
+  frame counter 0x0C286298, which counts every refresh since boot. MATCH_TICK set the gameplay tick but not this
+  counter, so its parity depended on how long MAME's boot took (MAME with -debug started a frame earlier and matched
+  by chance). MATCH_TICK now also writes the replay's frames0 - 1 (the counter before the first update; the header's
+  frames0 is after it, as tools/mame_to_replay.py writes an arcade run's + 1).
+
+Also fixed in the script (regressions from 9776ed8): a continue's coin was scheduled after coin_pulse had run for the
+frame, so no coin went in and the run ended at the first continue (run 7's round trip stopped at 6,699); and a
+continue's frame gap was dropped at the death's own update (`>=`), since a continue's gap belongs to the update
+before it. Runs 6 and 7's round trips (their converted replays fed back into MAME) give the same rows as before
+those commits.
+
+Run 9 (format 62) cannot be checked this way: its own playback parts at update 6,113 (format 63's fix), so there is
+no full PS2 trace of it.
 
 
 ## Noir session (branch `claude/kind-darwin-wx2mu8`, 2026-12-08): Black Label runs

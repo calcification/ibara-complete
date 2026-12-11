@@ -25,6 +25,25 @@ handling is unit-tested. The firmware and wiring have **not** been tested on har
 Do not use a RECO or any remap/autofire device in the chain while recording or replaying. The log would then not
 match what the game reads.
 
+## USB tap (no soldering): a splitter and a USB converter, logged on a Mac
+
+An alternative to the Pico for recording only. A DB15 (DA-15, the two-row Neo Geo / PC game-port plug) Y splitter
+sends the stick both to the supergun's controller port and to a USB converter such as a DaemonBite. The stick's
+buttons only connect lines to ground, so both read every press at the same moment.
+
+* Before using a splitter, check with a meter which pin is +5 V and which is GND on both ends. A plain Y splitter
+  passes every pin through, and joining the supergun's +5 V to the converter's USB +5 V can feed one supply into
+  the other. Cut or tape over the +5 V wire on the converter's leg, and keep GND connected.
+* Keep the supergun's turbo and button remapping off while recording.
+* Log on the Mac with `swift usb_tap.swift run1.tap` (`--list` shows the controllers; Apple's command line tools,
+  `xcode-select --install`, are the only requirement). Each changed report is logged with the time the kernel
+  received it. Start the log before the capture, and stop it after.
+
+The converter knows nothing of the board's frames. The capture recovers them: the frames where the game first reacts
+to presses fix the board's frame times against the log's clock (60.024 Hz, with the phase and drift fitted over many
+presses). A press too close to the game's input read to place goes to MAME, which takes the frame whose result
+matches the video. (The alignment step is not written yet; usb_tap.swift is also untested on a Mac.)
+
 ## Wiring
 
 Find the signals on **your** harness's JAMMA pinout. Published tables disagree on some pins

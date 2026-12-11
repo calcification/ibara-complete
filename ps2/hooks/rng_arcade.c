@@ -432,6 +432,12 @@ void rng_arcade_enemy_residue(void)
 		EE_RAM(u16, 0x0045A840u + i * 0xB4u + 0x86u) = (u16)(r[RES_ENEMY86 + 2u * i] << 8 | r[RES_ENEMY86 + 2u * i + 1u]);
 	for (i = 0; i < 192u; i++)
 		EE_RAM(u16, 0x0045A840u + i * 0xB4u + 0x8Au) = (u16)(r[RES_ENEMY8A + 2u * i] << 8 | r[RES_ENEMY8A + 2u * i + 1u]);
+	/* only an absent second player keeps the boot's position: one who joined before Stage 1 (Start in the opening)
+	 * has its own, which the arcade's join set and the boot's would replace (the user's two-player PS2 recording of
+	 * 2026-12-09: P2's +0x10 / +0x14 became 0x71010009 / 0x00090009 and the ship vanished at Stage 1's start). A
+	 * replay's start state overwrites both records after this, so playback is the same either way. */
+	if (EE_RAM(u32, 0x0044C380u + 0x290u) & 0x80000000u) /* +0x00 bit 31: the player is in the game */
+		return;
 	for (i = 0; i < 2u; i++) {
 		const u8 *b = r + RES_P2POS + 4u * i;
 		EE_RAM(u32, 0x0044C380u + 0x290u + 0x10u + 4u * i) = (u32)b[0] << 24 | (u32)b[1] << 16 | (u32)b[2] << 8 | b[3];

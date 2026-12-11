@@ -3,18 +3,36 @@
 For any session working on the PS2 port's GAME LOGIC ARCADE (and RNG / RANK / SLOWDOWN ARCADE). Read this first,
 then STATUS.md (every finding, in order, with the evidence) and README.md (how runs are recorded and checked).
 
-## Where things stand (2026-12-08, replay format 60)
+## Where things stand (2026-12-10, replay format 64)
+
+Format 64 (2026-12-10): the arcade's load timing (format 38's early answers and the holds after them, format 39's
+background answers) applies only to a replay made from an arcade run (game_opts bit 3, set by tools/mame_to_replay.py).
+A game played on the PS2 waits for its disc as the retail game does. Format 63's longer hold froze live play on a real
+PS2 for up to 10 seconds (the user's run 10), and the user chose normal loads for live play. Runs 1, 4, 5, 6, 7 give the same comparison
+as at 63; a live PCSX2 recording replays itself with fast CDVD (10,602 updates, 10,601 checks). A live recording
+therefore no longer has the arcade's load timing: in MAME, GATE_MATCH gives the arcade the PS2's residency answers.
+The user's run 10 (live, real PS2) matches MAME to its end that way, with START_ROWS (tools/boot_residue.py),
+CLEAR_P2, CLEAR_FREE and MATCH_TICK (which now also sets the frame counter): STATUS.md "Run 10 in MAME" has the command.
+
+Format 63 (2026-12-10): a recording made on a real PS2 parted from its playback in PCSX2 at Stage 2's load (run 9): the half-rate frames while the loader wait 0x00338F40 stays set depend on the disc. The hold after an early answer now lasts until that wait clears. Runs 1, 4, 5, 6, 7 match as before. A live check with a different load speed: PCSX2.ini [EmuCore/Speedhacks] fastCDVD = true for the playback, and RPL_TEST_INVINCIBLE so an automated recording lives long enough (STATUS.md "Run 9").
+
+Format 62 (2026-12-09): live PS2 recordings replay themselves (they did not at 61: loader holds; STATUS.md "Format
+62"). Runs 6 and 7 (player 2) also play to the end. Check live recordings too, not only converted ones: record in
+PCSX2 (tools/pcsx2_session, `TEMPLATE=card tools/pcsx2_session/liverec.sh ISO OUT SECONDS [p2]`) on an image built with RPL_TEST_CHECK_EVERY=1 and
+replay it: every update is a checkpoint.
 
 | Run | What | Updates | State |
 | --- | --- | ---: | --- |
-| run 1 | Stage 1–3, type A, recompiler on | 29,927 | to the end at format 51 (items' +0x40 at rank 0x10 left, documented) |
-| run 4 | Stage 1–4, type D, `-nodrc`, empty NVRAM | 35,611 | to the end at format 55 |
-| run 5 | Stage 1 to the ending, type D, `-nodrc`, empty NVRAM, 13 continues, 677,039 | 88,655 | **to the end at format 60**: every row column and the shot, enemy, bullet, item and effect pools at every update |
+| run 1 | Stage 1–3, type A, recompiler on | 29,927 | to the end at format 61 (rank 0x10 from 26,011 in free-rank traces and the items' +0x40 after it, documented) |
+| run 4 | Stage 1–4, type D, `-nodrc`, empty NVRAM | 35,611 | to the end at format 61: every row column and every pool |
+| run 5 | Stage 1 to the ending, type D, `-nodrc`, empty NVRAM, 13 continues, 677,039 | 88,655 | **to the end at format 61**: every row column and every pool (players, both shot lists, enemies, bullets, items, effects) at every update compared |
 
-Run 5's last leftovers: the shotsc pool from 12,964 to 13,142 (one shot more on the PS2, no effect on anything else;
-being dumped) and the players pool on each continue's own update (the two machines sample either side of the press:
-not a game difference). Runs 1 and 4 have not been replayed since format 55 / 51: reconvert them at the current
-format and check they still play to the end (run 4's `# residue` line must be remade, `ROWS_STOP_AT=2`).
+Run 5's only leftover: the players pool on some continues' own update (the two machines sample either side of the
+press: not a game difference). All three runs were reconverted and replayed at format 61 (2026-12-08). Their
+working folders: `$S/run5`, `$S/run4` (run file `$S/p57/run4.txt`, `$S/p57/inp/nodrc1.inp`, `--players-from
+$S/p57/typeD_ecc.ps2 --nodrc --empty-nvram`), `$S/run1w` (`$S/p56/run1.txt`, `$S/p56/inp/run1.inp`, `--frames0 1190
+--nvram $S/run1/nv0`, recompiler on); template `$S/card2/N1.card`. An arcade pools file made before shotsc was
+traced (13 columns, not 15) reads shotsc as empty: remake it with mame_rows.lua.
 
 ## The method in one paragraph
 
@@ -64,8 +82,10 @@ Each session is its own container (own disk, PCSX2, MAME), so the one-PCSX2 rule
 - Test-only options (`#ifdef` TEST/TRACE defines) change nothing when off: after `python3 scripts/build_ee_hooks.py`,
   `git status` must not show ps2/prebuilt/kuro.json changed by a trace-only edit.
 - After any change to ps2/hooks, run the release sequence before committing the patches.
-- After building a trace disc, `git checkout ps2/prebuilt/kuro.json` (the build refreshes it). Delete trace
-  images when done: each is 3.9 GB.
+- After building a trace disc by hand, put ps2/prebuilt/kuro.json back: `git checkout` it when the release is
+  committed, else copy back the file you saved before the build (the build rewrites it; a release not yet
+  committed would be lost). run_pipeline.py's disc stage does this itself. Delete trace images when done: each is
+  3.9 GB.
 - One PCSX2 at a time. MAME runs may run in parallel. Do not run release ISO builds while PCSX2 runs (a container was
   killed for memory once).
 - In shell `rm`, quote paths as `"${S:?}/..."`. No foreground `sleep`.
@@ -162,8 +182,11 @@ Run 5's tick0 is 320 (update = tick − 320); run 1's 322. Arcade dumps and watc
   60: a pair's parent link); reads a variable from small data instead of the table (format 51); an add through a
   register nothing set on the arcade, which the port fixed (format 56: the arcade's bug must be kept).
 - **Slot residue.** Fields no spawn clears keep what the boot or the attract demo left on the arcade and zero on the
-  PS2 (formats 32, 36, 40, 48, 53, 58). The replay header carries the arcade's start residue (mame_rows.lua `# residue`,
-  1,320 bytes); a new field means a bigger residue, the patcher's grid tag, and every run's `# residue` remade.
+  PS2 (formats 32, 36, 40, 48, 53, 58, 61). The replay header carries the arcade's start residue (mame_rows.lua
+  `# residue`, 2,344 bytes); a new field means a bigger residue, the patcher's grid tag, and every run's `# residue`
+  remade (`ROWS_STOP_AT=5` in a new folder with an **empty** NVRAM folder: a folder MAME has saved into plays
+  another attract demo and gives other bytes). The tell: a watch shows the field written once, at tick 0, by pc
+  0xA0000098 (the boot's flash copy), and the PS2's game start clears that pool or never sets the field.
 - **Loading and textures.** The arcade never waits on loads; the PS2 does (formats 38, 39, 41, 42, 49, 57). The
   pipeline's gate and texture logs give the arcade's answers.
 - **Order of passes.** The port moves things in a different pass than the arcade (format 59: an ended background
@@ -172,17 +195,19 @@ Run 5's tick0 is 320 (update = tick − 320); run 1's 322. Arcade dumps and watc
   it ends a continue screen), ship selection at Start and continues (format 52), KEY CONFIG. No hook change, no new
   format unless the replay's content changes.
 - **Not splits.** The players pool on a continue's own update (sampled either side of the press); fingerprint fields
-  with the wrong layout (the player's +0x268 was 'h', is bytes: fixed); rank creep from a long main-loop pass after
-  a death (run 1, rank 0x10, only in live RANK ARCADE).
+  with the wrong layout (the player's +0x268 word: PS2 +0x268 is the arcade's +0x261 charge and +0x26B its +0x263,
+  layout 'm' since format 61; 'h' and 'b' each made false stretches); rank creep from a long main-loop pass after a
+  death (run 1, rank 0x10, only in live RANK ARCADE). Before chasing a pool stretch with no row difference, check
+  the field's layout with `pool_state.py raw` on two or three dump pairs where the value is nonzero.
 
 ## Making the converter cover everything (next, with the user's runs)
 
 The user will record runs that feature: player 1 and player 2, two players at once, every ship type, every option
 formation, the secret extends, boss milking (long boss fights), and anything else unusual. What the converter does
-now: player 1 only; ship by the buttons held at Start and at continues; KEY CONFIG; continues and late credits; Start
-only on continue screens. To add:
-- Player 2 (run 3 was recorded on side 2): a player 2 template card, the start side in the header (H_START_SIDE),
-  side 2 inputs in the stream, mame_rows.lua's player record for side 2.
+now: player 1 or player 2 alone (`--side`, else detected; runs 6 and 7, STATUS.md); any fighter type from any
+template (the ship word comes from the arcade's start record; types A, C and D checked); ship by the buttons held
+at Start and at continues; KEY CONFIG; continues and late credits; Start only on continue screens.
+To add:
 - Two players at once: both sides' inputs, a join's ship choice and its residue (the absent player's record is
   cleared only for one-player games: CLEAR_P2 in arcade_sync.lua).
 - Each type / formation: one short run each; check the player record at the first update (pool_state raw players).
@@ -225,8 +250,5 @@ release. Then:
 
 ## Open items, roughly in order
 
-1. Run 5's shotsc stretch (12,964..13,142): dumped with RPL_XTRACE_POOLS_SHOTSC_AT; see STATUS.md.
-2. Reconvert runs 1 and 4 at the current format; check they play to the end.
-3. The converter for every case (above), with the user's feature runs.
-4. Player 2 support (run 3).
-5. The rank 0x10 creep (only if RANK ARCADE's live rank matters).
+1. The converter for every case (above), with the user's feature runs. Player 2 alone is done (run 6).
+2. The rank 0x10 creep: closed, not to be fixed (the user, 2026-12-09: live rank does not matter that much).
