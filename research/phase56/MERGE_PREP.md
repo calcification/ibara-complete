@@ -1,8 +1,10 @@
 # Merge prep: the Arcade line (formats 62+) and the Black Label / Noir line (formats 1001+)
 
-Written 2026-12-09 on `claude/keen-euler-bpq0a1` (Arcade line, format 64 since 2026-12-10). The Noir line is
-`claude/kind-darwin-wx2mu8` (head abfcf0a, format 1016). Both lines branch from 76db123 (format 61). **Nothing has
-been merged.** A trial merge in a throwaway worktree gave the conflicts listed below; it was then discarded.
+Written 2026-12-09, refreshed 2026-12-11 on `claude/keen-euler-bpq0a1` (Arcade line, format 64; **ready to merge:
+this line stops committing at the commit that adds this refresh**). The Noir line is `claude/kind-darwin-wx2mu8`
+(head 696a14c, format 1018). Both lines branch from 76db123 (format 61). **Nothing has been merged.** A trial merge
+of 696a14c into the Arcade head in a throwaway worktree (2026-12-11) gave the conflicts listed below; it was then
+discarded.
 
 ## What the Arcade line did after 76db123
 
@@ -20,6 +22,9 @@ been merged.** A trial merge in a throwaway worktree gave the conflicts listed b
 | (format 63) | the hold after an early answer lasts until the loader wait 0x00338F40 clears (a real PS2's recording parted in PCSX2 at a load: run 9) | replay-visible; Noir's early answers take the same hold, so a Noir recording on hardware gets the same fix |
 | (format 64) | the arcade's load timing only in a replay made from an arcade run (game_opts bit 3, mame_to_replay.py writes 15); live play loads as the retail game; 63's longer hold removed (it froze a real PS2 for up to 10 s) | replay-visible; Noir already skips the arcade answers (`kuro_on`); the merged converter must set bit 3 |
 | (also) tools/pcsx2_session/liverec.sh | records live PS2 play and turns the RAM buffer into a card | new file, no conflict |
+| 87284b3 | format 64 committed (row above) with HANDOFF / STATUS sections | see "The loader gate" below |
+| 96587d7 | tools/arcade_sync.lua: a live PS2 recording (run 10) plays in MAME to its end. MATCH_TICK also sets the frame counter 0x0C286298 from frames0; CLEAR_FREE also zeroes free 0x50 shots; held buttons kept from Start; continue coin and gap fixes | ibara only, no conflict (Noir did not touch arcade_sync.lua) |
+| db4600f | tools/pcb_tap/usb_tap.swift (Mac USB logger for a no-solder PCB tap) + README section | new file, no conflict |
 
 The Arcade line's hook image grew by 16 words (64 bytes) over 76db123: no space issue.
 
@@ -37,23 +42,41 @@ in the baked block, so the move does not affect them. Points to keep in mind aft
 - The trace disc builders (research/phase53, phase55) go through scripts/build_ee_hooks.py and should pick up the
   overlay. This needs one check: build a trace disc after merging and boot it.
 
-## Conflicts (trial merge of abfcf0a into 132be9a)
+## Conflicts (trial merge of 696a14c into db4600f, 2026-12-11)
 
 | File | Hunks | Resolution |
 |---|---|---|
-| ps2/hooks/rpl.c | 1 | only the `RPL_FORMAT` line. Take a new number above both (see below) and add a comment line saying it holds 62 (GATE_EARLY) and 1002-1016 (Noir). GATE_EARLY / GATE_KEY auto-merged; the Noir loader gates (1002) need a check that they also mask with GATE_KEY |
-| tools/mame_to_replay.py | 8 | combine: `convert(..., side, p2start, noir, game_opts)`. Noir runs are side 1 only for now (assert it). Input words: noir → `noir_words`, else the side-aware layout. Template check: mode 0 or 2, side from `--side`. P1 +0x25B bytes: Noir's branch, else the side's record base. Keep both `--side` and `--game-opts`. Browser title: the side's score plus the mode label. FORMAT = the merged number |
+| ps2/hooks/rpl.c | 2 | (1) the `RPL_FORMAT` line: take a new number above both (see below); its comment lists 62, 63, 64 (Arcade) and 1001-1018 (Noir). GATE_EARLY / GATE_KEY and the game_opts header check (`< 16u`) auto-merged; the Noir loader gates (1002) need a check that they also mask with GATE_KEY. (2) the loader gate's `arcade` condition in gate(): **a decision, see "The loader gate" below** |
+| tools/mame_to_replay.py | 12 | combine: `convert(..., side, p2start, noir, game_opts)`. Noir runs are side 1 only for now (assert it). Input words: noir → `noir_words`, else the side-aware layout. Template check: mode 0 or 2, side from `--side`. P1 +0x25B bytes: Noir's branch, else the side's record base. Keep both `--side` and `--game-opts`. Browser title: the side's score plus the mode label. FORMAT = the merged number. **Default game_opts: 15 for Arcade (as now), 13 for Noir (Noir's 5 plus format 64's bit 3)**, or a converted Noir replay plays with the retail loads and parts at its first load |
 | tools/mame_rows.lua | 1 | keep the Arcade line's `p2_prev` (P2 record) but read it at `P1 + PSTRIDE + o` for `o = 0, PSTRIDE - 4` and use `CAMERA`, so ibarablk reads its 0x2A0 records |
 | research/phase56/STATUS.md | 1 | both appended sections: keep both, Arcade sections first |
 | patcher/ibara_base.patch, patcher/ibara_kuro.patch, ps2/prebuilt/kuro.json | binary / 452 | **never hand-merge**: take either side, then regenerate with the release sequence |
 
 rng_arcade.c, run_pipeline.py and mame_gates.lua merge cleanly.
 
+## The loader gate (rpl.c gate(), the second conflict)
+
+The two lines changed the same line for different reasons:
+- Base (76db123): `!kuro_on && !EE_RAM(u32, 0x00338F44u) && (rpl_game_opts() & 1u)`.
+- Noir (401af5f, format 1001): `arcade_rules()`, which is `!ARRANGE && (rpl_game_opts() & 1u)`: the arcade's load
+  answers in Noir too (Black Label runs the same loader code). It also dropped the `!0x00338F44` test (the PS2's own
+  opening wait); the commit does not say why. **Ask the Noir session whether that was deliberate.**
+- Arcade (format 64): `!kuro_on && !EE_RAM(u32, 0x00338F44u) && (rpl_game_opts() & 9u) == 9u`: only in a replay made
+  from an arcade run (bit 3). Live play waits for the disc as the retail game does: format 63's holds froze a real
+  PS2 for up to 10 s (the user's run 10), and the user chose normal loads for live play.
+
+Suggested merge: `arcade_rules() && !EE_RAM(u32, 0x00338F44u) && (rpl_game_opts() & 8u)`, i.e. Noir's widening plus
+format 64's restriction (drop the `0x00338F44` test only if the Noir session confirms it had to go). Consequences:
+live Noir play also gets the retail loads (the same real-PS2 freeze applies to it), and converted Noir replays need
+bit 3 (default 13, above). A live recording of either mode then needs GATE_MATCH when played in MAME (STATUS.md "Run
+10 in MAME"); research/phase53/arcade_gate_match.lua knows the ibara set's check only (0x0C057A50), so a Noir one
+needs ibarablk's address first.
+
 ## The merged format
 
-Only the current format plays, so the merged build needs one number for both lines. Suggestion: **1017**, continuing
-the Noir line's numbering (the larger), with the Arcade line moving to 1017+ from then on. 62, 63 and 64 stay documented in the
-comment list. Every card then needs regenerating: the Arcade runs 1, 4, 5, 6, 7 (reconvert with FORMAT = 1017) and the
+Only the current format plays, so the merged build needs one number for both lines. Suggestion: **1019**, continuing
+the Noir line's numbering (the larger, now at 1018), with the Arcade line moving to 1019+ from then on. 62, 63 and 64 stay documented in the
+comment list. Every card then needs regenerating: the Arcade runs 1, 4, 5, 6, 7 (reconvert with FORMAT = 1019) and the
 Noir run cards.
 
 ## Who does what (to agree)
@@ -72,6 +95,10 @@ Noir run cards.
 5. After that, each line works on its own branch from the merged head again, with one format number sequence.
 
 ## Open on the Arcade line (unchanged by the merge)
+
+- After the merge, a check that tools/arcade_sync.lua's run 10 recipe (STATUS.md "Run 10 in MAME") still matches on
+  a merged trace disc: arcade_sync is untouched, but the trace disc and rng_arcade.c are not.
+- The PCB tap's video-to-log alignment step (tools/pcb_tap: usb_tap.swift is written but untested on a Mac).
 
 - The user's next two-player run: recorded on the PS2 at the new format, self-replay checked, then played in MAME.
 - P2's bomb slowdown in Stage 1 (the user called it interesting; details pending).
