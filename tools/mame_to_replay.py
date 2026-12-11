@@ -39,7 +39,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from mc_read import Card, ecc  # noqa: E402
 from replay_check import MAGIC, adler  # noqa: E402
 
-FORMAT = 1019  # one sequence for both lines from here (research/phase56/MERGE_PREP.md); the header layout is format 61's
+FORMAT = 1020  # one sequence for both lines from here (research/phase56/MERGE_PREP.md); the header layout is format 61's
 FIELDS = 19
 CHECK_EVERY = 512
 # struct rpl_head offsets

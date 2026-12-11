@@ -172,3 +172,9 @@ A replay made from a Black Label run uses that run's rows instead (`START_ROWS=a
   type-48 enemy; Black Label erases all 12 enemy bullets (8 at once, the other 4 the next update) and sets 0x02008000
   on part slot 5; the PS2 keeps them (the earlier kill of the subtype-4 part at 22,057 erased its bullets on both).
   The seed parts at 22,276.
+- **Format 1020** fixes that split: every type-48 part kill now arms the cancel (`bl_enemy.c` `{4, 48, ANY, NOW}`). With
+  it the PS2 leaves the 1019 recording at 22,270 (as intended) and MAME follows the PS2's playback to 23,283, where the
+  1019 recording's loader answers (from the old game) no longer fit the new one: a new recording on 1020 is needed to
+  look further (`GATE_NEAR` in arcade_gate_match.lua is a heuristic stand-in). Run 1 still matches on every row column.
+- **Slowdown:** stock MAME 0.289 shows almost no Black Label slowdown (-nodrc or -drc), so it cannot be the reference;
+  the user's live card (SLOWDOWN ARCADE on) held 0.2-0.6% of each stage's updates, the stage-opening disc waits aside.
