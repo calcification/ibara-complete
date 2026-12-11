@@ -689,6 +689,33 @@ Run 9 (format 62) cannot be checked this way: its own playback parts at update 6
 no full PS2 trace of it.
 
 
+## Format 1019 (the merge): the Arcade checks (2026-12-11)
+
+The merged build (`claude/kind-darwin-wx2mu8` e88302d, format 1019), checked in the Arcade session:
+
+- **Conversion.** The merged `tools/mame_to_replay.py` with each run's own options (run 1 `--frames0 1190`, runs 4
+  and 5 `--players-from` the type D card, every run `--arcade-start`) writes REPLAY.DAT byte for byte as format 64's,
+  apart from the format word and its checksum (runs 1, 4, 5, 6, 7).
+- **Runs 6, 7, 1, 4, 5 play to the end** on a merged trace disc (played 13,202, 22,630, 29,927, 35,611, 88,655 of
+  the same; end OK). Every row column matches at every update as at 64 (run 1's free-rank trace 0x10 from 26,011, as
+  before); the players pool only at the continues, as before; shots, enemies, bullets, effects and shotsc the same
+  throughout. MAME rows remade with the merged `tools/mame_rows.lua` are identical to the old ones.
+- **The items pool now differs in stretches, a trace artefact.** The merge made `tools/pool_state.py` and the
+  writers fingerprint 320 item records (both games loop 320) instead of 256. With the arcade pools remade at 320 the
+  live counts agree at every update; the records that differ are in slots 256..319. Run 6 update 862 (dumped whole on
+  both machines): slot 256 holds a kind 0x10 record whose +0x34 is an arcade program address (0x0C19141C) where the
+  PS2 has 0; position, colour and the +0x40 timer match. +0x34 is in the items fingerprint (it is a value in slots
+  0..255, 0 in run 6's kind 4 item). So the top 64 slots need +0x34 left out (or the kind 0x10 records read
+  differently) before items can be compared there; slots 0..255 matched throughout at 64 and the game code under
+  Arcade did not change in the merge. Open (tools only, no replay format).
+- **Live recordings replay themselves** (release-equivalent image with RPL_TEST_CHECK_EVERY=1 and
+  RPL_TEST_INVINCIBLE, recorded in PCSX2 with `tools/pcsx2_session/liverec.sh`, replayed with fast CDVD): one
+  player, 10,566 of 10,566 checks; two players (P2 joining in the opening), 15,566 of 15,566; 0 gates unmatched.
+  The end checkpoint differs as always (the recording is read from RAM mid-game).
+- **Run 10 in MAME** (the recipe in "Run 10 in MAME", the merged `tools/arcade_sync.lua` and
+  `research/phase53/arcade_gate_match.lua`, the same PS2 trace): the arcade rows are byte-identical to format 64's
+  run, so it still matches to its end (differences only on the continue rows).
+
 ## Noir session (branch `claude/kind-darwin-wx2mu8`, 2026-12-08): Black Label runs
 
 The second session's work: Noir against MAME's Black Label (`ibarablk`), the same method. Everything is in

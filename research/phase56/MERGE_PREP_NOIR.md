@@ -46,7 +46,10 @@ Result: the release sequence passes (both patches rebuild byte-identical ISOs; 8
   A lead for the Noir line: the Arcade line's P2 start-position residue (f141502, `rng_arcade_enemy_residue`).
 - The merged `tools/mame_rows.lua` on ibarablk: run 1's rows are identical to the old ones, plus a `# p2start` line
   of 168 words (BL's 0x2A0 record). With it the converter picks side 1 and writes a byte-identical card.
-- **Arcade runs 1, 4, 5, 6, 7 and the live recordings: only the Arcade line's session has them.** After the merge it
-  should reconvert them (FORMAT 1019) and play them to the end, and record a live 1P and 2P game with
-  `RPL_TEST_CHECK_EVERY=1`, as MERGE_PREP.md lists.
+- **Arcade runs 1, 4, 5, 6, 7, the live recordings and run 10: done in the Arcade session (2026-12-11), all pass.**
+  Reconverted cards equal format 64's apart from the format word; every run plays to its end with every row column
+  matching as at 64; live 1P (10,566 checks) and 2P (15,566 checks) recordings replay themselves; run 10's MAME rows
+  are byte-identical to 64's. One tooling leftover: the 320-record items fingerprint compares an arcade pointer
+  (+0x34) in slots 256..319, so the items pool reads as differing there (STATUS.md "Format 1019 (the merge): the
+  Arcade checks"). That may also be the Noir run's item-pool stretches.
 - A live Noir recording self-replay was never tested (MERGE_PREP.md): still open.
