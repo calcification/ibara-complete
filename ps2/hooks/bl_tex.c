@@ -17,6 +17,8 @@
  *  - pages 0-7 (the select screen, players 1 and 2): registered only while the select screen is up (ktex_claim /
  *    ktex_release: entries row 6 / cols 0-7, free in the retail table; object slots borrowed from the empty ones, the game update
  *    being stopped meanwhile, and given back).
+ *  - the Black Label title's three pages (bl_title.c; pixels at TITLE_PIXELS, a segment of their own): registered only
+ *    while that title is up (ktex_title_claim / ktex_title_release: row 6 / cols 10-12, borrowed empty object slots).
  * Pixels at KT_PIXELS (0x01F20000-0x01FBFFFF: the art segment loaded with the executable, ten pages; page 5 rows 0-17
  * / cols 0-79 the rank bar's, built at run time). Leaf code (no s-registers).
  */
@@ -36,6 +38,10 @@
 #define GLOW_INDEX0 1113u
 #define GLOW_INDEX1 1115u
 #define GLOW_COL   8u /* row 6, cols 8 and 9 */
+#define KT_TITLE   11u /* objects 11-13: the Black Label title's pages (row 6, cols 10-12) */
+#define TITLE_PAGES 3u
+#define TITLE_COL  10u
+#define TITLE_PIXELS 0x01850000u
 
 struct ktex_obj {
 	u32 obj[64];   /* clone of the HUD page object (0x100 bytes) */
@@ -44,8 +50,9 @@ struct ktex_obj {
 	u32 tbl[2];    /* object +0x24: [image descriptor, CLUT descriptor] */
 	u32 index;     /* object slot while registered */
 } __attribute__((aligned(16)));
-static struct ktex_obj kt[KT_PAGES + 3];
-u32 kt_ready, kt_claimed;
+static struct ktex_obj kt[KT_TITLE + TITLE_PAGES];
+void ktex_sprite(u32 flags, u32 u, u32 v, u32 tint, s32 x, s32 y, s32 w, s32 h);
+u32 kt_ready, kt_claimed, kt_title;
 
 static void copy_words(u32 *dst, u32 src, u32 n)
 {
@@ -140,6 +147,8 @@ u32 ktex_init(void)
 	kt[KT_GLOW].index = GLOW_INDEX0;
 	clone(&kt[KT_GLOW + 1u], obj, KT_PIXELS + 9u * 0x10000u, dbp);
 	kt[KT_GLOW + 1u].index = GLOW_INDEX1;
+	for (p = 0; p < TITLE_PAGES; p++)
+		clone(&kt[KT_TITLE + p], obj, TITLE_PIXELS + p * 0x10000u, dbp);
 	kt_ready = 1;
 	return 1;
 }
@@ -227,6 +236,65 @@ void ktex_off(void)
 		if (EE_RAM(u32, TEX_OBJS + kt[KT_GLOW + p].index * 4u) == (u32)kt[KT_GLOW + p].obj)
 			EE_RAM(u32, TEX_OBJS + kt[KT_GLOW + p].index * 4u) = 0;
 	}
+}
+
+/* The Black Label title (bl_title.c): register its pages (row 6 / cols 10-12, borrowed empty object slots). */
+u32 ktex_title_claim(void)
+{
+	u32 p, slot = TEX_SLOTS;
+	if (!kt_ready || kt_title)
+		return kt_title;
+	for (p = 0; p < TITLE_PAGES; p++)
+		if (EE_RAM(s32, TEX_TABLE + (SEL_ROW * 32u + TITLE_COL + p) * 4u) != -1)
+			return 0;
+	for (p = 0; p < TITLE_PAGES; p++) {
+		struct ktex_obj *k = &kt[KT_TITLE + p];
+		while (slot > 0 && EE_RAM(u32, TEX_OBJS + (slot - 1u) * 4u))
+			slot--;
+		if (!slot) {
+			while (p--) {
+				EE_RAM(u32, TEX_OBJS + kt[KT_TITLE + p].index * 4u) = 0;
+				EE_RAM(s32, TEX_TABLE + (SEL_ROW * 32u + TITLE_COL + p) * 4u) = -1;
+			}
+			return 0;
+		}
+		k->index = --slot;
+		EE_RAM(u32, TEX_OBJS + slot * 4u) = (u32)k->obj;
+		EE_RAM(s32, TEX_TABLE + (SEL_ROW * 32u + TITLE_COL + p) * 4u) = (s32)slot;
+	}
+	kt_title = 1;
+	return 1;
+}
+
+void ktex_title_release(void)
+{
+	u32 p;
+	if (!kt_title)
+		return;
+	for (p = 0; p < TITLE_PAGES; p++) {
+		const struct ktex_obj *k = &kt[KT_TITLE + p];
+		const u32 ent = TEX_TABLE + (SEL_ROW * 32u + TITLE_COL + p) * 4u;
+		if (EE_RAM(u32, TEX_OBJS + k->index * 4u) == (u32)k->obj)
+			EE_RAM(u32, TEX_OBJS + k->index * 4u) = 0;
+		if (EE_RAM(s32, ent) == (s32)k->index)
+			EE_RAM(s32, ent) = -1;
+	}
+	kt_title = 0;
+}
+
+/* Title page p's rows 0..rows-1 (the full width, 240 pixels) with the screen bottom edge at game x and the screen left
+ * edge at game y. Only the CLUT link is refreshed (the HUD page may be reloaded); the rank bar and glow pages stay
+ * out of the frontend's table. */
+u32 ktex_title_draw(u32 p, u32 rows, s32 x, s32 y, u32 flags, u32 tint)
+{
+	const u32 obj = hud_object();
+	struct ktex_obj *k = &kt[KT_TITLE + p];
+	if (!kt_title || p >= TITLE_PAGES || !obj ||
+	    EE_RAM(s32, TEX_TABLE + (SEL_ROW * 32u + TITLE_COL + p) * 4u) != (s32)k->index)
+		return 0;
+	k->tbl[1] = k->tex0[5] = k->obj[0x20 / 4] = EE_RAM(u32, obj + 0x20u);
+	ktex_sprite(flags, (TITLE_COL + p) << 8 | (256u - rows), SEL_ROW << 8, tint, x, y, (s32)rows, 240);
+	return 1;
 }
 
 void ktex_flush(void)

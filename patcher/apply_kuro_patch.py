@@ -118,6 +118,47 @@ def build_select_pages(rom_data, atlas):
     return bytes(pages)
 
 
+# Black Label title background (ps2/hooks/bl_title.c, research/phase57): three 256 x 128 PSMCT16 pages after TITLE_TAG
+# in the executable's title segment, from the ROM's blitter images as described by bl_title_atlas.json. TITLE_ON and a
+# checksum of the pages replace the tag; the executable shows the retail titles unless both are there.
+TITLE_TAG = b"BLTITLE-ART-01\0\0"
+TITLE_PAGES = 3
+
+
+def build_title_pages(rom_data, atlas):
+    fx, fy, fw, _fh = atlas["frame"]
+    rects = atlas["rects"]
+    pages = bytearray(TITLE_PAGES * 0x10000)
+
+    def pixel(x, y):
+        for dx, dy, w, h, off in reversed(rects):
+            if dx <= x < dx + w and dy <= y < dy + h:
+                return struct.unpack_from(">H", rom_data, off + ((y - dy) * w + (x - dx)) * 2)[0]
+        return 0
+    for at, sx, sy, w, h in atlas["ops"]:
+        for k in range(w):
+            r = fx + fw - 1 - (at + k)  # screen row
+            for j in range(h):
+                v = pixel(sx + k, sy + j)
+                c = (v & 0x8000) | (v & 31) << 10 | (v & 0x3E0) | ((v >> 10) & 31)
+                struct.pack_into("<H", pages, (r // 128) * 0x10000 + ((r % 128) * 256 + j) * 2, c)
+    return bytes(pages)
+
+
+def title_on(pages):
+    total = 0
+    for (w,) in struct.iter_unpack("<I", pages):
+        total = ((total << 1 | total >> 31) + w) & 0xFFFFFFFF
+    return b"BLTITLE-ON\0\0" + struct.pack("<I", total)
+
+
+def inject_bl_title(iso, at, pages):
+    with open(iso, "r+b") as f:
+        f.seek(at)
+        f.write(title_on(pages))
+        f.write(pages)
+
+
 # MAME's ibarablk set: every file must be present and intact, although the patch reads only u2, u23 and u24.
 BL_SET = (("ibarablk_u4", 0x200000, 0xEE1F1F77),   # program
           ("ibarablk_u2", BL_U2_SIZE, BL_U2_CRC),  # graphics (NAND)
@@ -359,7 +400,7 @@ def main(argv):
         raise SystemExit("This is not the retail Japanese 'Ibara (Japan).iso' (SLPM-66301, MD5 " + src_md5 + ").")
     print("2/3 writing the new ISO ...")
     shutil.copyfile(source, output)
-    art_at = sel_at = mus_at = grid_at = None
+    art_at = sel_at = mus_at = grid_at = title_at = None
     other_grid = False
     with source.open("rb") as src, output.open("r+b") as out:
         out.truncate(dst_size)
@@ -381,6 +422,9 @@ def main(argv):
             k = buf.find(SELECT_TAG)
             if k >= 0:
                 sel_at = at + k
+            k = buf.find(TITLE_TAG)
+            if k >= 0:
+                title_at = at + k
             k = buf.find(bl_music.MUSIC_TAG)
             if k >= 0:
                 mus_at = at + k
@@ -408,6 +452,9 @@ def main(argv):
         atlas = json.loads((HERE / "bl_select_atlas.json").read_text())
         inject_bl_select(output, sel_at, build_select_pages(rom_data, atlas))
         print("Black Label select screen artwork copied from your ROM.")
+        if title_at is not None:
+            inject_bl_title(output, title_at, build_title_pages(rom_data, json.loads((HERE / "bl_title_atlas.json").read_text())))
+            print("Black Label title screen artwork copied from your ROM.")
         sound = bl_music.read_sound_roms(rom)
         if sound and mus_at is not None:
             print("Converting Black Label's ship-select theme from your sound ROMs (about a minute) ...")

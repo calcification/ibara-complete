@@ -901,7 +901,7 @@ HOOKS["kuro"] = {
     "overlay_sources": ["bl_select_data.c", "bl_select.c", "bl_tex.c", "bl_rankbar.c", "bl_boss_roses.c", "bl_enemy.c"],
     "sources": ["video.c", "options.c", "kuro.c", "xtc.c", "spawnlog.c", "bl_enemy.c", "bl_boss_roses.c", "bl_player.c",
                 "bl_ship.c", "bl_tex.c", "bl_rankbar.c", "bl_select.c", "bl_select_data.c", "bl_glow_data.c", "game_start.c", "rpl.c", "mcfile.c", "endrun.c", "replaymenu.c", "auto_bomb.c", "boss_health.c", "settings.c", "practice_loadout.c", "game_options.c", "rank_arcade.c", "rng_arcade.c",
-                "arcade_slowdown.c", "arcade_cost.c", "arcade_ship.c"],
+                "arcade_slowdown.c", "arcade_cost.c", "arcade_ship.c", "bl_title.c"],
     # SLOWDOWN_ARCADE: OPTION > GAME SETTING > SLOWDOWN ARCADE holds updates as the original arcade does (research/phase51)
     "defines": ["KURO_PRESENTATION", "CONFIG_ROWS", "AUTO_BOMB_CONFIG", "HEALTH_BARS_CONFIG", "SLOWDOWN_ARCADE"],
     "stubs": [("video_entry", 0x0010E480, "frame_hook", "leaf"), ("xtc_entry", 0x0012AC60, "xtc_frame"),
@@ -927,6 +927,14 @@ HOOKS["kuro"] = {
         (0x0012C5FC, 0x02E21021, "jal", "arcade_ship_join_entry"),
         (0x0012A8E4, 0x0C04E5D4, "jal", "auto_bomb_entry"),
         (0x0012AB7C, 0x0C04E5D4, "jal", "auto_bomb_entry"),
+        # the Black Label title (bl_title.c): the attract title's pick (rand(100), its branch) and the layers' draws (texts, objects)
+        (0x00165638, 0x0C0443F8, "jal", "bl_title_select"),
+        (0x00165640, 0x2843000A, "raw", 0x1000000D),  # b 0x00165678 (the return, v0 from bl_title_select)
+        (0x00165644, 0x24020001, "raw", 0),
+        (0x001283F0, 0x27BDFFB0, "j", "bl_title_layer_entry"),
+        (0x001283F4, 0xFFBF0040, "raw", 0),
+        (0x00116B70, 0x27BDFFC0, "j", "bl_title_text_entry"),
+        (0x00116B74, 0xFFBF0030, "raw", 0),
     ],
     # Validate the retail branches even though they are swapped only at runtime.
     "patches": [(0x0012E1E4, 0x144000F9, 0x144000F9), (0x0012E47C, 0x14400022, 0x14400022),
@@ -1199,6 +1207,18 @@ def select_art_segment() -> tuple[int, bytes]:
     return SELECT_ART_ADDR, SELECT_ART_TAG + bytes(SELECT_ART_PAGES * 0x10000)
 
 
+# The Black Label title's background (ps2/hooks/bl_title.c): three 256 x 128 PSMCT16 pages after a tag, likewise
+# filled by patcher/apply_kuro_patch.py --bl-rom (the tag then reads BLTITLE-ON and a checksum). 0x01840000-0x01900000
+# is above the carried low-RAM part and below the test traces; the game never writes it (research/phase47 RAM map).
+TITLE_ART_ADDR = 0x0184FFF0
+TITLE_ART_TAG = b"BLTITLE-ART-01\0\0"
+TITLE_ART_PAGES = 3
+
+
+def title_art_segment() -> tuple[int, bytes]:
+    return TITLE_ART_ADDR, TITLE_ART_TAG + bytes(TITLE_ART_PAGES * 0x10000)
+
+
 def bake_elf(retail: bytes, built: dict, extra: list | None = None) -> bytes:
     """Copy of the retail ELF with the hook image as an extra PT_LOAD and the hook sites patched.
 
@@ -1401,7 +1421,7 @@ def frontend_video_hook(video: str, rank_gauge: bool = False, position: int | No
     built["sites"] = [x for x in built["sites"] if x[0] not in drop]
     set_sym_word(built, "opt_gauge", 0)
     set_sym_word(built, "kuro_row", 0xFF if position is None else position)
-    return lambda elf: bake_elf(elf, built, [select_art_segment()])
+    return lambda elf: bake_elf(elf, built, [select_art_segment(), title_art_segment()])
 
 
 def bake_payload(retail: bytes, key: str = "bl_mode", video: str = "retail", work: Path | None = None,

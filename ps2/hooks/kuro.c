@@ -212,6 +212,7 @@ u32 kuro_off_why; /* diagnostics (read from a savestate): frontend state << 8 | 
 void kuro_frame(void)
 {
 	void rank_arcade_frame(void);
+	void bl_title_frame(void);
 #ifdef RPL_XTRACE_SLOW
 	{ /* TEST: the GS sprite slots this frame's draw queued, before the next frame's 0x0010E440 clears them (rpl.c) */
 		extern u32 slow_gs_sprites;
@@ -219,6 +220,7 @@ void kuro_frame(void)
 	}
 #endif
 	game_start_frame();
+	bl_title_frame();
 #ifdef CONFIG_ROWS
 	{
 		static u8 cfg_ready;

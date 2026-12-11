@@ -1,0 +1,4 @@
+{"note": "Black Label title background (research/phase57): the arcade's frame 1900 blits 397-400 (attract title, no logo or text) into the frame buffer x 32-351, y 136-375. ops = [frame x, blitter x, y, w, h] (frame column x + k = blitter column x + k); screen row r = frame column 351 - r, screen column j = frame row 136 + j; rows 0-127, 128-255, 256-319 in pages 0, 1, 2 (row r % 128, column j). rects = blitter uploads [x, y, w, h, ibarablk_u2 offset], later ones win. Coordinates only.",
+ "frame": [32, 136, 320, 240],
+ "ops": [[32, 688, 1792, 16, 240], [48, 704, 1792, 64, 240], [112, 272, 1792, 16, 240], [128, 288, 1792, 224, 240]],
+ "rects": [[256, 1792, 256, 240, 112485636], [512, 1792, 256, 240, 112616728]]}

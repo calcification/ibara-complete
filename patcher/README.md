@@ -35,7 +35,7 @@ one stops the patcher:
 | `u23` (sound) | 4,194,304 | `a436bb22` |
 | `u24` (sound) | 4,194,304 | `d11ab6b6` |
 
-NOIR MODE's ship select screen, RANK bar and ship-select theme are converted from your ROMs into the new ISO (the
+NOIR MODE's ship select screen, RANK bar and ship-select theme, and the Black Label title, are converted from your ROMs into the new ISO (the
 theme takes about a minute); nothing from them is in this folder, and the disc does not grow.
 
 Without `--bl-rom` the patcher applies `ibara_base.patch` instead of `ibara_kuro.patch`: Arcade and Arrange with this
@@ -101,6 +101,10 @@ deleted if it doesn't match. Keep it to yourself: it contains the game.
   when a setting changes. A Slowdown value saved by an older build is ignored.
 * **KURO saves:** KURO skips the retail ranking and autosave flow. Leaving KURO restores the retail game,
   pad settings and Practice selections so changes made in KURO stay out of a later retail save.
+* **Black Label title** (with `--bl-rom`): the attract loop's title shows Black Label's title art (from your ROM)
+  under Ibara's own band, silhouettes and logo; it is the title at boot and on most passes. On the passes where the
+  retail disc shows its rarer title, the two retail titles take turns: the green robot title first, then the red-sky
+  one. Without `--bl-rom` the titles are as on the retail disc.
 * **KURO ship select screen** (with `--bl-rom`): starting a KURO game (player 1) opens Black Label's 武機選択
   screen before takeoff. Left / right picks the straight
   (シスター・シミリス) or spread (ディオ・スピロッソ) ship, Circle or Cross opens TYPE A–D (up / down, with the
