@@ -8,8 +8,8 @@
  * With the art: the default title is Black Label's background (the arcade's frame 1900 blits, pages built by the
  * patcher from ibarablk_u2) under the shared overlay: the red title's spawn, its two background objects removed, and
  * our pages drawn before anything else in the frame's layers (bl_title_layer): under the copyright line, which the red
- * title's sky leaves uncovered. Where retail would show its rarer title, the two
- * retail titles take turns: green first, then red. rand(100) is still called once per pick, so the RNG sequence is
+ * title's sky leaves uncovered. Where rand(100) is under 20 (twice retail's odds for its rarer title), the two retail
+ * titles take turns: green first, then red. rand(100) is still called once per pick, so the RNG sequence is
  * the retail one. Without the art (or with it damaged: a checksum the patcher stores after the tag), retail.
  */
 #include "ibara_ps2.h"
@@ -29,6 +29,7 @@
 #define SPAWN_GREEN  0x001657F0u
 #define SPRITE_FLAGS 0x11000000u
 #define TINT         0x00808080u
+#define ALT_BELOW    20u /* with our art: rand(100) under 20 shows a retail title (retail's own pick: under 10) */
 
 u32 ktex_init(void);
 u32 ktex_title_claim(void);
@@ -84,7 +85,7 @@ u32 bl_title_select(u32 n)
 	stop();
 	if (!art_ok() || !ktex_init())
 		return spawn(r < 10u ? SPAWN_RED : SPAWN_GREEN);
-	if (r < 10u) {
+	if (r < ALT_BELOW) {
 		ok = spawn(bl_title_alt ? SPAWN_RED : SPAWN_GREEN);
 		if (ok)
 			bl_title_alt ^= 1u;

@@ -31,7 +31,7 @@ PCSX2 savestates of the green and red titles.
 ## The hook
 
 * 0x00165638 (`jal rand`) -> `bl_title_select`, and the branch after it skipped: `rand(100)` is still called once
-  per pick, so the RNG sequence is retail's. Under 10 (retail's rarer title): green and red take turns, green first.
+  per pick, so the RNG sequence is retail's. Under 20 (twice retail's odds for its rarer title, under 10): green and red take turns, green first.
   Otherwise: the red title's spawn, its sky and skin objects (slots 0, 1) cleared, our pages claimed.
 * 0x001283F0 and 0x00116B70 entries -> `bl_title_layer`: at the first draw call of the frame's layer loop (the lowest
   layer with a nonzero text or object count; texts before objects), the three pages are drawn, so the copyright line
