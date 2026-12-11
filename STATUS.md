@@ -27,7 +27,10 @@ the bar; Stages 5-6 slowdown and one Noir run".)
 4. **The PCB agrees.** Runs fed to a real Ibara PCB through the input player (tools/pcb_tap, `2d20e96`) give the same
    game as MAME and the PS2 (position, score, stage end times), and its measured slowdown is the reference for 3.
 5. **Noir matches Black Label.** Noir with ARCADE settings matches MAME's Black Label on every stage, on at least one
-   complete run, and on the PCB if a Black Label board is available.
+   complete run. There will be no Black Label board (decided 2026-12-11): Noir's game logic is judged against MAME
+   alone, and its slowdown comes from the Ibara PCB. Both sets run on the same CV1000 hardware and engine, so the
+   per-update cost model fitted to the Ibara board's measured holds (criterion 3) is applied to Black Label's object
+   counts. Stock MAME shows almost no Black Label slowdown, so it is not a reference for Noir's holds.
 6. **Release freeze.** One final replay format. Every replay recorded on 1.0 or later plays back identically forever:
    from 1.0 on, each replay-visible change gets a new format and older 1.0+ replays keep their rules. Replays from
    test builds (formats 8 to the last before 1.0) are not kept: at the freeze every pre-1.0 format check in
@@ -43,7 +46,7 @@ attract demo's leftovers, research/phase49 "Update 1900"). Both are only settled
 
 - Runs recorded on the latest build: three or more complete Arcade runs (different ships, P1 and P2), and at least
   one complete Noir run.
-- PCB access for criteria 3-5: an Ibara PCB (and a Black Label PCB for Noir), the input player built and wired
+- PCB access for criteria 3-4 (and Noir's slowdown, criterion 5): an Ibara PCB only, the input player built and wired
   (tools/pcb_tap/README.md: Pico, level shifters, sync separator; the firmware is not yet tested on hardware), and a
   direct video capture for timing the holds.
 
