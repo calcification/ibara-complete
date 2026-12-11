@@ -252,7 +252,7 @@ local function gap_frame()
   local a, b = input_at(gap_next); set_word(1, a); set_word(2, b)
   gap = nil
 end
-local function coin_pulse()  -- a coin scheduled at coin_at, held 8 refreshes
+local function coin_pulse()  -- a coin scheduled at coin_at, held 8 refreshes (the most the arcade takes: 0x0C04F000)
   if not coin_at then return end
   if refresh == coin_at then COIN:set_value(1) elseif refresh >= coin_at + 8 then COIN:clear_value(); coin_at = nil end
 end

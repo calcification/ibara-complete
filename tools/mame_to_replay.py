@@ -125,15 +125,24 @@ def start_kept(rows, side=0):
         while j + 1 < n and rows[j + 1]["tick"] == rows[i]["tick"] and rows[j + 1]["scene"] == rows[i]["scene"]:
             j += 1
         if j - i + 1 >= CONTINUE_FRAMES:
-            cont[i:j + 1] = [True] * (j - i + 1)
+            # only the press the arcade took: the last new one on the screen or the update that ends it, and only if
+            # play goes on after it. A Start with no credit in only shortens the countdown (0x0C392E0C, 61
+            # refreshes a press), and a screen that runs out goes to GAME OVER with the tick still held (run 11's last
+            # continue screen: two coins held too long to count, a third that went in after the countdown ended, and
+            # two earlier Starts the PS2 had taken as a continue)
+            if j + 1 < n and rows[j + 1]["scene"] == rows[i]["scene"] and rows[j + 1]["tick"] == rows[i]["tick"] + 1:
+                last = max((k for k in range(i, j + 2) if start_held(rows[k], side)
+                            and not start_held(rows[k - 1], side)), default=None)
+                if last is not None:
+                    cont[last] = True
         i = j + 1
-    out, keep, inp = [], False, "in2" if side else "in1"
+    out, keep = [], False
     for k, r in enumerate(rows):
         held = start_held(r, side)
         if held and not (k and start_held(rows[k - 1], side)):
-            # a new press: on a continue screen or the update that ends one (the arcade's input bytes show the press
-            # there first; the PS2 accepts it then, a frame late, format 44), or in play (dropped, held frames too)
-            keep = cont[k] or (k > 0 and cont[k - 1])
+            # a new press: the one that ended a continue screen (the arcade's input bytes show it there first; the
+            # PS2 accepts it then, a frame late, format 44), or any other (dropped, held frames too)
+            keep = cont[k]
         out.append(held and keep)
     return out
 

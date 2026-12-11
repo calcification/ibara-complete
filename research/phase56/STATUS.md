@@ -716,6 +716,36 @@ The merged build (`claude/kind-darwin-wx2mu8` e88302d, format 1019), checked in 
   `research/phase53/arcade_gate_match.lua`, the same PS2 trace): the arcade rows are byte-identical to format 64's
   run, so it still matches to its end (differences only on the continue rows).
 
+## Run 11: the last continue screen (converter fix, no format change, 2026-12-11)
+
+Run 11 (the user's MAME run, P1, 49,167 frames; files in the scratch folder `run8/`, a misnomer) matched the PS2 at
+every row column to update 45,420, in Stage 5 (the log's scene is the stage + 1: scene 6 is Stage 5). At 45,421 the
+PS2 continued and the arcade went to GAME OVER. The user: the run ended at a game over in Stage 5, the countdown
+running out.
+
+What the arcade did on that screen (refreshes 48,717..48,912; the MAME playback with a save state at 48,860):
+- **Coins.** The coin check (0x0C04F000, once a refresh, one state machine per slot at 0x0C392E00) counts the
+  refreshes a coin is held (0x0C395084) and takes it on release only if that count is 8 or less; 16 or more also
+  sets a coin error (0x0C283748). The credit (0x0C26C878, at most 9) goes up the refresh after the release. The
+  user's three coins were held 9, 10 and 7 refreshes: the first two did not count. All 12 coins in run 11 fit the
+  rule (every press of 8 or fewer counted, every one of 9 or more did not; the two-coin continues in Stages 3 and 4
+  were a long press, then a short one). `tools/arcade_sync.lua` holds its coins for 8, the most that counts.
+- **The countdown.** The continue countdown 0x0C392E0C (refreshes) runs out at 48,896 and the game goes to GAME OVER
+  (0x0C283750 = 1, 480 refreshes on 0x0C286748) with the gameplay tick still held. A Start with no credit only takes
+  61 refreshes off the countdown (0x0C05DFA0, while more than 180 are left). The third coin counted at 48,901, after
+  the end; the Start at 48,911 then set the title timer (tick 1200), not a continue (the same from the save state
+  with the Start at 48,905).
+- **The PS2** has no coins: the converter passed every new Start on a held screen, and the PS2 continued on the
+  first, at 48,795 (no credit on the arcade).
+
+Fix (`tools/mame_to_replay.py` start_kept): a held screen of 30+ refreshes passes only the Start the arcade acted on,
+the last new press on the screen or on the refresh that ends it, and only when play goes on after it (the next
+refresh is the held tick + 1 in the same scene). The arcade's own outcome is read from the log, so coins, credits and
+the countdown need no model. Against the old rule, on every run log here: runs 4, 6 and 7 give the same Starts on
+both sides; runs 1, 2, 3 and 5 drop only presses on screens that never continued (the game over or name entry at the
+end of each log, and P2's press in run 3's attract before the game), so their replays change only after the last
+update of play; run 11 drops the three presses on its last screen and keeps the seven continues.
+
 ## Noir session (branch `claude/kind-darwin-wx2mu8`, 2026-12-08): Black Label runs
 
 The second session's work: Noir against MAME's Black Label (`ibarablk`), the same method. Everything is in
