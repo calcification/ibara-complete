@@ -152,7 +152,8 @@ static void xtc_add(unsigned side, int n)
  *     its +0x44 angle) and counts a graze (xtc_add: +10, +110 at rank 0, the counter, sound 89);
  *   - any other box is a hit: 0x00121FC0 (bullet, 0: BL's 0C0BC240 third argument, the PS2's Arrange value), and
  *     unless the player's +0x27A is set, 0x00139750(side) and the pass ends.
- * The player's hit box is BL's (0C17E12C's lists, the same for every ship and frame): half 1.0 x 1.0 at x + 2.0; the
+ * The player's hit box is BL's (0C17E12C's lists, the same for every ship and frame of a side): half 1.0 x 1.0 at
+ * x + 2.0 for player 1, x - 2.0 for player 2 (BL's words 8-15); the
  * PS2's lists have half 2.0 x 1.0 at x + 2.0 (ships 0-3) or x - 2.0 (ships 4-7) (run 1 update 4587: a bullet 0.95 from
  * the PS2's box, 4.95 from BL's). The graze box (14 x 19 at the centre) is the same in both.
  * xtc_test_player's own graze test stays out of Noir. */
@@ -165,25 +166,45 @@ static inline s32 xabs(s32 v) { return v < 0 ? -v : v; }
  * update 17278: a rank-down item and a rose touched different boxes, so they were collected in another order and the
  * cap changed the rank). 0x0012A4C4 `lw v1,4(v1)` -> jal here: v1 = BL's list, s0 its first box (the call's delay
  * slot `addiu s0,v1,4` is overwritten here; the caller then loads the header from v1). */
+/* Player 2's lists (BL's ship words 8-15, 0C175F84) put the hit box at x - 2.0, player 1's (0-7, 0C175C00) at
+ * x + 2.0 (t3 update 5795: a bullet 1.12 from player 2's box at x + 2.0 killed the PS2's ship, 3.12 from BL's). */
 const u32 bl_item_boxes_list[9] __attribute__((aligned(4))) = {
 	0x00010000u, 0x00010000u, 0x00020000u, 0u, /* half 1.0 x 1.0 at x + 2.0 */
 	0x200E0000u, 0x00130000u, 0u, 0u,           /* the graze box, 14 x 19 at the centre */
 	0u};
+const u32 bl_item_boxes_list2[9] __attribute__((aligned(4))) = {
+	0x00010000u, 0x00010000u, 0xFFFE0000u, 0u, /* player 2: half 1.0 x 1.0 at x - 2.0 */
+	0x200E0000u, 0x00130000u, 0u, 0u,
+	0u};
 __asm__(
 	".set push\n.set noreorder\n"
 	".globl bl_item_boxes\n"
-	"bl_item_boxes:\n"
+	"bl_item_boxes:\n" /* s2: the player record */
+	"	lui	$3, 0x0045\n"
+	"	addiu	$3, $3, -0x3C80\n" /* 0x0044C380: player 1's record */
+	"	bne	$18, $3, 1f\n"
+	"	lui	$3, %hi(bl_item_boxes_list2)\n"
 	"	lui	$3, %hi(bl_item_boxes_list)\n"
 	"	addiu	$3, $3, %lo(bl_item_boxes_list)\n"
+	"	jr	$31\n"
+	"	addiu	$16, $3, 4\n"
+	"1:	addiu	$3, $3, %lo(bl_item_boxes_list2)\n"
 	"	jr	$31\n"
 	"	addiu	$16, $3, 4\n"
 	/* the same for BL's player-versus-enemy pass (0C06ECD0) in the PS2's 0x0012A980: 0x0012AA18 `lw v1,4(v1)` ->
 	 * jal here, s5 its first box (the delay slot `addiu s5,v1,4`). Run 1 update 31,958: BL's ship touched a Stage 5
 	 * enemy at half 1.0 at x + 2.0 and died; the PS2's ship 7 box (2.0 at x - 2.0) touched it two updates later. */
 	".globl bl_enemy_boxes\n"
-	"bl_enemy_boxes:\n"
+	"bl_enemy_boxes:\n" /* s1: the player record */
+	"	lui	$3, 0x0045\n"
+	"	addiu	$3, $3, -0x3C80\n"
+	"	bne	$17, $3, 1f\n"
+	"	lui	$3, %hi(bl_item_boxes_list2)\n"
 	"	lui	$3, %hi(bl_item_boxes_list)\n"
 	"	addiu	$3, $3, %lo(bl_item_boxes_list)\n"
+	"	jr	$31\n"
+	"	addiu	$21, $3, 4\n"
+	"1:	addiu	$3, $3, %lo(bl_item_boxes_list2)\n"
 	"	jr	$31\n"
 	"	addiu	$21, $3, 4\n"
 	".set pop\n"
@@ -202,10 +223,10 @@ void noir_graze(void)
 	for (u32 w; (w = *box++) != 0; box += 3) {
 		u32 h = box[0];
 		s32 cx = EE_RAM(s32, rec + 0x10u) + (s32)box[1], cy = EE_RAM(s32, rec + 0x14u) + (s32)box[2];
-		if (!(w & 0x20000000u)) { /* BL's hit box, every ship: half 1.0 x 1.0 at x + 2.0 (the PS2's: 2.0 x 1.0 at x -/+ 2.0) */
+		if (!(w & 0x20000000u)) { /* BL's hit box: half 1.0 x 1.0 at x + 2.0, player 2's at x - 2.0 (the PS2's: 2.0 x 1.0 at x -/+ 2.0 by ship) */
 			w = 0x10000u;
 			h = 0x10000u;
-			cx = EE_RAM(s32, rec + 0x10u) + 0x20000;
+			cx = EE_RAM(s32, rec + 0x10u) + (side ? -0x20000 : 0x20000);
 			cy = EE_RAM(s32, rec + 0x14u);
 		}
 		if (w & 0x20000000u) {
