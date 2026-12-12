@@ -95,6 +95,11 @@ void bl_roses_init(u32 item, u32 kind)
 void bl_roses_update(u32 item)
 {
 	struct boss_rose *r = &roses[(item - PS2_ITEMS_BASE) / ITEM_STRIDE];
+	if (kuro_on && EE_RAM(u8, 0x00338E84u)) { /* the ending (BL 0C238020 set): BL's rose update never reads the delay */
+		r->delay = 0;
+		((void (*)(u32))0x00132BC0u)(item);
+		return;
+	}
 	if (kuro_on && r->delay) { /* BL 0C07BB50: a rose waits out its delay, then shows its popup, and only then moves */
 		if (!--r->delay)
 			((s32 (*)(u32, u32, u32))0x001D41C0u)(EE_RAM(u32, item + ROSE_X), EE_RAM(u32, item + ROSE_Y),

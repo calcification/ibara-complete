@@ -228,7 +228,10 @@ __asm__(
  * +0x30 falls by 0x800 a frame while above -3.0 and is added to +0x28 twice (BL adds it there and again with +0x34).
  * BL's +0x5C delay (an item parked before it moves) has no PS2 field; run 1's roses never set it. The PS2's
  * 0x00132BC0 instead falls by 0x1000 / 0xC00 to +0x40 with a sine sway, and homes only in an Arrange stage 5.
- * KURO `j noir_rose_entry` at 0x00132BC8 (after the frame's ra save) runs this and the PS2's tail (0x00132D80). */
+ * KURO `j noir_rose_entry` at 0x00132BC8 (after the frame's ra save) runs this and the PS2's tail (0x00132D80).
+ * Once the stage script returns (BL 0C238020 = 1 at 0C072530; the PS2's 0x00338E84, set at 0x00115440) BL's update
+ * takes its other branch, 0C07BA5C: the fall to +0x40 with the sine sway and no homing, which is the PS2's own path
+ * from 0x00132BE8. Homing there piled the ending's rose rain (0x001304E0) on the ship (t3; the user's report). */
 static s32 rose_dist(u32 it, u32 p)
 {
 	s32 dx = EE_RAM(s32, it + 0x28u) - EE_RAM(s32, p + 0x10u), dy = EE_RAM(s32, it + 0x2Cu) - EE_RAM(s32, p + 0x14u);
@@ -282,7 +285,13 @@ __asm__(
 	".globl noir_rose_entry\n"
 	"noir_rose_entry:\n"
 	"	sq	$s0, 0x00($sp)\n"
+	"	lui	$v1, 0x0034\n"
+	"	lbu	$v1, -0x717C($v1)\n" /* 0x00338E84: the stage script returned (the ending) */
+	"	beqz	$v1, 1f\n"
 	"	move	$s0, $a0\n"
+	"	j	0x00132BE8\n"        /* BL 0C07BA5C: the retail fall and sway, no homing */
+	"	nop\n"
+	"1:\n"
 	"	addiu	$sp, $sp, -0x10\n"
 	"	jal	noir_rose_move\n"
 	"	sq	$gp, 0x00($sp)\n"
