@@ -407,6 +407,16 @@ HOOKS = {
         # the gameplay seed) runs in Arcade; Arrange skips it with BULLET DESIGN COLOR. KURO: 0x00124E40
         # `beqz v1,0x00124FC4` (Arrange flag clear) -> `b 0x00125214` (the update's exit; the delay slot is a nop).
         + [(0x00124E40, 0x10600060, 0x100000F4)]
+        # BL's bullets are solid magenta / red / blue (ibarablk_u2's own sheets; Ibara's are white with a coloured rim).
+        # Noir draws Arrange's BULLET DESIGN COLOR set (pages 920-937, Taito's recolour in BL's three colours):
+        # the loader 0x00117078 takes the COLOR list (0x001F1DA0, the table 0x001F1DD8's second word) outside Arrange;
+        # the draw remap 0x0013A448 runs without the Arrange flag and with the design forced to COLOR; and pink 115-120
+        # / blue 121-126 go to their own pages 926-937 (retail maps them `(id - 115) % 6 + 920`, the magenta pages).
+        # Drawing only: no game state changes.
+        + [(0x001170A4, 0x8C701DD8, 0x8C701DDC),  # lw s0,0x1DD8(v1) -> 0x1DDC: the COLOR list
+           (0x0013A454, 0x1060002C, 0x00000000),  # beqz v1 (Arrange flag clear) -> nop
+           (0x0013A45C, 0x8F8592BC, 0x24050001),  # lw a1,-27972(gp) (BULLET DESIGN) -> li a1,1 (COLOR)
+           (0x0013A4E4, 0x24640398, 0x2484039E)]  # addiu a0,v1,920 -> addiu a0,a0,926 (a0 = id - 115)
         # BL slows the ship while it auto-fires (BL's +0x271, research/noir/differences/player.md): with A held 8
         # frames a counter climbs to 4 (down to 0 after), and the speed loses n tenths. The PS2's move routine
         # 0x0013B500 has the same rule on its Arrange path ($gp-28064, from the held-frame counter $gp-28068 that
