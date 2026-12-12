@@ -105,7 +105,7 @@ local function plan_select(base)
   local t = base
   for k, p in ipairs(order) do
     if k == 2 then press(t, START[p], 8); t = t + 60 end
-    local f = fighter[p] & 7
+    local f = (fighter[p] ~ (4 * (p - 1))) & 7  -- the header's FIGHTER TYPE is relative to the side (bl_select.c finish)
     if f >= 4 then press(t, pad[p][0x08], 6); t = t + 50 end
     press(t + 10, pad[p][0x10], 6); t = t + 50   -- open TYPE A-D
     for _ = 1, f & 3 do press(t, pad[p][0x02], 6); t = t + 20 end

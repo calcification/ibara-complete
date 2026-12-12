@@ -392,11 +392,12 @@ def convert(rows, template: bytes, limit=None, gate_calls=None, textures=None, p
         # fighter words (side 2: the second, ship * 4 + type alone; a P2 Noir recording on the PS2 wrote (0, 3) for
         # Black Label's 11, ship 0 type D)
         fighter = start["fighter"][side] & 7
-        tf = struct.unpack_from("<I", h, H_FIGHTER + 4 * tside)[0]
+        tf = struct.unpack_from("<I", h, H_FIGHTER + 4 * tside)[0] ^ 4 * tside
         if players is None and fighter != tf:
             print(f"warning: the run's fighter is {fighter}, the template's {tf}: the start state's player record "
                   "is the template's (use --players-from with a Noir replay played with the run's fighter)")
-        struct.pack_into("<2I", h, H_FIGHTER, *((0, fighter) if side else (fighter, 0)))
+        # the header holds CONFIG > FIGHTER TYPE, relative to the side (the ship word XOR 4 * side: bl_select.c finish)
+        struct.pack_into("<2I", h, H_FIGHTER, *((0, fighter ^ 4) if side else (fighter, 0)))
     struct.pack_into("<I", h, H_START_SIDE, side)
     struct.pack_into("<I", h, H_VERSION, FORMAT)
     struct.pack_into("<I", h, H_LENGTH, len(s.out))

@@ -143,7 +143,7 @@ static void sel_begin(void)
 		slot_enter(1, sel_kind[0] ? SEL_SHIP_P : SEL_OPEN);
 	}
 	if (sel_pending[1] || (restart_players & 2u)) {
-		const u32 cfg = EE_RAM(u32, FIGHTER(1));
+		const u32 cfg = EE_RAM(u32, FIGHTER(1)) ^ 4u; /* CONFIG is relative to the side (see finish) */
 		side_start(1, cfg < 8u ? cfg : 0u);
 		slot_enter(2, sel_kind[1] ? SEL_SHIP_P2 : SEL_OPEN2);
 	}
@@ -267,13 +267,16 @@ static void finish(void)
 		const u32 v = sel_kind[s] * 4u + sel_type[s];
 		if (!sel_on[s])
 			continue;
-		/* FIGHTER TYPE and the ship word (side * 4 XOR value, K25 / K38); a side that joined on the screen then gets
-		 * what the retail join (0x0012C5E4) does: the player set-up */
-		EE_RAM(u32, FIGHTER(s)) = v;
+		/* The screen's ship is absolute (straight 0, spread 1 on either side, as Black Label's: its player 2 word 11 is
+		 * straight type D), and so is the ship word (0-3 straight, 4-7 spread). CONFIG > FIGHTER TYPE is relative to
+		 * the side, as the retail join (0x0012C5E4) reads it: the word is the value XOR 4 * side (K25 / K38). Before,
+		 * the word took the XOR too, so player 2 flew the other ship (t3: a spread type D fired 3 shots where Black
+		 * Label's straight fired 2). A side that joined on the screen then gets the retail join's player set-up. */
+		EE_RAM(u32, FIGHTER(s)) = v ^ (4u * s);
 		if (EE_RAM(u32, REC(s))) {
-			EE_RAM(u32, REC(s) + 4u) = v ^ (4u * s);
+			EE_RAM(u32, REC(s) + 4u) = v;
 		} else {
-			EE_RAM(u32, REC(s) + 4u) = v ^ (4u * s);
+			EE_RAM(u32, REC(s) + 4u) = v;
 			PLAYER_JOIN(s);
 			/* BL's two-player takeoff: both ships leave the launch pad together. The retail join starts the player
 			 * in its entry (state +0x0C = 1, invincibility counter +0x27A = 0xA7: it flies in after the takeoff).
@@ -353,7 +356,7 @@ u32 sel_menu(void)
 				if (sides & (1u << s))
 					sel_on[s] = 1;
 				if (sel_on[s]) {
-					sel_kind[s] = f[s] >> 2 & 1u;
+					sel_kind[s] = (f[s] ^ (4u * s)) >> 2 & 1u; /* the header holds FIGHTER TYPE (relative) */
 					sel_type[s] = f[s] & 3u;
 				}
 			}
@@ -363,7 +366,7 @@ u32 sel_menu(void)
 	}
 	for (s = 0; s < 2u && !out_c; s++) /* the free side joins with Start: starts on its CONFIG fighter type */
 		if (!sel_on[s] && !EE_RAM(u32, REC(s)) && (EE_RAM(u16, REC(s) + REC_INPUT) & 0x200u)) {
-			const u32 cfg = EE_RAM(u32, FIGHTER(s));
+			const u32 cfg = EE_RAM(u32, FIGHTER(s)) ^ (4u * s); /* relative to the side (see finish) */
 			side_start(s, cfg < 8u ? cfg : 0u);
 			slot_enter(1u + s, s ? (sel_kind[1] ? SEL_SHIP_P2 : SEL_OPEN2) : (sel_kind[0] ? SEL_SHIP_P : SEL_OPEN));
 		}
