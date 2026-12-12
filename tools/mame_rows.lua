@@ -161,7 +161,7 @@ emu.register_frame_done(function()
     -- the replay starts at the first update that begins in Stage 1 (rpl.c game_start): the previous frame's state
     if prev_scene == 2 and scene == 2 and tick ~= prev_tick then
       base = prev_tick
-      if sp:read_u32(P1) & 0x80000000 == 0 and sp:read_u32(P1 + 0x280) & 0x80000000 ~= 0 then ROWP = P1 + 0x280 end
+      if sp:read_u32(P1) & 0x80000000 == 0 and sp:read_u32(P1 + PSTRIDE) & 0x80000000 ~= 0 then ROWP = P1 + PSTRIDE end
       out:write(string.format("# start refresh %d tick %d%s\n", refresh - 1, base, at_end and " rows at end" or ""))
       if p1_prev then out:write("# p1start ", p1_prev, "\n") end
       if p2_prev then out:write("# p2start ", p2_prev, "\n") end

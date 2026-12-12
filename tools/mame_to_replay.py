@@ -358,8 +358,8 @@ def convert(rows, template: bytes, limit=None, gate_calls=None, textures=None, p
         if u and u % CHECK_EVERY == 0:
             check = (before["score"], before["seed"], before["scene"] << 24 | (before["tick"] & 0xFFFFFF))
         if noir:  # Black Label's four 16-bit words (held, pressed, held on, released), as the PS2's
-            w = noir_words(rows[i]["in1"])
-            f = [*blocks[i], 0, 0, 0, *w, w[0], 0, 0, 0, 0, 0]
+            w = noir_words(rows[i][inp])  # side 2: player 2's words, on port 1 and in player 2's slot
+            f = [0, 0, 0, *blocks[i], 0, 0, 0, 0, 0, *w, w[0]] if side else [*blocks[i], 0, 0, 0, *w, w[0], 0, 0, 0, 0, 0]
         else:
             b = rows[i][inp] if kept[i] else bytes(x & 0x7F for x in rows[i][inp])
             words = [word(b[0]), word(b[1]), word(b[2]), word(b[3]), word(b[0])]
