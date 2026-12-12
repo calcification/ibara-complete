@@ -9,22 +9,27 @@ and the run is replayed until it plays to its end. This folder is that workflow'
 ## Recording a run (the player)
 
 MAME 0.289 (as for the Ibara runs), the Black Label set **`ibarablk`** (2006/02/06. MASTER VER., the one the Noir
-build reads; not the `ibarablka` clone), `-nodrc`, and empty nvram and cfg folders:
+build reads; not the `ibarablka` clone), the default DIP switches, `-nodrc`, new empty nvram and cfg folders for every
+run, and this branch's `tools/mame_record_bl.lua` (its log starts `# ibarablk mame_record v2`; an older copy logs too
+little). Name both files after the run, here test 3:
 
 ```sh
-mkdir nv_empty cfg_empty   # new, empty folders for every run
-mame ibarablk -nodrc -nvram_directory nv_empty -cfg_directory cfg_empty \
-     -autoboot_script mame_record_bl.lua -record blk_run1.inp
+mkdir nv_t3 cfg_t3   # new, empty folders for every run
+IBARA_REC=blk_t3.txt mame ibarablk -nodrc -nvram_directory nv_t3 -cfg_directory cfg_t3 \
+     -autoboot_script mame_record_bl.lua -record blk_t3.inp
 ```
 
-Insert a coin, press Start on player 1, pick a ship and type, play. Quit with Esc when done. Send:
+Insert a coin, press Start on **player 1**, pick a ship and type, play. Continues are fine (they convert and match).
+Quit with Esc when done, ideally before the attract demo after a game over. Send `blk_t3.txt` (MAME's working folder)
+and `blk_t3.inp` (MAME's `inp` folder). Do not use savestates, soft reset (F3), cheats or MAME's pause during a
+recording; changing the speed (throttle, frameskip) is harmless.
 
-- `ibarablk_run_<date>_<time>.txt` (MAME's working folder; `IBARA_REC=path` chooses another name), and
-- `blk_run1.inp` (MAME's `inp` folder).
+Player 1 alone only: a Black Label run on player 2's side, or two players, does not convert yet (the converter and the
+MAME lockstep take side 1). A 2P recording is still worth keeping for when they do.
 
 The log has one line per frame: the stage byte, the gameplay tick, the seed, both scores, the rank, each player's
-input bytes, the raw ports, the frame counter, the select screen's flag and each player's fighter (ship * 4 + type).
-It writes nothing into the game. Player 1 only for now (the converter's template is a player 1 replay).
+input words, the raw ports, the frame counter, the select screen's flag and each player's fighter (ship * 4 + type).
+It writes nothing into the game.
 
 ## Checking a run (here)
 
