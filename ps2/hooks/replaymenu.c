@@ -9,7 +9,11 @@
  * drawn after the menu each frame (the frontend frame's flush 0x001CA294 calls rm_flush); while it is open the menu's pad reads
  * (0x001C9438-0x001C9464) see nothing. It lists the replay saves BISLPM-66301R<mode><YYMMDDhhmm> of this mode,
  * newest first, with stage and score from each file's header; Circle plays, Cross goes back, and Square opens delete confirmation. Playing loads the file
- * into the replay buffer (rpl.c), applies the recording's settings and starts the game as GAME START does. */
+ * into the replay buffer (rpl.c), applies the recording's settings and starts the game as GAME START does.
+ *
+ * NOIR MODE's menu has a sixth row, RANKING (row 4, EXIT row 5): Black Label's ranking screen with the NOIR table
+ * (bl_rank.c), drawn over the menu until Circle or Cross. The four row-count words below are switched at run time
+ * (6 rows with KURO on, 5 without) and the caches flushed when they change. */
 #include "ibara_ps2.h"
 
 #define MAIN_STATE  0x00338B08u
@@ -51,9 +55,24 @@ void rpl_cancel_load(void);
 u32 rpl_play_side(void);
 extern u32 kuro_on;
 
-const char *rm_label[5];
-u32 rm_help[10];
+const char *rm_label[6];
+u32 rm_help[12];
 const char rm_replay_label[] = "REPLAY";
+static const char rm_rank_label[] = "RANKING";
+/* "ランキングを" / "表示します。" */
+static const u8 rm_rank_help1[] = "\x83\x89\x83\x93\x83\x4C\x83\x93\x83\x4F\x82\xF0";
+static const u8 rm_rank_help2[] = "\x95\x5C\x8E\xA6\x82\xB5\x82\xDC\x82\xB7\x81\x42";
+/* the menu's row counts (REPLAY_MENU_PATCHES' values: 5 rows; NOIR MODE 6) */
+static const struct { u32 addr, five, six; } rows_words[] = {
+	{0x001CA9E0u, 0x2A220005u, 0x2A220006u}, /* rows drawn */
+	{0x001CA928u, 0x28410005u, 0x28410006u}, /* cursor down wraps after the last row */
+	{0x001CAA74u, 0x24020004u, 0x24020005u}, /* cursor up wraps to the last row */
+	{0x001CAAB8u, 0x24020004u, 0x24020005u}, /* EXIT's row */
+};
+void bl_rank_view(u32 frames);
+u32 bl_rank_step(void);
+void bl_rank_draw(void);
+void bl_rank_close(void);
 /* "保存したリプレイを" / "再生します。" */
 const u8 rm_help1[] = "\x95\xDB\x91\xB6\x82\xB5\x82\xBD\x83\x8A\x83\x76\x83\x8C\x83\x43\x82\xF0";
 const u8 rm_help2[] = "\x8D\xC4\x90\xB6\x82\xB5\x82\xDC\x82\xB7\x81\x42";
@@ -76,7 +95,7 @@ static const u8 t_delete_title[] = "\x83\x8A\x83\x76\x83\x8C\x83\x43"; /* リプ
 static const u8 t_delete_keys[] = "\x82\x6E\x81\x40\x8C\x88\x92\xE8\x81\x40\x82\x77\x81\x40\x96\xDF\x82\xE9"; /* Ｏ 決定 Ｘ 戻る (the retail font has O/X glyphs) */
 static const u8 t_deleting[] = "\x8D\xED\x8F\x9C\x92\x86\x82\xC5\x82\xB7\x81\x42";
 static const u8 t_del_fail[] = "\x8D\xED\x8F\x9C\x82\xC9\x8E\xB8\x94\x73\x82\xB5\x82\xDC\x82\xB5\x82\xBD\x81\x42";
-enum { R_OFF, R_LIST, R_HEADS, R_SHOW, R_LOAD, R_MSG, R_START, R_CONFIRM, R_DELETE };
+enum { R_OFF, R_LIST, R_HEADS, R_SHOW, R_LOAD, R_MSG, R_START, R_CONFIRM, R_DELETE, R_RANK };
 static u32 inject; /* a synthetic GAME START press on launch_side */
 static u32 restart_players, launch_side, launch_replay;
 void sel_restart_players(u32 mask);
@@ -109,9 +128,32 @@ static void sync_tables(void)
 	rm_label[3] = rm_replay_label;
 	rm_help[6] = (u32)rm_help1;
 	rm_help[7] = (u32)rm_help2;
-	rm_label[4] = (const char *)EE_RAM(u32, LABELS + 12u); /* EXIT */
-	rm_help[8] = EE_RAM(u32, HELP + 24u);
-	rm_help[9] = EE_RAM(u32, HELP + 28u);
+	i = kuro_on ? 5u : 4u;
+	rm_label[i] = (const char *)EE_RAM(u32, LABELS + 12u); /* EXIT */
+	rm_help[2 * i] = EE_RAM(u32, HELP + 24u);
+	rm_help[2 * i + 1] = EE_RAM(u32, HELP + 28u);
+	if (kuro_on) {
+		rm_label[4] = rm_rank_label;
+		rm_help[8] = (u32)rm_rank_help1;
+		rm_help[9] = (u32)rm_rank_help2;
+	}
+	{ /* the row-count words: 6 rows in NOIR MODE */
+		u32 changed = 0;
+		for (i = 0; i < sizeof rows_words / sizeof rows_words[0]; i++) {
+			const u32 want = kuro_on ? rows_words[i].six : rows_words[i].five;
+			const u32 other = kuro_on ? rows_words[i].five : rows_words[i].six;
+			if (EE_RAM(u32, rows_words[i].addr) == other) {
+				EE_RAM(u32, rows_words[i].addr) = want;
+				changed = 1;
+			}
+		}
+		if (changed)
+			__asm__ __volatile__( /* FlushCache(0) write back data, FlushCache(2) invalidate instructions */
+				"move $4, $0\n\tli $3, 100\n\tsyscall\n"
+				"li $4, 2\n\tli $3, 100\n\tsyscall\n"
+				: : : "v0", "v1", "a0", "a1", "a2", "a3", "t0", "t1", "t2", "t3", "t4", "t5", "t6", "t7",
+				  "t8", "t9", "memory");
+	}
 }
 
 static const char *entry_name(u32 i) { return (const char *)(TABLE + 64u * order[i] + 0x20u); }
@@ -262,6 +304,8 @@ void rm_frame(void)
 	if (EE_RAM(u32, MAIN_STATE) != 9u) {
 		if (st == R_START && launch_replay)
 			back_to_menu = menu_state;
+		if (st == R_RANK)
+			bl_rank_close();
 		st = R_OFF;
 		inject = 0;
 		return;
@@ -294,6 +338,19 @@ void rm_frame(void)
 			menu_state = fs;
 			GAME_CALL2(0x001370E0u, 95, 36);
 			open_list();
+		} else if (fs == 2u && kuro_on && EE_RAM(u32, MENU_ROW) == 4u && (pressed() & 0x10u)) {
+			menu_state = fs;
+			GAME_CALL2(0x001370E0u, 95, 36);
+			bl_rank_view(0);
+			st = R_RANK;
+		}
+		return;
+	}
+	if (st == R_RANK) {
+		if (!bl_rank_step() || EE_RAM(u32, FRONT_STATE) != menu_state) {
+			bl_rank_close();
+			GAME_CALL2(0x001370E0u, 76, 40);
+			st = R_OFF;
 		}
 		return;
 	}
@@ -448,6 +505,8 @@ void rm_flush(u32 a0, u32 a1)
 		EE_RAM(u32, SAVE_QUESTION + 4u) = old_title;
 		EE_RAM(u32, SAVE_QUESTION + 8u) = old_question;
 		replay_text(t_delete_keys, 136, 224, 0x00808080u);
+	} else if (st == R_RANK) {
+		bl_rank_draw();
 	} else if (st != R_OFF && st != R_START) {
 		u32 i, y = 152;
 		((void (*)(u32, u32, u32, u32, u32))PANEL)(88, 136, 496, 176, 0x00808080u);

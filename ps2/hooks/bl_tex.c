@@ -19,6 +19,8 @@
  *    being stopped meanwhile, and given back).
  *  - the Black Label title's three pages (bl_title.c; pixels at TITLE_PIXELS, a segment of their own): registered only
  *    while that title is up (ktex_title_claim / ktex_title_release: row 6 / cols 10-12, borrowed empty object slots).
+ *  - NOIR MODE's ranking, five pages (bl_rank.c; pixels at RANK_PIXELS, a segment of their own): registered only while
+ *    that screen is up (ktex_rank_claim / ktex_rank_release: row 6 / cols 13-17, borrowed empty object slots).
  * Pixels at KT_PIXELS (0x01F20000-0x01FBFFFF: the art segment loaded with the executable, ten pages; page 5 rows 0-17
  * / cols 0-79 the rank bar's, built at run time). Leaf code (no s-registers).
  */
@@ -42,6 +44,10 @@
 #define TITLE_PAGES 3u
 #define TITLE_COL  10u
 #define TITLE_PIXELS 0x01850000u
+#define KT_RANK    14u /* objects 14-18: NOIR MODE's ranking pages (row 6, cols 13-17; bl_rank.c) */
+#define RANK_PAGES 5u
+#define RANK_COL   13u
+#define RANK_PIXELS 0x01880100u
 
 struct ktex_obj {
 	u32 obj[64];   /* clone of the HUD page object (0x100 bytes) */
@@ -50,9 +56,9 @@ struct ktex_obj {
 	u32 tbl[2];    /* object +0x24: [image descriptor, CLUT descriptor] */
 	u32 index;     /* object slot while registered */
 } __attribute__((aligned(16)));
-static struct ktex_obj kt[KT_TITLE + TITLE_PAGES];
+static struct ktex_obj kt[KT_RANK + RANK_PAGES];
 void ktex_sprite(u32 flags, u32 u, u32 v, u32 tint, s32 x, s32 y, s32 w, s32 h);
-u32 kt_ready, kt_claimed, kt_title;
+u32 kt_ready, kt_claimed, kt_title, kt_rank;
 
 static void copy_words(u32 *dst, u32 src, u32 n)
 {
@@ -149,6 +155,8 @@ u32 ktex_init(void)
 	kt[KT_GLOW + 1u].index = GLOW_INDEX1;
 	for (p = 0; p < TITLE_PAGES; p++)
 		clone(&kt[KT_TITLE + p], obj, TITLE_PIXELS + p * 0x10000u, dbp);
+	for (p = 0; p < RANK_PAGES; p++)
+		clone(&kt[KT_RANK + p], obj, RANK_PIXELS + p * 0x10000u, dbp);
 	kt_ready = 1;
 	return 1;
 }
@@ -294,6 +302,63 @@ u32 ktex_title_draw(u32 p, u32 rows, s32 x, s32 y, u32 flags, u32 tint)
 		return 0;
 	k->tbl[1] = k->tex0[5] = k->obj[0x20 / 4] = EE_RAM(u32, obj + 0x20u);
 	ktex_sprite(flags, (TITLE_COL + p) << 8 | (256u - rows), SEL_ROW << 8, tint, x, y, (s32)rows, 240);
+	return 1;
+}
+
+/* NOIR MODE's ranking (bl_rank.c): register its pages (row 6 / cols 13-17, borrowed empty object slots). */
+u32 ktex_rank_claim(void)
+{
+	u32 p, slot = TEX_SLOTS;
+	if (!kt_ready || kt_rank)
+		return kt_rank;
+	for (p = 0; p < RANK_PAGES; p++)
+		if (EE_RAM(s32, TEX_TABLE + (SEL_ROW * 32u + RANK_COL + p) * 4u) != -1)
+			return 0;
+	for (p = 0; p < RANK_PAGES; p++) {
+		struct ktex_obj *k = &kt[KT_RANK + p];
+		while (slot > 0 && EE_RAM(u32, TEX_OBJS + (slot - 1u) * 4u))
+			slot--;
+		if (!slot) {
+			while (p--) {
+				EE_RAM(u32, TEX_OBJS + kt[KT_RANK + p].index * 4u) = 0;
+				EE_RAM(s32, TEX_TABLE + (SEL_ROW * 32u + RANK_COL + p) * 4u) = -1;
+			}
+			return 0;
+		}
+		k->index = --slot;
+		EE_RAM(u32, TEX_OBJS + slot * 4u) = (u32)k->obj;
+		EE_RAM(s32, TEX_TABLE + (SEL_ROW * 32u + RANK_COL + p) * 4u) = (s32)slot;
+	}
+	kt_rank = 1;
+	return 1;
+}
+
+void ktex_rank_release(void)
+{
+	u32 p;
+	if (!kt_rank)
+		return;
+	for (p = 0; p < RANK_PAGES; p++) {
+		const struct ktex_obj *k = &kt[KT_RANK + p];
+		const u32 ent = TEX_TABLE + (SEL_ROW * 32u + RANK_COL + p) * 4u;
+		if (EE_RAM(u32, TEX_OBJS + k->index * 4u) == (u32)k->obj)
+			EE_RAM(u32, TEX_OBJS + k->index * 4u) = 0;
+		if (EE_RAM(s32, ent) == (s32)k->index)
+			EE_RAM(s32, ent) = -1;
+	}
+	kt_rank = 0;
+}
+
+/* Ranking page p's rectangle (px, py, pw, ph) at game x, y, as ktex_draw. */
+u32 ktex_rank_draw(u32 p, u32 px, u32 py, u32 pw, u32 ph, u32 flags, u32 tint, s32 x, s32 y)
+{
+	const u32 obj = hud_object();
+	struct ktex_obj *k = &kt[KT_RANK + p];
+	if (!kt_rank || p >= RANK_PAGES || !obj ||
+	    EE_RAM(s32, TEX_TABLE + (SEL_ROW * 32u + RANK_COL + p) * 4u) != (s32)k->index)
+		return 0;
+	k->tbl[1] = k->tex0[5] = k->obj[0x20 / 4] = EE_RAM(u32, obj + 0x20u);
+	ktex_sprite(flags, (RANK_COL + p) << 8 | (256u - py - ph), SEL_ROW << 8 | px, tint, x, y, (s32)ph, (s32)pw);
 	return 1;
 }
 
