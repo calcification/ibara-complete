@@ -45,6 +45,7 @@ CHECK_EVERY = 512
 # struct rpl_head offsets
 H_VERSION, H_LENGTH, H_UPDATES, H_MODE, H_STAGE = 8, 16, 20, 24, 28
 H_END_SCORE, H_END_SEED, H_END_TICK = 32, 36, 40
+H_DIFFICULTY = 44  # Arcade GAME START: 0 NORMAL, 1 HARDER, 2 EXTENDED (playback picks it in the submenu)
 H_FIGHTER = 56  # fighter[2]: CONFIG > FIGHTER TYPE per side, ship * 4 + type (Noir's select screen writes it)
 H_SEED0, H_FRAMES0, H_RANK0 = 64, 68, 80
 H_TICK0 = 1412
@@ -145,6 +146,24 @@ def start_kept(rows, side=0):
             keep = cont[k]
         out.append(held and keep)
     return out
+
+
+MODES = ("NORMAL", "HARDER", "EXTENDED")
+
+
+def game_mode(rows, side=0) -> int:
+    """The arcade's mode, by the stick at the game's Start (the booklet: Up+Start HARDER, Down+Start EXTENDED, two
+    loops): the side's directions on the frame of its last new Start press before Stage 1 (run 12: Down, EXTENDED)."""
+    play = next((k for k, r in enumerate(rows) if r["scene"] == 2), len(rows))
+    press = max((k for k in range(1, play) if start_held(rows[k], side) and not start_held(rows[k - 1], side)),
+                default=None)
+    if press is None:
+        return 0
+    r = rows[press]
+    dirs = ~(r["port_l"] if side else r["port_d"]) & 0x03
+    if dirs == 0x03:
+        raise ValueError(f"frame {press}: Up and Down both held at Start; which mode the arcade takes is not known")
+    return {0x01: 1, 0x02: 2}.get(dirs, 0)
 
 
 def pad_current(r, start=True, side=0) -> int:
@@ -409,6 +428,8 @@ def convert(rows, template: bytes, limit=None, gate_calls=None, textures=None, p
     struct.pack_into("<I", h, H_LENGTH, len(s.out))
     struct.pack_into("<I", h, H_UPDATES, len(updates))
     struct.pack_into("<I", h, H_STAGE, 2)
+    mode = 0 if noir else game_mode(rows, side)  # Black Label has one mode
+    struct.pack_into("<I", h, H_DIFFICULTY, mode)
     struct.pack_into("<3I", h, H_END_SCORE, end["score"], end["seed"], end["scene"] << 24 | (end["tick"] & 0xFFFFFF))
     struct.pack_into("<I", h, H_SEED0, start["seed"])
     if frames0 is None and start["frames"] is not None:
@@ -484,7 +505,7 @@ def convert(rows, template: bytes, limit=None, gate_calls=None, textures=None, p
     data = bytes(h) + bytes(s.out)
     data = data[:4] + struct.pack("<I", adler(data[8:])) + data[8:]
     info = dict(first_frame=first, updates=len(updates), bytes=len(data), tick0=start["tick"], rank0=start["rank"],
-                end=end, gap_frames=sum(1 for i in range(first, updates[-1] + 1)) - len(updates))
+                end=end, mode=mode, gap_frames=sum(1 for i in range(first, updates[-1] + 1)) - len(updates))
     return data, info
 
 
@@ -695,7 +716,7 @@ def main() -> int:
             got = check.read(cl, size)
             assert got == data, "card write did not read back"
     print(f"{target[0]}: {info['updates']} updates from frame {info['first_frame']} (tick0 {info['tick0']}, rank0 "
-          f"{info['rank0']:#x}), {info['gap_frames']} frames without an update, {info['bytes']} bytes -> {a.out}")
+          f"{info['rank0']:#x}), {info['gap_frames']} frames without an update, {MODES[info['mode']]}, {info['bytes']} bytes -> {a.out}")
     return 0
 
 
