@@ -445,6 +445,9 @@ def convert(rows, template: bytes, limit=None, gate_calls=None, textures=None, p
         # (Noir: the fighter words above set the ship; Black Label's +0x04 is not copied)
         for off in ((() if noir else (0x04,)) + (0x08, 0x0C, 0x10, 0x14, 0x18, 0x1C, *range(0x22C, 0x24C, 4))):
             struct.pack_into("<I", h, base + off, p1start[off // 4])
+        if noir:  # the start state's ship word: absolute, ship * 4 + type (bl_select.c finish; the template's own
+            # may be another ship's: a side 2 template recorded before the fix holds 7 for straight type D)
+            struct.pack_into("<I", h, base + 0x04, start["fighter"][side] & 7)
         # the shot level, bomb stock and pieces (+0x254..+0x257, the PS2's +0x25B..+0x25E): the arcade's join clears
         # them and adds 20 pieces only with its attract flag 0x0C21CA15 set (run 1 was coined in the demo and starts
         # with 20, run 4 with none); a PS2 recording's set-up always added 20 (format 54)
