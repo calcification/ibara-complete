@@ -752,6 +752,23 @@ bullets, types, rank, scroll) matches at all 45,420 common updates, through the 
 which a replay cannot reach). Pools as before: players only at the continues; items the known artefact; bullets
 from 3,754 with equal live counts (open).
 
+## Run 12: Extended mode, player 2 (converter: the mode; first split in scene 8, 2026-12-12)
+
+Run 12 (the user's MAME run, side 2, type D, 89,105 frames, 9 continues) was played in EXTENDED (Down+Start; the
+arcade's two loops). Run 11 was too: both held Down on the frame of the game's Start. The converter wrote the
+template's difficulty (NORMAL); it now takes the mode from the stick on that frame (Up HARDER, Down EXTENDED) into
+the header's difficulty word, which playback picks in the GAME START submenu (`mame_to_replay.py` game_mode). The
+`.inp` played in MAME (`-nodrc`, empty NVRAM) gives the log's seed and tick at all 83,850 updates.
+
+With EXTENDED, every row column matches through Stages 1-6 (scenes 2-7) and the continues, to update 77,214. Scene 8
+(Extended's section after Stage 6) starts at update 76,978, and the enemies pool parts from 76,979 (dumped whole:
+mame_rows.lua POOLS_DUMP and RPL_XTRACE_POOLS_AT 76,978..76,980 and 77,214). Slots 2, 8 and 10 (type 0x14, the Stage
+6 boss's side parts) and their parts 6, 9, 11 (type 0x10) are still live from Stage 6. On the arcade they go on
+running: the script pointer +0x18 and counter +0x0C step every update and the position +0x24/+0x28 moves by the
+velocity +0x2C/+0x30. On the PS2 they stand still from the first update of scene 8 (+0x18, +0x0C, +0x24/+0x28, +0x50
+unchanged), and by 77,214 they are elsewhere. The player's y parts at 77,215 and the seed at 77,222. In a NORMAL game
+the ending follows Stage 6, so this path never ran. Next: why the PS2 stops updating these records at the scene change.
+
 ## Noir session (branch `claude/kind-darwin-wx2mu8`, 2026-12-08): Black Label runs
 
 The second session's work: Noir against MAME's Black Label (`ibarablk`), the same method. Everything is in
