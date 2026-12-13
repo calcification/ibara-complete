@@ -21,6 +21,10 @@
  *    while that title is up (ktex_title_claim / ktex_title_release: row 6 / cols 10-12, borrowed empty object slots).
  *  - NOIR MODE's ranking, five pages (bl_rank.c; pixels at RANK_PIXELS, a segment of their own): registered only while
  *    that screen is up (ktex_rank_claim / ktex_rank_release: row 6 / cols 13-17, borrowed empty object slots).
+ *  - NOIR MODE's in-game HUD, one page (bl_hud.c; pixels at HUD_PIXELS, a segment of its own): registered while it is
+ *    drawn, under the free entry row 6 / col 18. Its object index is not a slot of the object table: the game's
+ *    loader fills empty slots during play, so the entry names a word of our own after the page (HUD_SLOT), which
+ *    holds the object (the draw path reads objects + 4 * index; nothing else follows the index).
  * Pixels at KT_PIXELS (0x01F20000-0x01FBFFFF: the art segment loaded with the executable, ten pages; page 5 rows 0-17
  * / cols 0-79 the rank bar's, built at run time). Leaf code (no s-registers).
  */
@@ -48,6 +52,11 @@
 #define RANK_PAGES 5u
 #define RANK_COL   13u
 #define RANK_PIXELS 0x01880100u
+#define KT_HUD     19u /* object 19: NOIR MODE's HUD page (row 6, col 18; bl_hud.c) */
+#define HUD_COL    18u
+#define HUD_PIXELS 0x018D0110u
+#define HUD_SLOT   0x018E0110u /* the word the HUD entry's index names (TEX_OBJS + 4 * HUD_INDEX) */
+#define HUD_INDEX  ((HUD_SLOT - TEX_OBJS) / 4u)
 
 struct ktex_obj {
 	u32 obj[64];   /* clone of the HUD page object (0x100 bytes) */
@@ -56,7 +65,7 @@ struct ktex_obj {
 	u32 tbl[2];    /* object +0x24: [image descriptor, CLUT descriptor] */
 	u32 index;     /* object slot while registered */
 } __attribute__((aligned(16)));
-static struct ktex_obj kt[KT_RANK + RANK_PAGES];
+static struct ktex_obj kt[KT_HUD + 1u];
 void ktex_sprite(u32 flags, u32 u, u32 v, u32 tint, s32 x, s32 y, s32 w, s32 h);
 u32 kt_ready, kt_claimed, kt_title, kt_rank;
 
@@ -157,6 +166,8 @@ u32 ktex_init(void)
 		clone(&kt[KT_TITLE + p], obj, TITLE_PIXELS + p * 0x10000u, dbp);
 	for (p = 0; p < RANK_PAGES; p++)
 		clone(&kt[KT_RANK + p], obj, RANK_PIXELS + p * 0x10000u, dbp);
+	clone(&kt[KT_HUD], obj, HUD_PIXELS, dbp);
+	kt[KT_HUD].index = HUD_INDEX;
 	kt_ready = 1;
 	return 1;
 }
@@ -229,11 +240,31 @@ void ktex_release(void)
 	kt_claimed = 0;
 }
 
+/* NOIR MODE's HUD page (bl_hud.c): rectangle (px, py, pw, ph) at game x, y, as ktex_draw; registered while it is
+ * free or ours (row 6 / col 18). */
+u32 ktex_hud_draw(u32 px, u32 py, u32 pw, u32 ph, u32 flags, u32 tint, s32 x, s32 y)
+{
+	const u32 obj = hud_object();
+	const u32 ent = TEX_TABLE + (SEL_ROW * 32u + HUD_COL) * 4u;
+	struct ktex_obj *k = &kt[KT_HUD];
+	const s32 e = EE_RAM(s32, ent);
+	if (!kt_ready || !obj || (e != -1 && e != (s32)HUD_INDEX))
+		return 0;
+	k->tbl[1] = k->tex0[5] = k->obj[0x20 / 4] = EE_RAM(u32, obj + 0x20u);
+	EE_RAM(u32, HUD_SLOT) = (u32)k->obj;
+	EE_RAM(s32, ent) = (s32)HUD_INDEX;
+	ktex_sprite(flags, HUD_COL << 8 | (256u - py - ph), SEL_ROW << 8 | px, tint, x, y, (s32)ph, (s32)pw);
+	return 1;
+}
+
 /* Leaving KURO: the game's table as it was. */
 void ktex_off(void)
 {
 	u32 p;
 	ktex_release();
+	if (EE_RAM(s32, TEX_TABLE + (SEL_ROW * 32u + HUD_COL) * 4u) == (s32)HUD_INDEX)
+		EE_RAM(s32, TEX_TABLE + (SEL_ROW * 32u + HUD_COL) * 4u) = -1;
+	EE_RAM(u32, HUD_SLOT) = 0;
 	if (EE_RAM(s32, TEX_TABLE + BAR_ENTRY * 4u) == (s32)BAR_INDEX)
 		EE_RAM(s32, TEX_TABLE + BAR_ENTRY * 4u) = -1;
 	EE_RAM(u32, TEX_OBJS + BAR_INDEX * 4u) = 0;

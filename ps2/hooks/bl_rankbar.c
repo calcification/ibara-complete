@@ -79,14 +79,16 @@ void bl_rank_bar_off(void)
 #define OFF_Y      0x00338D10u
 #define BOSS_UP    0x00338B68u /* $gp-29064: the gauges move down while it is set */
 /* BL's x is 292; PS2's high-score line sits higher than the arcade's, so 9 px more puts the bar right under it
- * (PCSX2 screenshots), where BL has it. */
-#define BAR_X      301
+ * (PCSX2 screenshots), where BL has it. With Black Label's own HUD (bl_hud.c: its texts where BL has them) the bar
+ * is at BL's 292. */
+extern u32 bl_hud_live;
+#define BAR_X      (bl_hud_live ? 292 : 301)
 #define BAR_Y      80
 /* PS2 prints the stage name under the high score (HUD text row 37, cols 5-18), where BL's bar is; BL has no stage
  * name there, so KURO blanks it while the bar is shown. */
 #define HUD_STR(s, row, col, colour) GAME_CALL4(0x00111460u, s, row, col, colour)
 static const char stage_blank[] = "              ";
-static s32 bar_x = BAR_X;
+static s32 bar_x = 301;
 #define ARRANGE_GAUGE() GAME_CALL0(0x00129360u)
 
 /* The XTC graze sphere (research/phase21; BL 0C071110, the block at 0C071380): while a player holds the shot
@@ -295,8 +297,9 @@ void frontend_stage_name(u32 stage, u32 row, u32 column)
 		((void (*)(u32, u32, u32))0x0013DE90u)(stage, row, column);
 }
 
+/* Arrange's stock bar; not with Black Label's HUD (bl_hud.c draws BL's weapon stock) */
 void kuro_weapon_bar(void)
 {
-	if (!sel_active)
+	if (!sel_active && !(kuro_on && bl_hud_live))
 		GAME_CALL0(0x001285C0u);
 }

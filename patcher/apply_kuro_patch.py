@@ -29,6 +29,7 @@ import zlib
 from pathlib import Path
 
 import bl_music  # noqa: E402 (patcher/ is on sys.path when run as a script)
+import bl_hud  # noqa: E402
 import bl_rank  # noqa: E402
 
 MAGIC = b"IBKPATCH1\0"
@@ -347,6 +348,11 @@ def inject_bl_rank(iso, at, rom_data, u4):
     return True
 
 
+def inject_bl_hud(iso, at, rom_data):
+    """NOIR MODE's in-game HUD (bl_hud.py): one page of Black Label's HUD sprites."""
+    bl_hud.inject(iso, at, bl_hud.build_page(rom_data, json.loads((HERE / "bl_hud_atlas.json").read_text())))
+
+
 def inject_bl_select(iso, at, pages):
     with open(iso, "r+b") as f:
         f.seek(at)
@@ -416,7 +422,7 @@ def main(argv):
         raise SystemExit("This is not the retail Japanese 'Ibara (Japan).iso' (SLPM-66301, MD5 " + src_md5 + ").")
     print("2/3 writing the new ISO ...")
     shutil.copyfile(source, output)
-    art_at = sel_at = mus_at = grid_at = title_at = rank_at = None
+    art_at = sel_at = mus_at = grid_at = title_at = rank_at = hud_at = None
     other_grid = False
     with source.open("rb") as src, output.open("r+b") as out:
         out.truncate(dst_size)
@@ -444,6 +450,9 @@ def main(argv):
             k = buf.find(bl_rank.RANK_TAG)
             if k >= 0:
                 rank_at = at + k
+            k = buf.find(bl_hud.HUD_TAG)
+            if k >= 0:
+                hud_at = at + k
             k = buf.find(bl_music.MUSIC_TAG)
             if k >= 0:
                 mus_at = at + k
@@ -480,6 +489,9 @@ def main(argv):
             else:
                 print("Note: your Black Label program ROM is not the expected revision; NOIR MODE's ranking uses its "
                       "plain screen.")
+        if hud_at is not None:
+            inject_bl_hud(output, hud_at, rom_data)
+            print("Black Label in-game HUD artwork copied from your ROM.")
         sound = bl_music.read_sound_roms(rom)
         if sound and mus_at is not None:
             print("Converting Black Label's ship-select theme from your sound ROMs (about a minute) ...")

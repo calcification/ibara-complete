@@ -71,7 +71,7 @@ FACTS = {
 }
 
 # Sources behind HOOK_AFTER_LEAF stubs (no callee-saved register preservation): keep the compiler off s0-s7/fp.
-LEAF_SOURCES = {"arcade_ship.c", "video.c", "options.c", "game_options.c", "rank_arcade.c", "rng_arcade.c", "kuro.c", "bl_rankbar.c", "bl_tex.c", "bl_select.c", "arcade_slowdown.c",
+LEAF_SOURCES = {"arcade_ship.c", "video.c", "options.c", "game_options.c", "rank_arcade.c", "rng_arcade.c", "kuro.c", "bl_rankbar.c", "bl_tex.c", "bl_select.c", "bl_hud.c", "arcade_slowdown.c",
                 "arcade_cost.c"}
 LEAF_CFLAGS = [f"-ffixed-s{i}" for i in range(8)] + ["-ffixed-fp"]
 
@@ -939,10 +939,10 @@ HOOKS["kuro"] = {
     "title": "Instant KURO: one executable, Black Label switched at runtime (frontend executable)",
     "description": "Baked into the launcher's frontend executable; see ps2/hooks/kuro.c.",
     # run from low RAM (OVL_BASE, boot_ovl.S): the Noir-only code and the select screen's tables (research/noir)
-    "overlay_sources": ["bl_select_data.c", "bl_select.c", "bl_tex.c", "bl_rankbar.c", "bl_boss_roses.c", "bl_enemy.c"],
+    "overlay_sources": ["bl_select_data.c", "bl_select.c", "bl_tex.c", "bl_rankbar.c", "bl_hud.c", "bl_boss_roses.c", "bl_enemy.c"],
     "sources": ["video.c", "options.c", "kuro.c", "xtc.c", "spawnlog.c", "bl_enemy.c", "bl_boss_roses.c", "bl_player.c",
                 "bl_ship.c", "bl_tex.c", "bl_rankbar.c", "bl_select.c", "bl_select_data.c", "bl_glow_data.c", "game_start.c", "rpl.c", "mcfile.c", "endrun.c", "replaymenu.c", "auto_bomb.c", "boss_health.c", "settings.c", "practice_loadout.c", "game_options.c", "rank_arcade.c", "rng_arcade.c",
-                "arcade_slowdown.c", "arcade_cost.c", "arcade_ship.c", "bl_title.c", "bl_rank.c"],
+                "arcade_slowdown.c", "arcade_cost.c", "arcade_ship.c", "bl_title.c", "bl_rank.c", "bl_hud.c"],
     # SLOWDOWN_ARCADE: OPTION > GAME SETTING > SLOWDOWN ARCADE holds updates as the original arcade does (research/phase51)
     "defines": ["KURO_PRESENTATION", "CONFIG_ROWS", "AUTO_BOMB_CONFIG", "HEALTH_BARS_CONFIG", "SLOWDOWN_ARCADE"],
     "stubs": [("video_entry", 0x0010E480, "frame_hook", "leaf"), ("xtc_entry", 0x0012AC60, "xtc_frame"),
@@ -995,7 +995,13 @@ HOOKS["kuro"] = {
         + [(a, 0x0C04C228, "noir_item_setup") for a in (0x001302A8, 0x001303F8)],  # bl_player.c (0x001307B0: bl_roses_init)
         # the pause-menu call 0x0012E778 is a static site here (rpl_pause_menu, REPLAY_MENU_PATCHES): it runs sel_menu
         # in KURO itself, and ends a replay playback in every mode
-        "sym_patches": [x for x in BL_SYM_PATCHES + BL_SHIP_PATCHES + NOIR_MENU_PATCHES if x[0] != 0x0012E778],
+        "sym_patches": [x for x in BL_SYM_PATCHES + BL_SHIP_PATCHES + NOIR_MENU_PATCHES if x[0] != 0x0012E778] + [
+            # NOIR MODE's HUD drawn with Black Label's sprites (bl_hud.c): the HUD pass's call of retail's per-frame
+            # HUD update, and that update's two lives-sprite calls (skipped while ours draw)
+            (0x0012E450, 0x0C04B0B8, "jal", "noir_score_hud"),
+            (0x0012C4FC, 0x0C043F8C, "jal", "noir_lives_stub"),
+            (0x0012C55C, 0x0C043F8C, "jal", "noir_lives_stub"),
+        ],
         "jumps": HOOKS["bl_mode"]["jumps"],
         "patches": HOOKS["bl_mode"]["patches"] + HOOKS["bl_mode"]["patches_extra"] + [
             (0x002A8E40, 0xD0000003, HEADER_UV),  # Redirect the Arcade header to NOIR MODE while KURO is active.
@@ -1274,8 +1280,19 @@ assert TITLE_ART_ADDR + len(TITLE_ART_TAG) + TITLE_ART_PAGES * 0x10000 <= RANK_A
 assert RANK_ART_ADDR + len(RANK_ART_TAG) + RANK_ART_SIZE <= 0x01900000
 
 
-def rank_art_segment() -> tuple[int, bytes]:
-    return RANK_ART_ADDR, RANK_ART_TAG + bytes(RANK_ART_SIZE)
+# NOIR MODE's in-game HUD (ps2/hooks/bl_hud.c, research/phase59): a tag, one 256 x 128 PSMCT16 page of Black Label's
+# HUD sprites (filled by patcher/bl_hud.py; the tag then reads BLHUD-ON and a checksum) and 16 bytes for the word the
+# page's texture entry names (bl_tex.c HUD_SLOT). 0x018D0100-0x018E011F: right after the ranking's, below 0x01900000,
+# in the ranking's program header (the retail ELF's header table has room for no further segment).
+HUD_ART_ADDR = 0x018D0100
+HUD_ART_TAG = b"BLHUD-ART-01\0\0\0\0"
+HUD_ART_SIZE = 0x10000 + 16
+assert RANK_ART_ADDR + len(RANK_ART_TAG) + RANK_ART_SIZE == HUD_ART_ADDR
+assert HUD_ART_ADDR + len(HUD_ART_TAG) + HUD_ART_SIZE <= 0x01900000
+
+
+def rank_hud_art_segment() -> tuple[int, bytes]:
+    return RANK_ART_ADDR, RANK_ART_TAG + bytes(RANK_ART_SIZE) + HUD_ART_TAG + bytes(HUD_ART_SIZE)
 
 
 def bake_elf(retail: bytes, built: dict, extra: list | None = None) -> bytes:
@@ -1480,7 +1497,7 @@ def frontend_video_hook(video: str, rank_gauge: bool = False, position: int | No
     built["sites"] = [x for x in built["sites"] if x[0] not in drop]
     set_sym_word(built, "opt_gauge", 0)
     set_sym_word(built, "kuro_row", 0xFF if position is None else position)
-    return lambda elf: bake_elf(elf, built, [select_art_segment(), title_art_segment(), rank_art_segment()])
+    return lambda elf: bake_elf(elf, built, [select_art_segment(), title_art_segment(), rank_hud_art_segment()])
 
 
 def bake_payload(retail: bytes, key: str = "bl_mode", video: str = "retail", work: Path | None = None,
