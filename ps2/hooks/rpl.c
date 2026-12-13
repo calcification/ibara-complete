@@ -751,6 +751,12 @@ static void game_start(void)
 			EE_RAM(u32, 0x00338EACu + 4u * i) = h->rank0[i];
 		for (i = 0; i < 2u * PS2_PLAYER_STRIDE / 4u; i++)
 			EE_RAM(u32, PS2_PLAYER_BASE + 4u * i) = h->players0[i];
+#ifdef RPL_TEST_ALSO_FORMAT /* an older live Noir recording saved its set-up's first extend (1,000,000 before 1025) */
+		if (h->version != RPL_FORMAT && (h->mode & 0xFFu) == 2u)
+			for (i = 0; i < 2u; i++)
+				if (EE_RAM(u32, PS2_PLAYER_BASE + i * PS2_PLAYER_STRIDE + 0x284u) < 10000000u)
+					EE_RAM(u32, PS2_PLAYER_BASE + i * PS2_PLAYER_STRIDE + 0x284u) = 10000000u;
+#endif
 		pos = h->head_size;
 		run = 0;
 		play_left = h->updates;
