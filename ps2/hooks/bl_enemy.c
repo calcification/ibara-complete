@@ -202,6 +202,12 @@ void bl_boss_cancel_frame(void)
 			for (k = 0; k < sizeof bc_trig / sizeof bc_trig[0]; k++) {
 				if (bc_trig[k][0] != stage || bc_trig[k][1] != type || (bc_trig[k][2] != sub && bc_trig[k][2] != ANY))
 					continue;
+				/* a FREE part its handler freed this frame has already set the counter above; the free zeroes its
+				 * HP too, and arming here as well set it again a frame later (the user's live card 2, tick 12293:
+				 * the stage-2 mid-boss, type 33, left with HP 1; BL's counter reached 0 at 12309 and its emitters
+				 * fired there, the PS2's four ticks later) */
+				if ((bc_trig[k][3] & FREE) && bc_live[i] && !alive)
+					continue;
 				if (bc_trig[k][3] & CYCLE) {
 					if (alive && !bc_hp[i] && bc_cyc[i] == 2u && cyc == 0u)
 						bc_left = 16u; /* this frame, as BL's handler sets the counter before its cancel-all */
