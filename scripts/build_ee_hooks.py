@@ -581,6 +581,13 @@ HOOKS = {
         # answers 10M for both. KURO: `lw a0,(a0)`; `lw v1,(v1)`; `bnez v1` -> `lui a0,0x98`; `ori a0,0x9680`; `b`.
         + [(0x0013E2B0, 0x8C840000, 0x3C040098), (0x0013E2B4, 0x8C630000, 0x34849680),
            (0x0013E2B8, 0x14600005, 0x10000005)]
+        # The loader alone left a live Noir game's first extend at 1,000,000: the player set-up (0x0012D8B8) read
+        # $gp-28296 before a loader call had answered 10M (the user's live card 2: +0x284 1,000,000 then 11,000,000,
+        # where BL's p1start sets 0C29D46C to 10,000,000). The set-up and the extend check take BL's constant
+        # themselves. KURO: set-up `lw a0,-28296(gp)`; `lw v1,-28076(gp)` -> `lui a0,0x98`; `ori a0,0x9680` (both
+        # branches after it store 10M); the check's `lw v1,-28292(gp)` -> `j 0x0013AC54` (the +10M path).
+        + [(0x0012D8B8, 0x8F849178, 0x3C040098), (0x0012D8BC, 0x8F839254, 0x34849680),
+           (0x0013ABF4, 0x8F83917C, 0x0804EB15)]
         + [(0x00210410, 0x00020000, 0x00040000), (0x00210414, 0x00060004, 0x000C0008),
            (0x00210418, 0xFFFCFFFE, 0xFFF8FFFC), (0x0021041C, 0x0000FFFA, 0x0000FFF4)]
         # The shot power-up pickup (0x0012F570): BL (0C07E4C0) takes 0x400000 off rank first, every time, the top

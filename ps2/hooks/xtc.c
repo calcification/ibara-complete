@@ -7,8 +7,11 @@
  *     while the player can be hit, the shot button has been held >= 5 frames and the option pods are out:
  *     score += 10 and the counter's quarter-steps += 1, capped at 39996 (displayed value = quarters >> 2);
  *   - every fourth graze, and every graze at the cap, sets the wipe timer to 128; it counts down every frame
- *     and clears the counter at 0. A bomb clears it 16 frames after the bomb starts (PS2: a drop in the
- *     player's bomb power, bombs x 40 + fragments);
+ *     and clears the counter at 0. A bomb press (0C073650) sets the side's wipe flag +0x286 and starts a
+ *     16-frame object (0C07B590); on its 16th frame the object clears the counter if the flag is still set,
+ *     and clears the flag; the timer's wipe clears the flag too. So of two bombs 15 frames apart, the first
+ *     object's wipe takes the second press's flag and the second object wipes nothing (PS2: a bomb is a drop
+ *     in the player's bomb power, bombs x 40 + fragments);
  *   - box half sizes: 14 + e + 1 along the game's x, 19 + e + 1 along its y, with
  *     e = ((((2^24 - rank_inv) >> 3) * held) >> 3) >> 16, held = shot-held frames (0..8). Strict "<".
  *
@@ -38,11 +41,12 @@ struct xtc_state {
 	u32 grazes;    /* total, for debugging */
 	u32 points;    /* total score added by XTC (10 per graze, 110 at maximum rank) */
 	u16 power[2];  /* last bomb power (bombs * 40 + fragments) per side */
-	u8 wipe[2];    /* frames until a bomb's wipe (0 = none pending) */
+	u8 wipe[2];    /* BL +0x286: a bomb's wipe is pending (set by a bomb, cleared by a wipe) */
 	u16 bombs_seen; /* debug: bomb starts detected */
+	u8 bomb_left[2][4]; /* per side, each bomb object's frames until its 16th (0 = none; BL 0C07B590) */
 };
 
-__attribute__((section(".hookhdr"), used)) struct xtc_state xtc = { 0x31435458u, 0u, {{0, 0, 0, 0}, {0, 0, 0, 0}}, 0u, 0u, {0, 0}, {0, 0}, 0 };
+__attribute__((section(".hookhdr"), used)) struct xtc_state xtc = { 0x31435458u, 0u, {{0, 0, 0, 0}, {0, 0, 0, 0}}, 0u, 0u, {0, 0}, {0, 0}, 0, {{0}} };
 
 extern u32 kuro_on __attribute__((weak));
 
@@ -391,6 +395,7 @@ void xtc_frame(void)
 			p->held = 0;
 			xtc.power[s] = 0;
 			xtc.wipe[s] = 0;
+			xtc.bomb_left[s][0] = xtc.bomb_left[s][1] = xtc.bomb_left[s][2] = xtc.bomb_left[s][3] = 0;
 			glow_a[s] = glow_hit[s] = 0;
 			continue;
 		}
@@ -423,19 +428,29 @@ void xtc_frame(void)
 			xtc_add(s, 1);
 		}
 #endif
-		if (p->left && --p->left == 0)
+		if (p->left && --p->left == 0) {
 			p->quarters = 0;
+			xtc.wipe[s] = 0; /* BL 0C071510: the timer's wipe clears +0x286 */
+		}
 		{
 			const u16 power = (u16)(EE_RAM(u8, rec + PS2_PLAYER_BOMBS) * 40 + EE_RAM(u8, rec + PS2_PLAYER_FRAGS));
-			if (power < xtc.power[s]) { /* a bomb started: BL wipes the counter 16 frames later */
-				xtc.wipe[s] = 16;
+			unsigned k;
+			if (power < xtc.power[s]) { /* a bomb press: the flag, and an object that ends 16 frames on */
+				xtc.wipe[s] = 1;
+				for (k = 0; k < 4u && xtc.bomb_left[s][k]; k++)
+					;
+				xtc.bomb_left[s][k < 4u ? k : 0] = 16;
 				xtc.bombs_seen++;
 			}
 			xtc.power[s] = power;
-			if (xtc.wipe[s] && --xtc.wipe[s] == 0) {
-				p->quarters = 0;
-				p->left = 0;
-			}
+			/* the objects run after the press (user's card, ticks 6,092 and 6,107: the second press's flag went to
+			 * the first object's wipe, and the second object wiped nothing) */
+			for (k = 0; k < 4u; k++)
+				if (xtc.bomb_left[s][k] && --xtc.bomb_left[s][k] == 0 && xtc.wipe[s]) {
+					xtc.wipe[s] = 0;
+					p->quarters = 0;
+					p->left = 0; /* BL leaves its timer, which only runs while the shown value is not 0 */
+				}
 		}
 	}
 	/* BL 0C06EF50 tests the side (game tick + 1) & 1 (the tick's low halfword 0C2380B2), not a toggle of its own:
@@ -463,6 +478,7 @@ void xtc_reset(void)
 		xtc.pl[s].held = 0;
 		xtc.power[s] = 0;
 		xtc.wipe[s] = 0;
+		xtc.bomb_left[s][0] = xtc.bomb_left[s][1] = xtc.bomb_left[s][2] = xtc.bomb_left[s][3] = 0;
 		glow_a[s] = glow_hit[s] = 0;
 	}
 }
