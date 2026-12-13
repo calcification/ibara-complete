@@ -780,6 +780,10 @@ y, score, enemies, bullets, types, rank, scroll) matches at all 83,849 common up
 shots, enemies, bullets, effects the same throughout; players differ only at the 7 continues as before; items show the
 known stretches (from 2,554).
 
+Run 11 (also EXTENDED, side 1; it ends at a game over in Stage 5) at format 1020 (`$S/run11e`): as before, every row
+column matches at all 45,420 common updates through its game over (the PS2 plays 45,421 of 45,675; the rest are the
+arcade's title ticks after it).
+
 ## Noir session (branch `claude/kind-darwin-wx2mu8`, 2026-12-08): Black Label runs
 
 The second session's work: Noir against MAME's Black Label (`ibarablk`), the same method. Everything is in
