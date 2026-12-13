@@ -105,8 +105,53 @@ static void noir_held_swap(u32 side)
 	EE_RAM(u32, SLOW_FRAMES) = noir_slow_s[side];
 	noir_held_side = side;
 }
+/* BL's weapon stock is one array for both players (0C22E028, the count 0C297498; research/noir/differences/player.md
+ * section 6); the PS2's Arrange path, which Noir's pickups take, keeps one per player (+0x271..+0x277 owned flags,
+ * +0x278 count). t4 update 2,520: player 1 picked up a weapon player 2 owned; BL paid 10,000 and harder(0x80000), the
+ * PS2 gave it. While both players are in, each player's update starts with both records holding the union (and its
+ * count), and the pickup's owned test (KURO `jal noir_stock_owned` at 0x0012F030) reads the other player's flag too. */
+static void noir_stock_sync(void)
+{
+	const u32 a = PS2_PLAYER_BASE, b = PS2_PLAYER_BASE + PS2_PLAYER_STRIDE;
+	if (!EE_RAM(u32, a) || !EE_RAM(u32, b))
+		return;
+	u32 n = 0;
+	for (u32 i = 0; i < 7u; i++) {
+		const u8 f = EE_RAM(u8, a + 0x271u + i) | EE_RAM(u8, b + 0x271u + i);
+		EE_RAM(u8, a + 0x271u + i) = EE_RAM(u8, b + 0x271u + i) = f;
+		n += f != 0;
+	}
+	EE_RAM(u8, a + 0x278u) = EE_RAM(u8, b + 0x278u) = (u8)n;
+}
+/* in place of the pickup's `sra v0,s1,1; addu v0,v0,s0` (0x0012F030 jal, 0x0012F034 nop): v1 = the record's flag
+ * address (s0 + weapon + 0x271), v0 = its flag or, with the other player in, the other's; returns past the
+ * `addiu v1` / `lbu v0` pair it replaces (0x0012F040). Uses v0, v1, t0, t1. */
+__asm__(
+	".set push\n.set noreorder\n"
+	".globl noir_stock_owned\n"
+	"noir_stock_owned:\n"
+	"	sra	$2, $17, 1\n"
+	"	addu	$3, $2, $16\n"
+	"	addiu	$3, $3, 0x271\n"
+	"	lbu	$2, 0($3)\n"
+	"	lui	$8, 0x0045\n"
+	"	addiu	$8, $8, -0x3C80\n" /* 0x0044C380, player 1 */
+	"	bne	$16, $8, 1f\n"
+	"	nop\n"
+	"	addiu	$8, $8, 0x290\n"
+	"1:	lw	$9, 0($8)\n"
+	"	beqz	$9, 2f\n"
+	"	sra	$9, $17, 1\n"
+	"	addu	$9, $9, $8\n"
+	"	lbu	$9, 0x271($9)\n"
+	"	or	$2, $2, $9\n"
+	"2:	addiu	$31, $31, 8\n"
+	"	jr	$31\n"
+	"	nop\n"
+	".set pop\n");
 void noir_held_move(s32 side)
 {
+	noir_stock_sync();
 	noir_held_swap((u32)side);
 	((void (*)(s32))0x0013B510u)(side);
 }
