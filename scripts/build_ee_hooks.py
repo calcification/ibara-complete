@@ -287,6 +287,8 @@ BL_SYM_PATCHES += [(0x001398BC, 0x0C04ED44, "jal", "noir_held_move"), (0x0012DD8
                    (0x0012E000, 0xAF809258, "jal", "noir_held_clear")]
 # BL's weapon stock is shared by both players (bl_player.c noir_stock_owned, noir_stock_sync; t4 update 2,520).
 BL_SYM_PATCHES += [(0x0012F030, 0x00111043, "jal", "noir_stock_owned"), (0x0012F034, 0x00501021, "raw", 0x00000000)]
+# BL's death drop drops weapons only with the other player out (bl_player.c noir_drop_flags; t4 update 4,527).
+BL_SYM_PATCHES.append((0x00139370, 0x009E9021, "jal", "noir_drop_flags"))
 
 # The PS2's twelve enemy-shot emitters' refusal gates (`lw v0,$gp-28076`), in the order of bl_enemy.c's
 # noir_fire_gate_0..11, and the word each `j` there takes as its delay slot (the gate branch's slot instruction:

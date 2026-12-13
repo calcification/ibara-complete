@@ -149,6 +149,31 @@ __asm__(
 	"	jr	$31\n"
 	"	nop\n"
 	".set pop\n");
+/* BL's death drop (0C075C00) drops one item per owned weapon only while the other player is out (its record's +0 is
+ * 0): with both in, the stock stays and the drop goes straight to its no-weapon item 0xD (t4 update 4,527: player 2
+ * died with player 1 in; BL dropped items 4 and 0xD, the PS2's Arrange drop 0x00139260 two weapons). KURO `jal
+ * noir_drop_flags` in place of the loop's `addu s2,a0,s8` (0x00139370; its delay slot keeps `addiu s7,v1,624`):
+ * s2, the record its flags are read from (+0x271 on), is the dying player's, or seven zero flags while the other
+ * player is in. Uses t0, t1. */
+const u8 noir_zero7[8] = {0};
+__asm__(
+	".set push\n.set noreorder\n"
+	".globl noir_drop_flags\n"
+	"noir_drop_flags:\n"
+	"	addu	$18, $4, $30\n"
+	"	andi	$8, $22, 1\n"
+	"	lui	$9, 0x0045\n"
+	"	bnez	$8, 1f\n"
+	"	addiu	$9, $9, -0x3C80\n" /* 0x0044C380, player 1 */
+	"	addiu	$9, $9, 0x290\n"
+	"1:	lw	$9, 0($9)\n"
+	"	beqz	$9, 2f\n"
+	"	nop\n"
+	"	lui	$18, %hi(noir_zero7 - 0x271)\n"
+	"	addiu	$18, $18, %lo(noir_zero7 - 0x271)\n"
+	"2:	jr	$31\n"
+	"	nop\n"
+	".set pop\n");
 void noir_held_move(s32 side)
 {
 	noir_stock_sync();
