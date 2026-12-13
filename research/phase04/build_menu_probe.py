@@ -116,6 +116,12 @@ def menu_elf(original, video_profile='retail', position=5):
         # Exit has a null second help line. The draw path must skip it at the new row.
         edits[0x001CA648] = (0x24020004, 0x24020005)
         edits[0x001CA7B8] = (0x24020002, 0x24020003)
+        # Gallery's branch target stores v0 as the frontend's return value (2 = Gallery, 0x00113634); v0 is now the
+        # row 3, which the caller reads as a game start. The compare's empty delay slot sets v0 = 2 again (the
+        # fall-through reloads v0 before using it, 0x001CA7C8).
+        edits[0x001CA7C0] = (0x00000000, 0x24020002)
+        # Leaving the Gallery (main state 10, 0x0011367C) restores Mode Select row 2, its old index: make it 3.
+        edits[0x0011369C] = (0x24020002, 0x24020003)
         edits[0x001CA7C8] = (0x24020003, 0x24020004)
         edits[0x001CA7D8] = (0x24020004, 0x24020005)
         # Returning from OPTION restores Mode Select row 3 (its old index): make it 4. Cancel path stores a plain 3

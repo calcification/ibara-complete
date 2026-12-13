@@ -93,7 +93,9 @@ static const u8 t_card[] = "\x83\x81\x83\x82\x83\x8A\x81\x5B\x83\x4A\x81\x5B\x83
 
 static const u8 t_delete[] = "\x8D\xED\x8F\x9C\x82\xB5\x82\xDC\x82\xB7\x82\xA9\x81\x48"; /* 削除しますか？ */
 static const u8 t_delete_title[] = "\x83\x8A\x83\x76\x83\x8C\x83\x43"; /* リプレイ */
-static const u8 t_delete_keys[] = "\x82\x6E\x81\x40\x8C\x88\x92\xE8\x81\x40\x82\x77\x81\x40\x96\xDF\x82\xE9"; /* Ｏ 決定 Ｘ 戻る (the retail font has O/X glyphs) */
+/* the buttons' help lines, an icon over each blank (KEY_ICON): "○決定　×戻る" and "○再生　　□削除　　×戻る" */
+static const u8 t_delete_keys[] = "\x81\x40\x8C\x88\x92\xE8\x81\x40\x81\x40\x96\xDF\x82\xE9";
+static const u8 t_list_keys[] = "\x81\x40\x8D\xC4\x90\xB6\x81\x40\x81\x40\x81\x40\x8D\xED\x8F\x9C\x81\x40\x81\x40\x81\x40\x96\xDF\x82\xE9";
 static const u8 t_deleting[] = "\x8D\xED\x8F\x9C\x92\x86\x82\xC5\x82\xB7\x81\x42";
 static const u8 t_del_fail[] = "\x8D\xED\x8F\x9C\x82\xC9\x8E\xB8\x94\x73\x82\xB5\x82\xDC\x82\xB5\x82\xBD\x81\x42";
 enum { R_OFF, R_LIST, R_HEADS, R_SHOW, R_LOAD, R_MSG, R_START, R_CONFIRM, R_DELETE, R_RANK };
@@ -116,7 +118,6 @@ static u32 menu_state;   /* 2 ARCADE / NOIR MODE, 9 ARRANGE MODE */
 static const u8 *msg;
 static u8 order[MAX_LIST];
 static char pattern[24], dir[32];
-static u8 line[64];
 
 static void sync_tables(void)
 {
@@ -210,11 +211,14 @@ static void replay_text(const u8 *text, u32 x, u32 y, u32 tint)
 	((void (*)(u32, const u8 *, u32, u32, u32, u32))TEXT)(2, text, x, y, tint, 0);
 }
 
-static void replay_label(const char *label, u32 x, u32 y, u32 tint)
-{
-	*fw_str(line, label) = 0;
-	replay_text(line, x, y, tint);
-}
+/* The frontend's 16x16 button icons, 0x001CE7B0(icon, x, y, colour, z) (u = icon % 4 * 16, v = icon / 4 * 16:
+ * 0 circle, 1 triangle, 2 square, 3 cross, 4-7 L1 R1 L2 R2). The font has no button characters: the game's help
+ * lines leave a blank and draw the icon over it at the same position (the Gallery's, 0x001D0414; the card
+ * dialog's, 0x001D07C0). Text characters are 16 pixels wide. */
+#define ICON_CIRCLE 0u
+#define ICON_SQUARE 2u
+#define ICON_CROSS  3u
+static void key_icon(u32 i, u32 x, u32 y) { ((void (*)(u32, u32, u32, u32, u32))0x001CE7B0u)(i, x, y, 0x00808080u, 10u); }
 
 static void draw_entry(u32 index, u32 y, u32 tint)
 {
@@ -512,6 +516,8 @@ void rm_flush(u32 a0, u32 a1)
 		EE_RAM(u32, SAVE_QUESTION + 4u) = old_title;
 		EE_RAM(u32, SAVE_QUESTION + 8u) = old_question;
 		replay_text(t_delete_keys, 136, 224, 0x00808080u);
+		key_icon(ICON_CIRCLE, 136, 224);
+		key_icon(ICON_CROSS, 136 + 16u * 4u, 224);
 	} else if (st == R_RANK) {
 		bl_rank_draw();
 	} else if (st != R_OFF && st != R_START) {
@@ -522,7 +528,10 @@ void rm_flush(u32 a0, u32 a1)
 		if (st == R_SHOW) {
 			for (i = 0; i < SHOWN && top + i < n; i++)
 				draw_entry(top + i, y + 16u * i, top + i == cur ? 0x00808080u : 0x00404040u);
-			replay_label("SQUARE DELETE", 152, y + 16u * SHOWN, 0x00808080u);
+			replay_text(t_list_keys, 136, y + 16u * SHOWN, 0x00808080u);
+			key_icon(ICON_CIRCLE, 136, y + 16u * SHOWN);
+			key_icon(ICON_SQUARE, 136 + 16u * 5u, y + 16u * SHOWN);
+			key_icon(ICON_CROSS, 136 + 16u * 10u, y + 16u * SHOWN);
 		} else {
 			((void (*)(u32, const u8 *, u32, u32, u32, u32))TEXT)(2, msg, 136, y, 0x00808080u, 0);
 		}
