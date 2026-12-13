@@ -884,6 +884,38 @@ python3 research/phase54/slowdown_compare.py $R/x/run/ps2.txt $R/x/run/slowdown.
 ```
 (`$R`: a playback of the run's card on a trace disc built with `--define SLOWDOWN_TRACE` as well.)
 
+## Run 14 in MAME: a live PS2 recording at format 1024 matches the arcade to the end (2026-12-14)
+
+The user's card (two replays; only the Arcade one checked, as asked): `BISLPM-66301RA2612140348`, format 1024,
+30,416 updates, one player, Stages 1-3, two continues. Its own playback on the trace disc plays 30,416 of 30,416 to
+a matching end (59 checkpoints). MAME 0.289's `ibara` then plays its inputs in lockstep with every row column
+matching at every update (seed, scene, tick, y, enemies, bullets, types, scroll throughout), except x and score on
+the two continues' own updates (20,088 and 25,018, sampled either side of the press, as run 10) and rank on those two
+and five updates at 28,606..28,614 (MAME's slowdown frames: the rank sample comes before that frame's time creep and
+is back the next update).
+
+Three options were needed, all for the PS2's live loading, which the arcade does not have:
+
+- `FF08_MATCH=1` (default on only for Black Label): the recording waits on its disc at each stage's opening (FF27:
+  Stage 1 updates 5..463, Stage 2 10,585..11,241, Stage 3 likewise); the arcade's FF08 is held to the PS2's.
+- `PS2_ROWS=ps2.txt` (new, `research/phase53/arcade_gate_match.lua`): the hold assumed the PS2 runs FF08 and the next
+  command in one update, which it does only in a stage's first 512 updates, while the loader fade runs its second
+  script pass (format 49). Stage 2's FF08 came at its update 667 here, one command an update, so the arcade ran a
+  step ahead from 11,249. With the PS2's rows the FF08 is released so that both reach the record three commands on
+  (FF06) on the same update.
+- `BOSS_WAIT=100` (default on only for Black Label): the PS2 spawns a boss after 100 not-ready residency answers
+  (type 56 at 18,095..18,194, type 57 at 29,551..29,650); without it the arcade, given those answers, waited on.
+
+```sh
+python3 tools/boot_residue.py ibara.zip residue.txt
+BOSS_WAIT=100 FF08_MATCH=1 PS2_ROWS=ps2.txt START_ROWS=residue.txt GATE_MATCH=gates.tsv REPLAY=inputs.txt \
+  OUT=arcade.txt CLEAR_P2=1 CLEAR_FREE=1 MATCH_TICK=1 mame ibara -nodrc -nothrottle -video none -sound none \
+  -skip_gameinfo -noreadconfig -cfg_directory EMPTY -nvram_directory EMPTY -nonvram_save -autoboot_delay 0 \
+  -autoboot_script research/phase53/arcade_gate_match.lua
+python3 tools/arcade_sync.py ps2.txt arcade.txt
+```
+(ps2.txt, gates.tsv, inputs.txt: `research/phase55/run_export.py` of the card's playback on a trace disc.)
+
 ## Noir session (branch `claude/kind-darwin-wx2mu8`, 2026-12-08): Black Label runs
 
 The second session's work: Noir against MAME's Black Label (`ibarablk`), the same method. Everything is in

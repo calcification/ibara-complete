@@ -37,6 +37,29 @@ for line in io.lines((assert(os.getenv("GATE_MATCH"), "set GATE_MATCH to a gates
     if #bg_ready == 0 or bg_ready[#bg_ready] < n - 1 then bg_ready[#bg_ready + 1] = n end
   end
 end
+-- PS2_ROWS=ps2.txt (with FF08_MATCH): release each FF08 so that the arcade reaches the record three commands on (FF08,
+-- FF05, FF09, then FF06: 0x10 bytes past the FF08 record in both machines' scripts) on the update the PS2's script
+-- cursor (the rows' twelfth column) did. Without it the FF08 is released on the update before the PS2's first ready
+-- answer, which assumes the PS2 runs FF08 and FF05 in one update: it does in a stage's first 512 updates, while its
+-- loader fade runs a second script pass (format 49), and not after a longer disc wait (a live recording's Stage 2,
+-- FF08 at its update 667: one command an update there, and the arcade ran a step ahead).
+if ff08_match and os.getenv("PS2_ROWS") then
+  local cursor = {}
+  for line in io.lines(os.getenv("PS2_ROWS")) do
+    local w = {}
+    for t in line:gmatch("%S+") do w[#w + 1] = t end
+    if #w >= 12 then cursor[tonumber(w[1])] = tonumber(w[12], 16) end
+  end
+  for i, g in ipairs(bg_ready) do
+    local c = cursor[g]
+    if c then
+      for r = g + 1, g + 64 do
+        local v = cursor[r]
+        if v and v >= c + 0x10 and v < c + 0x40 then bg_ready[i] = r - 2; break end
+      end
+    end
+  end
+end
 -- BOSS_WAIT (default 100 for Black Label, off for ibara): the PS2 stops waiting for a type's textures after 100
 -- not-ready answers in a row and spawns it on the 100th (the user's Noir recording: the bosses of Stages 2, 3, 4 and 6,
 -- types 56, 57, 58 and 60, each 100 answers of 0 and then no check, the boss in the trace an update after the last).
