@@ -153,6 +153,8 @@ local function residue()
   for i = 0, 191 do b[#b + 1] = string.format("%04x", sp:read_u16(ENEMIES + i * 0xB4 + 0x86)) end
   for i = 0, 191 do b[#b + 1] = string.format("%04x", sp:read_u16(ENEMIES + i * 0xB4 + 0x8A)) end
   for i = 0, 255 do b[#b + 1] = string.format("%08x", sp:read_u32(SHOTSC + i * 0x50 + 0x4C)) end
+  -- format 1022: the enemies' +0x3E (Black Label's per-flash damage cap; no spawn clears it), after the residue
+  for i = 0, 191 do b[#b + 1] = string.format("%04x", sp:read_u16(ENEMIES + i * 0xB4 + 0x3E)) end
   return table.concat(b)
 end
 emu.register_frame_done(function()

@@ -39,7 +39,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from mc_read import Card, ecc  # noqa: E402
 from replay_check import MAGIC, adler  # noqa: E402
 
-FORMAT = 1021  # one sequence for both lines from here (research/phase56/MERGE_PREP.md); the header layout is format 61's
+FORMAT = 1022  # one sequence for both lines from here (research/phase56/MERGE_PREP.md); the header layout is format 61's
 FIELDS = 19
 CHECK_EVERY = 512
 # struct rpl_head offsets
@@ -58,7 +58,9 @@ RESIDUE_SIZE57 = 936  # formats 53..57 (no enemy +0x8A)
 HEAD_SIZE57 = H_RESIDUE0 + RESIDUE_SIZE57
 RESIDUE_SIZE60 = 1320  # formats 58..60 (no 0x50 shots' +0x4C / +0x4E)
 HEAD_SIZE60 = H_RESIDUE0 + RESIDUE_SIZE60
-RESIDUE_SIZE = 2344  # apply_kuro_patch.py grid_residue's bytes after its grid masks: mame_rows.lua's '# residue' line
+RESIDUE_SIZE61 = 2344  # formats 61..1021: apply_kuro_patch.py grid_residue's bytes after its grid masks
+HEAD_SIZE61 = H_RESIDUE0 + RESIDUE_SIZE61
+RESIDUE_SIZE = RESIDUE_SIZE61 + 384  # format 1022: then the enemies' +0x3E (mame_rows.lua's '# residue' line; rpl.c enemy3e0)
 HEAD_SIZE = H_RESIDUE0 + RESIDUE_SIZE
 # KEY CONFIG as a fresh PS2 save has it (read from a savestate): the mapping the pad words below assume, for a
 # template from before format 52
@@ -379,7 +381,8 @@ def convert(rows, template: bytes, limit=None, gate_calls=None, textures=None, p
     s.flush_run()
     end = rows[updates[-1] - 1]  # the state at the start of the last update
     size = struct.unpack_from("<I", template, 12)[0]
-    if struct.unpack_from("<I", template, 0)[0] != MAGIC or size not in (HEAD_SIZE51, HEAD_SIZE52, HEAD_SIZE57, HEAD_SIZE60, HEAD_SIZE):
+    if struct.unpack_from("<I", template, 0)[0] != MAGIC or size not in (HEAD_SIZE51, HEAD_SIZE52, HEAD_SIZE57, HEAD_SIZE60, HEAD_SIZE61,
+                                                                       HEAD_SIZE):
         raise ValueError("the template replay is not a format 12+ replay")
     h = bytearray(template[:size])
     if size == HEAD_SIZE51:  # an older template: the default KEY CONFIG
@@ -388,6 +391,8 @@ def convert(rows, template: bytes, limit=None, gate_calls=None, textures=None, p
         h = h[:HEAD_SIZE52]
     if len(h) == HEAD_SIZE52:  # no start residue: the boot copy's (residue_set 0)
         h += bytes(4 + RESIDUE_SIZE)
+    if len(h) == HEAD_SIZE61:  # a format 61..1021 template: no enemy +0x3E (zero)
+        h += bytes(RESIDUE_SIZE - RESIDUE_SIZE61)
     struct.pack_into("<I", h, 12, HEAD_SIZE)
     mode = 2 if noir else 0
     tside = struct.unpack_from("<I", h, H_START_SIDE)[0]
@@ -480,6 +485,8 @@ def convert(rows, template: bytes, limit=None, gate_calls=None, textures=None, p
         struct.pack_into("<I", h, H_CAMERA0, camera0)
     if residue is not None:  # format 53: the run's own start residue (a coin after the attract demo leaves the
         # demo's): the slot bytes no spawn clears and P2's position, which RNG ARCADE writes at the game's start
+        if len(residue) == RESIDUE_SIZE61:  # a '# residue' line from before format 1022: no enemy +0x3E (zero)
+            residue += bytes(RESIDUE_SIZE - RESIDUE_SIZE61)
         if len(residue) != RESIDUE_SIZE:
             raise ValueError(f"the start residue holds {len(residue)} bytes, not {RESIDUE_SIZE}"
                              + (" (a '# residue' line from before format 58: run mame_rows.lua again)"
