@@ -48,7 +48,25 @@ def read_rows(path, scene_col):
     return rows
 
 
+def second_loop(out):
+    """SLOWDOWN ARCADE records Extended's second loop (scenes 8-13) as Stages 1-6 (scenes 2-7, format 1020's
+    ps2/hooks/arcade_scene.h); the rows keep the game's own scene. Once the predictions go back from scene 7 to a
+    lower scene, number them as the rows do (+6)."""
+    loop, last = 0, 0
+    for i, ((scene, tick), hold, cost) in enumerate(out):
+        if not loop and last == 7 and 2 <= scene < 7:
+            loop = 6
+        last = scene
+        if loop and 2 <= scene <= 7:
+            out[i] = ((scene + loop, tick), hold, cost)
+    return out
+
+
 def ps2_predictions(state):
+    return second_loop(_ps2_predictions(state))
+
+
+def _ps2_predictions(state):
     if str(state).endswith(".txt"):  # research/phase55/run_export.py's slowdown.txt: scene tick hold cost_us
         out = []
         for line in open(state):

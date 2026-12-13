@@ -834,6 +834,56 @@ the card's last 27 updates are the countdown after it, as with run 11). Pools: p
 (the join's and the continue's update history), items only in the known top-slot stretches, everything else the same
 throughout.
 
+## Runs 12 and 13: SLOWDOWN ARCADE against the timed arcade (format 1024, 2026-12-13)
+
+The user's runs were recorded under `-nodrc` (the interpreter, whose timing is far off: phase 51), so the slowdown is
+measured as for runs 4 and 5: the probed MAME master (`50a26b44`, research/phase51 + phase54 patches) under `-drc`
+plays each PS2 playback's exported inputs in lockstep (`research/phase51/features2.lua` over `tools/arcade_sync.lua`,
+`START_ROWS` from the run's rows, `CLEAR_FREE`, `CLEAR_P2`, `MATCH_TICK`, `FRAMES_ADDR`; joins and continues from the
+replay's own gaps and Start presses, no `CONTINUES` file), against the PS2's SLOWDOWN ARCADE predictions from a
+`--define SLOWDOWN_TRACE` trace disc (`run/slowdown.txt`). Run 12 is Extended: `arcade_sync.lua START_STICK=down`
+holds Down over the game's Start, as the arcade picks the mode. The timed arcade stays the PS2 game in both runs
+(seed, scene, tick, enemies and bullets at every update; x and score differ only on the nine continue updates of run
+12; rank runs one time-creep step apart from the first slowdown the recording did not have, as before).
+
+`slowdown_compare.py` now numbers the second loop's predictions as the rows do (format 1020 records scenes 8-13 as
+2-7).
+
+| Run | Scene | Updates | Agreement | Held PS2 / arcade / both | Arcade events matched, PS2 extra | Cost error | Bias |
+| --- | --- | ---: | ---: | --- | --- | ---: | ---: |
+| 12 | 2 (Stage 1) | 8,936 | 100.00% | 0 / 0 / 0 | - | 0.432 ms | -0.151 |
+| 12 | 3 (Stage 2) | 11,744 | 99.77% | 43 / 28 / 22 | 4 of 7, 0 | 0.736 ms | -0.161 |
+| 12 | 4 (Stage 3) | 10,005 | 97.72% | 537 / 455 / 382 | 10 of 16, 3 | 0.827 ms | +0.225 |
+| 12 | 5 (Stage 4) | 16,936 | 99.36% | 90 / 119 / 50 | 7 of 10, 2 | 0.450 ms | +0.198 |
+| 12 | 6 (Stage 5) | 12,433 | 98.60% | 301 / 265 / 196 | 12 of 15, 2 | 0.672 ms | -0.091 |
+| 12 | 7 (Stage 6) | 16,885 | 99.28% | 97 / 90 / 33 | 9 of 17, 7 | 0.869 ms | +0.214 |
+| 12 | 8 (loop 2, Stage 1) | 6,866 | 99.56% | 58 / 78 / 53 | 2 of 3, 1 | 0.607 ms | -0.504 |
+| 12 | all | 83,805 | **99.18%** | 1,126 / 1,035 / 736 | 44 of 68, 15 | 0.663 ms | +0.017 |
+| 13 | 2 (Stage 1) | 8,628 | 99.65% | 210 / 202 / 191 | 6 of 6, 1 | 0.682 ms | -0.490 |
+| 13 | 3 (Stage 2) | 8,941 | 99.62% | 77 / 83 / 63 | 6 of 10, 0 | 0.690 ms | -0.439 |
+| 13 | all | 17,569 | **99.64%** | 287 / 285 / 254 | 12 of 16, 1 | 0.686 ms | -0.464 |
+
+In time: run 12 holds 18.8 s on the PS2 against 17.3 s on the arcade over 23 minutes of play; run 13 4.8 s on both.
+Stage 3 is again the weak stage and over-predicts (+0.23 ms, 537 held against 455), as in run 4; Stage 6's holds are
+short and scattered (33 of 97 the same). The two-player run 13 under-predicts its costs by half a millisecond but
+holds as often as the arcade (its extra hitboxes and shots near the deadline). Update 867 of run 13: the PS2
+predicted 17.9 ms where the arcade measured 11.2 (three holds, the largest single miss). No model change: these are
+two more held-out sources for the next refit (`research/phase56/cost_study.py`; the arcade counts are in
+`fit/qrun12_feat.csv`, `fit/qrun13_feat.csv`).
+
+```sh
+EV=irq:0c392964:0,setup:0c27dc4c:0,update:0c392e04:0,list:0c283c94:0,submit:18000004:0,tick:0c21f880:0
+START_STICK=down IBARA_PROBE_EVENTS=$EV FIXTURE=tools/arcade_sync.lua IBARA_PROBE=$F/prun12_probe.txt \
+  FEATURES=$F/qrun12_feat.csv AREA=$F/prun12.csv START_ROWS=$S/run12/arc_rows.txt CLEAR_FREE=1 CLEAR_P2=1 MATCH_TICK=1 \
+  FRAMES_ADDR=0x0C286298 REPLAY=$R/x/run/inputs.txt OUT=$F/arc_run12.txt cv1k-probe ibara -drc -rompath ROMS \
+  -nvram_directory EMPTY -cfg_directory EMPTY -noreadconfig -noplugins -video none -sound none -nothrottle \
+  -skip_gameinfo -autoboot_delay 0 -autoboot_script research/phase51/features2.lua
+python3 tools/arcade_sync.py $R/x/run/ps2.txt $F/arc_run12.txt      # still the PS2 game?
+python3 research/phase51/probe_costs.py $F/prun12_probe.txt $F/prun12_costs.csv
+python3 research/phase54/slowdown_compare.py $R/x/run/ps2.txt $R/x/run/slowdown.txt $F/arc_run12.txt $F/prun12_costs.csv
+```
+(`$R`: a playback of the run's card on a trace disc built with `--define SLOWDOWN_TRACE` as well.)
+
 ## Noir session (branch `claude/kind-darwin-wx2mu8`, 2026-12-08): Black Label runs
 
 The second session's work: Noir against MAME's Black Label (`ibarablk`), the same method. Everything is in
