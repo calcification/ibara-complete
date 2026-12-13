@@ -598,6 +598,11 @@ HOOKS = {
         # (0x0019FF70) waits there for +0xA1's low nibble, set to 0xF by state 2, to count out, so the part became
         # hittable later (run 1 update 15511). KURO: 0x0019FF78 `bnez v0` -> nop.
         + [(0x0019FF78, 0x14400099, 0x00000000)]
+        # BL's respawn 0C06D170 (a death's respawn and a join or continue) sets the shot cooldown +0x262 to 6
+        # (0C06D202); the PS2's spawn zeroes Noir's cooldown +0x260 (bl_player.c noir_shot_input) at 0x0012D688 (and
+        # +0x261 at 0x0012D684). t3 update 32,980: a tap after the continue's fly-in fired on the PS2, BL's cooldown
+        # still 1. KURO: `li at,6; sh at,0x260(v0)` (+0x260 = 6, +0x261 = 0).
+        + [(0x0012D684, 0xA0400261, 0x24010006), (0x0012D688, 0xA0400260, 0xA4410260)]
         + [(0x001A2C78, 0x00031D42, 0x00401821), (0x001A2C7C, 0x00831823, 0x00000000)]  # bl_s2_burst's result
         # BL has one mode: the single loop, playlist record 7 (BL table 0C173A94 indexed by a mode byte left at 0;
         # research/phase25). PS2 Arcade's GAME START opens a NORMAL / HARDER / EXTENDED submenu (menu state 3) whose
