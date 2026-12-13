@@ -91,17 +91,18 @@ def main(argv=None) -> int:
         rom = kp.read_bl_rom(args.bl_rom)
         found, pos = {}, 0
         with args.output.open("rb") as f:
-            while len(found) < 5:
+            while len(found) < 6:
                 chunk = f.read(1 << 26)
                 if not chunk:
                     break
-                for tag in (kp.BL_ART_TAG, kp.SELECT_TAG, kp.bl_music.MUSIC_TAG, kp.TITLE_TAG, kp.bl_rank.RANK_TAG):
+                for tag in (kp.BL_ART_TAG, kp.SELECT_TAG, kp.bl_music.MUSIC_TAG, kp.TITLE_TAG, kp.bl_rank.RANK_TAG,
+                            kp.bl_hud.HUD_TAG):
                     k = chunk.find(tag)
                     if k >= 0 and tag not in found:
                         found[tag] = pos + k
                 pos += len(chunk) - 16
                 f.seek(pos)
-        if len(found) != 5:
+        if len(found) != 6:
             raise ValueError("Black Label art slots not found in the built disc")
         kp.inject_bl_art(args.output, found[kp.BL_ART_TAG], kp.read_bl_art(None, rom))
         atlas = json.loads((Path(__file__).resolve().parent.parent / "patcher/bl_select_atlas.json").read_text())
@@ -110,7 +111,8 @@ def main(argv=None) -> int:
         kp.inject_bl_title(args.output, found[kp.TITLE_TAG], kp.build_title_pages(rom, title))
         if not kp.inject_bl_rank(args.output, found[kp.bl_rank.RANK_TAG], rom, kp.read_bl_program(args.bl_rom)):
             raise ValueError("Black Label program ROM: not the revision bl_rank.py's addresses are for")
-        print(f"Black Label RANK bar, select screen, title and ranking artwork copied from {args.bl_rom}")
+        kp.inject_bl_hud(args.output, found[kp.bl_hud.HUD_TAG], rom)
+        print(f"Black Label RANK bar, select screen, title, ranking and HUD artwork copied from {args.bl_rom}")
         sound = kp.bl_music.read_sound_roms(args.bl_rom)
         if sound:
             entry = kp.bl_music.inject_bl_music(args.output, found[kp.bl_music.MUSIC_TAG],
