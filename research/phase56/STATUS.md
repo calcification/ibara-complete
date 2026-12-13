@@ -716,6 +716,105 @@ The merged build (`claude/kind-darwin-wx2mu8` e88302d, format 1019), checked in 
   `research/phase53/arcade_gate_match.lua`, the same PS2 trace): the arcade rows are byte-identical to format 64's
   run, so it still matches to its end (differences only on the continue rows).
 
+## Run 11: the last continue screen (converter fix, no format change, 2026-12-11)
+
+Run 11 (the user's MAME run, P1, 49,167 frames; files in the scratch folder `run8/`, a misnomer) matched the PS2 at
+every row column to update 45,420, in Stage 5 (the log's scene is the stage + 1: scene 6 is Stage 5). At 45,421 the
+PS2 continued and the arcade went to GAME OVER. The user: the run ended at a game over in Stage 5, the countdown
+running out.
+
+What the arcade did on that screen (refreshes 48,717..48,912; the MAME playback with a save state at 48,860):
+- **Coins.** The coin check (0x0C04F000, once a refresh, one state machine per slot at 0x0C392E00) counts the
+  refreshes a coin is held (0x0C395084) and takes it on release only if that count is 8 or less; 16 or more also
+  sets a coin error (0x0C283748). The credit (0x0C26C878, at most 9) goes up the refresh after the release. The
+  user's three coins were held 9, 10 and 7 refreshes: the first two did not count. All 12 coins in run 11 fit the
+  rule (every press of 8 or fewer counted, every one of 9 or more did not; the two-coin continues in Stages 3 and 4
+  were a long press, then a short one). `tools/arcade_sync.lua` holds its coins for 8, the most that counts.
+- **The countdown.** The continue countdown 0x0C392E0C (refreshes) runs out at 48,896 and the game goes to GAME OVER
+  (0x0C283750 = 1, 480 refreshes on 0x0C286748) with the gameplay tick still held. A Start with no credit only takes
+  61 refreshes off the countdown (0x0C05DFA0, while more than 180 are left). The third coin counted at 48,901, after
+  the end; the Start at 48,911 then set the title timer (tick 1200), not a continue (the same from the save state
+  with the Start at 48,905).
+- **The PS2** has no coins: the converter passed every new Start on a held screen, and the PS2 continued on the
+  first, at 48,795 (no credit on the arcade).
+
+Fix (`tools/mame_to_replay.py` start_kept): a held screen of 30+ refreshes passes only the Start the arcade acted on,
+the last new press on the screen or on the refresh that ends it, and only when play goes on after it (the next
+refresh is the held tick + 1 in the same scene). The arcade's own outcome is read from the log, so coins, credits and
+the countdown need no model. Against the old rule, on every run log here: runs 4, 6 and 7 give the same Starts on
+both sides; runs 1, 2, 3 and 5 drop only presses on screens that never continued (the game over or name entry at the
+end of each log, and P2's press in run 3's attract before the game), so their replays change only after the last
+update of play; run 11 drops the three presses on its last screen and keeps the seven continues.
+
+Run 11 replayed with the fix (the same trace disc): every row column (seed, scene, tick, x, y, score, enemies,
+bullets, types, rank, scroll) matches at all 45,420 common updates, through the GAME OVER. The PS2 stops there
+(played 45,421 of 45,675: the converter also counts the 254 ticks of the arcade's title timer after the game over,
+which a replay cannot reach). Pools as before: players only at the continues; items the known artefact; bullets
+from 3,754 with equal live counts (open).
+
+## Run 12: Extended mode, player 2 (converter: the mode; first split in scene 8, 2026-12-12)
+
+Run 12 (the user's MAME run, side 2, type D, 89,105 frames, 9 continues) was played in EXTENDED (Down+Start; the
+arcade's two loops). Run 11 was too: both held Down on the frame of the game's Start. The converter wrote the
+template's difficulty (NORMAL); it now takes the mode from the stick on that frame (Up HARDER, Down EXTENDED) into
+the header's difficulty word, which playback picks in the GAME START submenu (`mame_to_replay.py` game_mode). The
+`.inp` played in MAME (`-nodrc`, empty NVRAM) gives the log's seed and tick at all 83,850 updates.
+
+With EXTENDED, every row column matches through Stages 1-6 (scenes 2-7) and the continues, to update 77,214. Scene 8
+(Extended's section after Stage 6) starts at update 76,978, and the enemies pool parts from 76,979 (dumped whole:
+mame_rows.lua POOLS_DUMP and RPL_XTRACE_POOLS_AT 76,978..76,980 and 77,214). Slots 2, 8 and 10 (type 0x14, the Stage
+6 boss's side parts) and their parts 6, 9, 11 (type 0x10) are still live from Stage 6. On the arcade they go on
+running: the script pointer +0x18 and counter +0x0C step every update and the position +0x24/+0x28 moves by the
+velocity +0x2C/+0x30. On the PS2 they stand still from the first update of scene 8 (+0x18, +0x0C, +0x24/+0x28, +0x50
+unchanged), and by 77,214 they are elsewhere. The player's y parts at 77,215 and the seed at 77,222. In a NORMAL game
+the ending follows Stage 6, so this path never ran.
+
+The cause: every RNG ARCADE rule, SLOWDOWN ARCADE and the arcade background counts were gated on scenes 2-7, so all
+of them switched off when loop 2 began. The parts' y +0x28 is negative, and the port's window test in handler 0x0C
+(0x0018D3D4, which RNG ARCADE removes in scenes 2-7: format 26) came back and skipped them. Format 1020
+(`ps2/hooks/arcade_scene.h`): with DIFFICULTY 2, scenes 8-13 play as Stages 1-6 under every arcade rule; the slowdown
+origin key keeps a loop-2 bit so Stage 6's texture stream starts again in loop 2.
+
+Run 12 at format 1020 (`$S/run12e`): played 83,850 of 83,850 to its end, and every row column (seed, scene, tick, x,
+y, score, enemies, bullets, types, rank, scroll) matches at all 83,849 common updates, through both loops. Pools:
+shots, enemies, bullets, effects the same throughout; players differ only at the 7 continues as before; items show the
+known stretches (from 2,554).
+
+Run 11 (also EXTENDED, side 1; it ends at a game over in Stage 5) at format 1020 (`$S/run11e`): as before, every row
+column matches at all 45,420 common updates through its game over (the PS2 plays 45,421 of 45,675; the rest are the
+arcade's title ticks after it).
+
+## Run 13: two players (converter: joins in play; first split at update 14,000, 2026-12-13)
+
+Run 13 (the user's MAME run, 25,617 frames, NORMAL, Stages 1-2) is a two-player game: player 2 starts it (a coin in
+the second slot, 0x08, counted nothing, so player 1's Start at 5,645 had no credit); player 1 joins in Stage 1 at
+frame 6,182 after a coin; player 2 runs out at 11,233, presses Start twice with no credit, continues at 12,319 after
+two coins, and is out for good at 15,643; player 1's game over ends the log. No held screen marks these joins, so
+`tools/mame_players.lua` (a fourth arcade pass in run_pipeline.py) logs each player's record word per frame
+(0xDC000000 playing, 0xE0000000 dying, 0xA0000000 respawning, 0 out), and `tools/mame_to_replay.py` with
+`--players` writes a two-player replay: both pads and both input words per update, the start state with each player in
+play at Stage 1 (here player 2; player 1's record zero but for its boot position), START_SIDE and the mode from the
+player in play at the start.
+
+The arcade's join (0x0C05AFF0) reads Start from the port on the frame the record comes in; the player's input bytes
+show Start only from the next frame, held and never pressed. The PS2's join (0x0012C5C8: a side whose record word is 0
+with Start in its pressed word +0x24E) never saw it, so the first conversion's player 1 never joined (split at 273).
+The converter now gives an in-play join the port's press, as a PS2 recording would: Start in the pad block while the
+port holds it, held and pressed in the input words of the update that holds the press (`joins`). A press the arcade
+took nothing for (no credit) is left out. With that, both joins play on the PS2, and every row column matches to
+update 13,999 (the players pool differs only at the continue's update, 6,410).
+
+At update 14,000 the PS2 turns one bullet into a rose (+100 to player 1's score) that the arcade leaves flying: the
+PS2 has a player 1 0x50 shot of type 9 (16 updates, from the ship's position) the arcade did not fire, and the
+cancel comes from it. Type 9 shots are common in the run and both machines fire most of them alike; five do not
+match (1,941 and 9,313 arcade only; 3,409, 11,433 and 13,985 PS2 only). Runs 11 and 12 (one player) have none that
+differ. The shot at 13,985 starts from a kind 0x10, type 8 record in the items pool's top slots (slot 258, live on
+the PS2 only through 13,015..14,439, 24 px right of and 16 px below the ship). That record is made by an enemy's death
+(the PS2's 0x001941F0, subtype 8: 0x001301A0(8, x + 4.0, y, the enemy's layer +0xB0), the arcade's 0x0C06CE70), when
+the enemy's background layer (0x00470A40 + layer * 0x54; arcade 0x0C26CAE0 + layer * 76) has flag 0x10. The enemies
+pool matches throughout, so the open question is why the arcade made no record at that kill: the layer's flag, or the
+kill itself. Next: dump both machines at update 13,015.
+
 ## Noir session (branch `claude/kind-darwin-wx2mu8`, 2026-12-08): Black Label runs
 
 The second session's work: Noir against MAME's Black Label (`ibarablk`), the same method. Everything is in

@@ -13,8 +13,11 @@ What comes from the arcade run:
     between two updates are the replay's frames without an update (format 9 runs);
   - the start state: seed, stage tick and stored rank at the start of the first Stage 1 update, and the frame counter
     (0x0C286298, logged since format 45; --frames0 for an older log) after it;
-  - per update, P1's input words as the arcade computed them (+0x24C: held, pressed, held on, released; the PS2 adds
-    held again), bit 0x80 (Start) as the PS2's 0x200;
+  - per update, the played side's input words (both players' in a two-player run) as the arcade computed them
+    (+0x24C: held, pressed, held on, released; the PS2 adds held again), bit 0x80 (Start) as the PS2's 0x200;
+  - the side: player 1, player 2, or both (with --players, tools/mame_players.lua's log of the same run: a player
+    who joins or continues while the other plays gets only the Start that the arcade took; the start state holds
+    each player in play at Stage 1, and only the boot position of one who joins later);
   - per frame, the pad block (0x00341FA0: current, pressed, repeat) the PS2 would build from the arcade's raw ports:
     directions as they are, button 1 0x20, button 2 0x10, button 3 0x80, Start 0x2000 (where the arcade took it); repeat per bit of the low
     byte at the press, 17 frames later and every 5 after (0x0010DDF0, checked against a PS2 recording);
@@ -39,12 +42,13 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from mc_read import Card, ecc  # noqa: E402
 from replay_check import MAGIC, adler  # noqa: E402
 
-FORMAT = 1022  # one sequence for both lines from here (research/phase56/MERGE_PREP.md); the header layout is format 61's
+FORMAT = 1023  # one sequence for both lines from here (research/phase56/MERGE_PREP.md); the header layout is format 61's
 FIELDS = 19
 CHECK_EVERY = 512
 # struct rpl_head offsets
 H_VERSION, H_LENGTH, H_UPDATES, H_MODE, H_STAGE = 8, 16, 20, 24, 28
 H_END_SCORE, H_END_SEED, H_END_TICK = 32, 36, 40
+H_DIFFICULTY = 44  # Arcade GAME START: 0 NORMAL, 1 HARDER, 2 EXTENDED (playback picks it in the submenu)
 H_FIGHTER = 56  # fighter[2]: CONFIG > FIGHTER TYPE per side, ship * 4 + type (Noir's select screen writes it)
 H_SEED0, H_FRAMES0, H_RANK0 = 64, 68, 80
 H_TICK0 = 1412
@@ -114,6 +118,25 @@ def start_held(r, side=0) -> bool:
     return bool(r["in2" if side else "in1"][0] & 0x80)
 
 
+def read_players(path: Path, rows):
+    """tools/mame_players.lua's log: per frame both players' record word +0x00 (bit 31 in play: 0xDC000000 playing,
+    0xE0000000 dying, 0xA0000000 respawning, 0 out), checked against the run's ticks."""
+    states = []
+    for line in path.read_text().splitlines():
+        if line.startswith("#"):
+            continue
+        f = line.split()
+        k = int(f[0])
+        if k != len(states):
+            raise ValueError(f"{path}: frame {k} at line {len(states)}: not one line per frame")
+        if k < len(rows) and int(f[6]) != rows[k]["tick"]:
+            raise ValueError(f"{path}: frame {k}: tick {f[6]}, the run's {rows[k]['tick']}: not this run's playback")
+        states.append((int(f[1], 16), int(f[3], 16)))
+    if len(states) < len(rows):
+        raise ValueError(f"{path}: {len(states)} frames, the run has {len(rows)}")
+    return states
+
+
 def start_kept(rows, side=0, both=False):
     """Per frame, whether the arcade's Start (in1 bit 0x80) goes to the PS2: a held Start counts only if it was pressed
     on a continue screen or the update that ends it. The arcade copies Start into the player's input in play too and ignores it; the PS2 pauses
@@ -127,40 +150,104 @@ def start_kept(rows, side=0, both=False):
         while j + 1 < n and rows[j + 1]["tick"] == rows[i]["tick"] and rows[j + 1]["scene"] == rows[i]["scene"]:
             j += 1
         if j - i + 1 >= CONTINUE_FRAMES:
-            cont[i:j + 1] = [True] * (j - i + 1)
+            # only the press the arcade took: the last new one on the screen or the update that ends it, and only if
+            # play goes on after it. A Start with no credit in only shortens the countdown (0x0C392E0C, 61
+            # refreshes a press), and a screen that runs out goes to GAME OVER with the tick still held (run 11's last
+            # continue screen: two coins held too long to count, a third that went in after the countdown ended, and
+            # two earlier Starts the PS2 had taken as a continue)
+            if j + 1 < n and rows[j + 1]["scene"] == rows[i]["scene"] and rows[j + 1]["tick"] == rows[i]["tick"] + 1:
+                last = max((k for k in range(i, j + 2) if start_held(rows[k], side)
+                            and not start_held(rows[k - 1], side)), default=None)
+                if last is not None:
+                    cont[last] = True
         i = j + 1
-    out, keep, inp = [], False, "in2" if side else "in1"
+    out, keep = [], False
     for k, r in enumerate(rows):
         held = start_held(r, side)
         if held and not (k and start_held(rows[k - 1], side)):
-            # a new press: on a continue screen or the update that ends one (the arcade's input bytes show the press
-            # there first; the PS2 accepts it then, a frame late, format 44), or in play (dropped, held frames too)
-            keep = cont[k] or (k > 0 and cont[k - 1])
-            if both and not keep:  # a two-player run: a side that continues while the other plays has no continue
-                # screen; the press counts where that side's score drops (BL's continue sets it to the continue
-                # count) in its frame or the next three (t4 frame 14,399: player 1 continued, 378,120 -> 1)
+            # a new press: the one that ended a continue screen (the arcade's input bytes show it there first; the
+            # PS2 accepts it then, a frame late, format 44), or any other (dropped, held frames too)
+            keep = cont[k]
+            if both and not keep:  # a two-player Noir run with no --players log: a side that continues while the
+                # other plays has no continue screen; the press counts where that side's score drops (BL's continue
+                # sets it to the continue count) in its frame or the next three (t4 frame 14,399: player 1
+                # continued, 378,120 -> 1)
                 sc = "score2" if side else "score"
                 keep = any(rows[j][sc] < rows[k - 1][sc] for j in range(k, min(k + 4, n)))
         out.append(held and keep)
     return out
 
 
-def pad_current(r, start=True, side=0) -> int:
+START_PORT = (0x10, 0x20)  # PORT_C's Start bits (active low), players 1 and 2
+
+
+def joins(rows, side, states):
+    """A two-player run's joins and continues in play (tools/mame_players.lua): a player out of play comes in while
+    the other plays, with no held screen. The arcade's join (0x0C05AFF0) reads Start from the port, on the frame its
+    record comes in (run 13: player 1 at frame 6,182, player 2's continue at 12,319); the player's input bytes show it
+    only from the frame after, held and never pressed. The PS2's join (0x0012C5C8) reads the player's pressed word
+    (+0x24E bit 0x200), so the replay gives it the press as a PS2 recording would: Start in the pad block from the
+    port's press while it is held, and held and pressed in the input words of the update that holds the press. A
+    press with no credit took nothing and is left out. Returns the frames of each press and the frames it is held."""
+    n, bit = len(rows), START_PORT[side]
+    held = [not r["port_c"] & bit for r in rows]
+    play = next((k for k, r in enumerate(rows) if r["scene"] == 2), n)  # the attract's demo players come and go
+    screens = set()  # a join at a held screen's end is a continue there (start_kept)
+    i = play
+    while i < n:
+        j = i
+        while j + 1 < n and rows[j + 1]["tick"] == rows[i]["tick"] and rows[j + 1]["scene"] == rows[i]["scene"]:
+            j += 1
+        if j - i + 1 >= CONTINUE_FRAMES:
+            screens.update(range(i, j + 2))
+        i = j + 1
+    presses, frames = [], set()
+    for a in range(play + 1, n):
+        if states[a][side] & 0x80000000 and not states[a - 1][side] & 0x80000000 and a not in screens:
+            k = next((k for k in range(a, play, -1) if held[k] and not held[k - 1]), None)
+            if k is None:
+                raise ValueError(f"frame {a}: player {side + 1} comes in with no Start press on the port")
+            presses.append(k)
+            while k < n and held[k]:
+                frames.add(k)
+                k += 1
+    return presses, frames
+
+
+MODES = ("NORMAL", "HARDER", "EXTENDED")
+
+
+def game_mode(rows, side=0) -> int:
+    """The arcade's mode, by the stick at the game's Start (the booklet: Up+Start HARDER, Down+Start EXTENDED, two
+    loops): the side's directions on the frame of its last new Start press before Stage 1 (run 12: Down, EXTENDED)."""
+    play = next((k for k, r in enumerate(rows) if r["scene"] == 2), len(rows))
+    press = max((k for k in range(1, play) if start_held(rows[k], side) and not start_held(rows[k - 1], side)),
+                default=None)
+    if press is None:
+        return 0
+    r = rows[press]
+    dirs = ~(r["port_l"] if side else r["port_d"]) & 0x03
+    if dirs == 0x03:
+        raise ValueError(f"frame {press}: Up and Down both held at Start; which mode the arcade takes is not known")
+    return {0x01: 1, 0x02: 2}.get(dirs, 0)
+
+
+def pad_current(r, start=True, side=0, port_start=False) -> int:
     raw = ~(r["port_l"] if side else r["port_d"]) & 0x7F  # PORT_L: player 2's directions and buttons
     cur = raw & 0x0F
     for arc, pad in PAD_BUTTONS:
         if raw & arc:
             cur |= pad
-    if start and start_held(r, side):  # Start where the arcade took it (start_kept)
+    if start and start_held(r, side) or port_start:  # Start where the arcade took it (start_kept, joins)
         cur |= 0x2000
     return cur
 
 
-def pad_blocks(rows, kept=None, side=0):
+def pad_blocks(rows, kept=None, side=0, port_start=frozenset()):
     """The pad block's (current, pressed, repeat) for the side's port at every frame."""
     out, prev, count = [], 0, [-1] * 8
     for k, r in enumerate(rows):
-        cur = pad_current(r, kept[k] if kept is not None else True, side)
+        cur = pad_current(r, kept[k] if kept is not None else True, side, k in port_start)
         rep = 0
         for b in range(8):
             if cur >> b & 1:
@@ -333,13 +420,17 @@ def read_gates(path: Path, frames: int):
 
 
 def convert(rows, template: bytes, limit=None, gate_calls=None, textures=None, p2pos=None, frames0=None, players=None,
-            p1start=None, camera0=None, residue=None, noir=False, game_opts=None, side=0, p2start=None, both=False):
-    # both: a two-player game (Noir so far), both players from the start: side 1's ports and words, then side 2's
-    kept = start_kept(rows, side, both)
-    blocks = pad_blocks(rows, kept, side)
-    kept2 = start_kept(rows, 1, True) if both else None
-    blocks2 = pad_blocks(rows, kept2, 1) if both else None
-    inp = "in2" if side else "in1"
+            p1start=None, camera0=None, residue=None, noir=False, game_opts=None, side=0, p2start=None, states=None):
+    """side 0 or 1: a one-player run on that side; 2: both players (each pad and input word its own)."""
+    sides = (0, 1) if side == 2 else (side,)
+    # a two-player Noir run without tools/mame_players.lua's log: the score-drop rule finds a continue in play
+    score_joins = noir and side == 2 and states is None
+    kept = {p: start_kept(rows, p, score_joins) for p in sides}
+    joined = {p: joins(rows, p, states) if states is not None else ([], set()) for p in sides}
+    for p in sides:  # an in-play join's Start: the port's, not the input bytes' (joins)
+        kept[p] = [kept[p][k] and k not in joined[p][1] for k in range(len(rows))]
+    blocks = {p: pad_blocks(rows, kept[p], p, joined[p][1]) for p in sides}
+    zero = (0, 0, 0)
     first = next(i for i in range(1, len(rows)) if rows[i - 1]["scene"] == 2 and rows[i]["scene"] == 2
                  and rows[i]["tick"] != rows[i - 1]["tick"])
     start = rows[first - 1]  # the state at the start of the first Stage 1 update
@@ -365,29 +456,39 @@ def convert(rows, template: bytes, limit=None, gate_calls=None, textures=None, p
             tex = tex_events.get(u, [])
             if len(tex) > 128:
                 raise ValueError(f"update {u}: {len(tex)} texture events (rpl.c holds 128)")
-        gaps = gap_runs([(*blocks[k], *blocks2[k]) if both else (0, 0, 0, *blocks[k]) if side else (*blocks[k], 0, 0, 0)
-                         for k in range(last + 1, i)])
+        gaps = gap_runs([(*blocks.get(0, {k: zero})[k], *blocks.get(1, {k: zero})[k]) for k in range(last + 1, i)])
         check = None
         if u and u % CHECK_EVERY == 0:
             check = (before["score"], before["seed"], before["scene"] << 24 | (before["tick"] & 0xFFFFFF))
         if noir:  # Black Label's four 16-bit words (held, pressed, held on, released), as the PS2's
-            w = noir_words(rows[i][inp])  # side 2: player 2's words, on port 1 and in player 2's slot
-            f = [0, 0, 0, *blocks[i], 0, 0, 0, 0, 0, *w, w[0]] if side else [*blocks[i], 0, 0, 0, *w, w[0], 0, 0, 0, 0, 0]
-            if both:
-                w2 = noir_words(rows[i]["in2"])
-                # a continue while the other plays: the PS2's join test (0x0012C5C8) reads Start, 0x200, in the
-                # side's own input words (held, and pressed on its first frame)
-                for ws, kp in ((w, kept), (w2, kept2)):
-                    if kp[i]:
-                        ws[0] |= 0x200
-                        if not kp[i - 1]:
-                            ws[1] |= 0x200
-                f = [*blocks[i], *blocks2[i], *w, w[0], *w2, w2[0]]
+            nw = {}
+            for p in sides:  # side 2's words in player 2's slot
+                w = nw[p] = noir_words(rows[i]["in2" if p else "in1"])
+                presses, held = joined[p]
+                if score_joins and kept[p][i] or i in held:
+                    # a continue or join while the other plays: the PS2's join test (0x0012C5C8) reads Start, 0x200,
+                    # in the side's own input words (held, and pressed on its first frame)
+                    w[0] |= 0x200
+                    if score_joins and not kept[p][i - 1]:
+                        w[1] |= 0x200
+                if any(last < k <= i for k in presses):
+                    w[1] |= 0x200
+            w0, w1 = nw.get(0, [0] * 4), nw.get(1, [0] * 4)
+            f = [*blocks.get(0, {i: zero})[i], *blocks.get(1, {i: zero})[i], *w0, w0[0], *w1, w1[0]]
         else:
-            b = rows[i][inp] if kept[i] else bytes(x & 0x7F for x in rows[i][inp])
-            words = [word(b[0]), word(b[1]), word(b[2]), word(b[3]), word(b[0])]
-            # pad blocks of ports 0 and 1, then players 1 and 2's input words: the side's own, the other's zero
-            f = [0, 0, 0, *blocks[i], 0, 0, 0, 0, 0, *words] if side else [*blocks[i], 0, 0, 0, *words, 0, 0, 0, 0, 0]
+            # pad blocks of ports 0 and 1, then players 1 and 2's input words: a played side's own, the other's zero
+            words = {}
+            for p in sides:
+                inp = "in2" if p else "in1"
+                b = rows[i][inp] if kept[p][i] else bytes(x & 0x7F for x in rows[i][inp])
+                words[p] = [word(b[0]), word(b[1]), word(b[2]), word(b[3]), word(b[0])]
+                presses, held = joined[p]
+                if i in held:  # an in-play join's Start as the PS2's mapper gives it: held, and pressed in the
+                    words[p][0] |= 0x200  # update that holds the press (joins)
+                    words[p][4] |= 0x200
+                if any(last < k <= i for k in presses):
+                    words[p][1] |= 0x200
+            f = [*blocks.get(0, {i: zero})[i], *blocks.get(1, {i: zero})[i], *words.get(0, [0] * 5), *words.get(1, [0] * 5)]
         delta = (before["rank"] - rank_prev) & 0xFFFFFFFF
         f += [delta & 0xFFFF, delta >> 16, 0]
         rank_prev = before["rank"]
@@ -417,19 +518,23 @@ def convert(rows, template: bytes, limit=None, gate_calls=None, textures=None, p
     if noir:  # the ship and type Black Label's select screen chose (+0x04: ship * 4 + type; player 2's + 8), the PS2's
         # fighter words (side 2: the second, ship * 4 + type alone; a P2 Noir recording on the PS2 wrote (0, 3) for
         # Black Label's 11, ship 0 type D)
-        fighter = start["fighter"][side] & 7
+        fighter = start["fighter"][1 if side == 1 else 0] & 7
         tf = struct.unpack_from("<I", h, H_FIGHTER + 4 * tside)[0] ^ 4 * tside
         if players is None and fighter != tf:
             print(f"warning: the run's fighter is {fighter}, the template's {tf}: the start state's player record "
                   "is the template's (use --players-from with a Noir replay played with the run's fighter)")
         # the header holds CONFIG > FIGHTER TYPE, relative to the side (the ship word XOR 4 * side: bl_select.c finish)
-        struct.pack_into("<2I", h, H_FIGHTER, *((0, fighter ^ 4) if side else
-                                                (fighter, (start["fighter"][1] & 7) ^ 4) if both else (fighter, 0)))
-    struct.pack_into("<I", h, H_START_SIDE, side)
+        struct.pack_into("<2I", h, H_FIGHTER, *((0, fighter ^ 4) if side == 1 else
+                                                (fighter, (start["fighter"][1] & 7) ^ 4) if side == 2 else (fighter, 0)))
+    # a two-player run: the side in play at Stage 1's start (player 1 if both) leads: the start side and the mode
+    lead = side if side < 2 else 0 if p1start is None or p1start[0] & 0x80000000 else 1
+    struct.pack_into("<I", h, H_START_SIDE, lead)
     struct.pack_into("<I", h, H_VERSION, FORMAT)
     struct.pack_into("<I", h, H_LENGTH, len(s.out))
     struct.pack_into("<I", h, H_UPDATES, len(updates))
     struct.pack_into("<I", h, H_STAGE, 2)
+    mode = 0 if noir else game_mode(rows, lead)  # Black Label has one mode
+    struct.pack_into("<I", h, H_DIFFICULTY, mode)
     struct.pack_into("<3I", h, H_END_SCORE, end["score"], end["seed"], end["scene"] << 24 | (end["tick"] & 0xFFFFFF))
     struct.pack_into("<I", h, H_SEED0, start["seed"])
     if frames0 is None and start["frames"] is not None:
@@ -448,54 +553,60 @@ def convert(rows, template: bytes, limit=None, gate_calls=None, textures=None, p
     struct.pack_into("<I", h, H_GAME_OPTS, game_opts if game_opts is not None else 13 if noir else 15)
     if players is not None:  # the start state's player records from another replay (the run's fighter type)
         h[H_PLAYERS0:H_PLAYERS0 + len(players)] = players
-    if side and not tside:  # a side 2 run: player 2's record is the side 1 template's player 1, on side 2 (the ship word side * 4 +
-        # type, the colour +0x288 as a PS2 recording on side 2 has it: $S/sync/M1.card); player 1 stays out (zero)
+    if side and not tside:  # player 2's record is the side 1 template's player 1, on side 2 (the ship word side * 4 +
+        # type, the colour +0x288 as a PS2 recording on side 2 has it: $S/sync/M1.card); in a side 2 run player 1 stays
+        # out (zero)
         rec = bytearray(h[H_PLAYERS0:H_PLAYERS0 + 0x290])
         struct.pack_into("<I", rec, 0x04, 4 + (struct.unpack_from("<I", rec, 0x04)[0] & 3))
         struct.pack_into("<I", rec, 0x288, P2_COLOUR)
-        h[H_PLAYERS0:H_PLAYERS0 + 0x290] = bytes(0x290)
+        if side == 1:
+            h[H_PLAYERS0:H_PLAYERS0 + 0x290] = bytes(0x290)
         h[H_PLAYERS0 + 0x290:H_PLAYERS0 + 0x520] = rec
-    if both and not any(h[H_PLAYERS0 + 0x290:H_PLAYERS0 + 0x520]):  # a one-player template: player 2's record is
-        # player 1's on side 2 (the colour +0x288 as a PS2 recording on side 2 has it), filled in below
-        rec = bytearray(h[H_PLAYERS0:H_PLAYERS0 + 0x290])
-        struct.pack_into("<I", rec, 0x288, P2_COLOUR)
-        h[H_PLAYERS0 + 0x290:H_PLAYERS0 + 0x520] = rec
-    if side:  # the arcade's player 2 at the start into the PS2's (below, as player 1's in a side 1 run); player 1's
-        # position as the boot left it on the arcade (turrets that switch to the absent player aim at it: format 43)
-        if p1start is not None:
-            struct.pack_into("<2I", h, H_PLAYERS0 + 0x10, p1start[4], p1start[5])
-        p1start, base = p2start, H_PLAYERS0 + 0x290
+    def start_record(base, st, p):  # the arcade's player at the start (mame_rows.lua p1start / p2start)
+        # its entry counters +0x08 / +0x0C (9 / 0 on the arcade, 5 / 2 in a PS2 recording: the player record parted
+        # for updates 1..7 of run 4), its position and its history
+        # and its speed +0x18 / +0x1C (per ship word, side * 4 + type: side 2's are slower, 0x28000 for type D
+        # against side 1's 0x38000, run 6)
+        # and its ship word +0x04 (side * 4 + type, the same on both machines; the type A and type D templates'
+        # records differ only there and in fields written here, so any template serves any type: run 7, type C)
+        # (Noir: the fighter words above set the ship; Black Label's +0x04 is not copied)
+        for off in ((() if noir else (0x04,)) + (0x08, 0x0C, 0x10, 0x14, 0x18, 0x1C, *range(0x22C, 0x24C, 4))):
+            struct.pack_into("<I", h, base + off, st[off // 4])
+        if noir:  # the start state's ship word: absolute, ship * 4 + type (bl_select.c finish; the template's own
+            # may be another ship's: a side 2 template recorded before the fix holds 7 for straight type D)
+            struct.pack_into("<I", h, base + 0x04, start["fighter"][p] & 7)
+        # the shot level, bomb stock and pieces (+0x254..+0x257, the PS2's +0x25B..+0x25E): the arcade's join clears
+        # them and adds 20 pieces only with its attract flag 0x0C21CA15 set (run 1 was coined in the demo and starts
+        # with 20, run 4 with none); a PS2 recording's set-up always added 20 (format 54)
+        if not noir:
+            h[base + 0x25B:base + 0x25F] = st[0x254 // 4].to_bytes(4, "big")
+        else:  # Black Label keeps them at the PS2's own offsets (+0x25B shot, +0x25D bombs, +0x25E pieces): a game
+            # starts with one bomb and no pieces (format 1009; the template's 20 pieces made run 1's first bomb 31, not 40)
+            rec = b"".join(w.to_bytes(4, "big") for w in st)
+            h[base + 0x25B:base + 0x25F] = rec[0x25B:0x25F]
+            # its lives (+0x25A on both) and next extend score (BL +0x294, the PS2's +0x284): the template's PS2
+            # recording set up 1,000,000 (Arcade's EXTEND), so run 1 had an extend Black Label (10,000,000) never
+            # gave, and two lives at its second death (update 16498) where BL had none
+            h[base + 0x25A] = rec[0x25A]
+            struct.pack_into("<I", h, base + 0x284, st[0x294 // 4])
+    if side == 2:  # both players: each one in play at the start gets its record, the other only its boot position
+        for p, st in ((0, p1start), (1, p2start)):
+            base = H_PLAYERS0 + p * 0x290
+            if st[0] & 0x80000000:
+                start_record(base, st, p)
+            else:  # joins later (the PS2's join sets its record up); turrets that switch to it aim at its position
+                h[base:base + 0x290] = bytes(0x290)
+                struct.pack_into("<2I", h, base + 0x10, st[4], st[5])
     else:
-        base = H_PLAYERS0
-    for base, p1start, side_ in (((H_PLAYERS0, p1start, 0), (H_PLAYERS0 + 0x290, p2start, 1)) if both
-                                 else ((base, p1start, side),)):
-      if p1start is not None:  # the arcade's player at the start (mame_rows.lua p1start, p2start): its entry counters +0x08 /
-          # +0x0C (9 / 0 on the arcade, 5 / 2 in a PS2 recording: the player record parted for updates 1..7 of run 4),
-          # its position and its history
-          # and its speed +0x18 / +0x1C (per ship word, side * 4 + type: side 2's are slower, 0x28000 for type D
-          # against side 1's 0x38000, run 6)
-          # and its ship word +0x04 (side * 4 + type, the same on both machines; the type A and type D templates'
-          # records differ only there and in fields written here, so any template serves any type: run 7, type C)
-          # (Noir: the fighter words above set the ship; Black Label's +0x04 is not copied)
-          for off in ((() if noir else (0x04,)) + (0x08, 0x0C, 0x10, 0x14, 0x18, 0x1C, *range(0x22C, 0x24C, 4))):
-              struct.pack_into("<I", h, base + off, p1start[off // 4])
-          if noir:  # the start state's ship word: absolute, ship * 4 + type (bl_select.c finish; the template's own
-              # may be another ship's: a side 2 template recorded before the fix holds 7 for straight type D)
-              struct.pack_into("<I", h, base + 0x04, start["fighter"][side_] & 7)
-          # the shot level, bomb stock and pieces (+0x254..+0x257, the PS2's +0x25B..+0x25E): the arcade's join clears
-          # them and adds 20 pieces only with its attract flag 0x0C21CA15 set (run 1 was coined in the demo and starts
-          # with 20, run 4 with none); a PS2 recording's set-up always added 20 (format 54)
-          if not noir:
-              h[base + 0x25B:base + 0x25F] = p1start[0x254 // 4].to_bytes(4, "big")
-          else:  # Black Label keeps them at the PS2's own offsets (+0x25B shot, +0x25D bombs, +0x25E pieces): a game
-              # starts with one bomb and no pieces (format 1009; the template's 20 pieces made run 1's first bomb 31, not 40)
-              rec = b"".join(w.to_bytes(4, "big") for w in p1start)
-              h[base + 0x25B:base + 0x25F] = rec[0x25B:0x25F]
-              # its lives (+0x25A on both) and next extend score (BL +0x294, the PS2's +0x284): the template's PS2
-              # recording set up 1,000,000 (Arcade's EXTEND), so run 1 had an extend Black Label (10,000,000) never
-              # gave, and two lives at its second death (update 16498) where BL had none
-              h[base + 0x25A] = rec[0x25A]
-              struct.pack_into("<I", h, base + 0x284, p1start[0x294 // 4])
+        if side:  # the arcade's player 2 at the start into the PS2's; player 1's position as the boot left it on the
+            # arcade (turrets that switch to the absent player aim at it: format 43)
+            if p1start is not None:
+                struct.pack_into("<2I", h, H_PLAYERS0 + 0x10, p1start[4], p1start[5])
+            st, base = p2start, H_PLAYERS0 + 0x290
+        else:
+            st, base = p1start, H_PLAYERS0
+        if st is not None:
+            start_record(base, st, side)
     if camera0 is not None:  # the arcade's camera at the start (mame_rows.lua camera0): ground enemies sit against it
         struct.pack_into("<I", h, H_CAMERA0, camera0)
     if residue is not None:  # format 53: the run's own start residue (a coin after the attract demo leaves the
@@ -512,12 +623,12 @@ def convert(rows, template: bytes, limit=None, gate_calls=None, textures=None, p
         struct.pack_into("<I", h, H_RESIDUE_SET, 1)
         h[H_RESIDUE0:H_RESIDUE0 + RESIDUE_SIZE] = residue
         p2pos = struct.unpack_from(">2I", residue, 544)
-    if p2pos is not None and not side and not both:  # format 43: the boot's P2 position, which turrets that switch to P2 aim at
+    if p2pos is not None and not side:  # format 43: the boot's P2 position, which turrets that switch to P2 aim at
         struct.pack_into("<2I", h, P2_POS, *p2pos)
     data = bytes(h) + bytes(s.out)
     data = data[:4] + struct.pack("<I", adler(data[8:])) + data[8:]
     info = dict(first_frame=first, updates=len(updates), bytes=len(data), tick0=start["tick"], rank0=start["rank"],
-                end=end, gap_frames=sum(1 for i in range(first, updates[-1] + 1)) - len(updates))
+                end=end, mode=mode, gap_frames=sum(1 for i in range(first, updates[-1] + 1)) - len(updates))
     return data, info
 
 
@@ -633,8 +744,10 @@ def main() -> int:
     ap.add_argument("--game-opts", type=int, help="the replay's GAME SETTING bits (1 GAME LOGIC, 2 RANK, 4 SLOWDOWN "
                     "ARCADE, 8 the arcade's load timing; default 15, Noir 13)")
     ap.add_argument("--side", type=int, choices=(1, 2, 3), help="the side the run was played on, 3 for both players "
-                    "from the start (Noir; default: from --arcade-start's start records, else 2 when only player 2 "
-                    "scored, 3 when both did)")
+                    "(default: from --players, else --arcade-start's start records, else 2 when only player 2 scored, "
+                    "3 when both did)")
+    ap.add_argument("--players", type=Path, help="tools/mame_players.lua's log of the run: who is in play at each "
+                    "frame (a two-player run's joins and continues; needed for an Arcade one)")
     a = ap.parse_args()
     noir = run_set(a.run) == "ibarablk"
     if noir:
@@ -702,33 +815,39 @@ def main() -> int:
             print("--arcade-start: no '# residue' line; the start residue is the boot copy's")
         else:
             print("start residue: the run's own")
-    both = False
+    states = read_players(a.players, rows) if a.players else None
+    play = next(k for k, r in enumerate(rows) if r["scene"] == 2)
     if a.side:
-        side, both = (0, True) if a.side == 3 else (a.side - 1, False)
+        side = a.side - 1
+    elif states is not None:  # the sides in play at any frame from Stage 1 on
+        seen = [any(st[p] & 0x80000000 for st in states[play:len(rows)]) for p in (0, 1)]
+        side = 2 if all(seen) else int(seen[1] and not seen[0])
     elif p2start is not None:
-        side = int(not p1start[0] & 0x80000000 and bool(p2start[0] & 0x80000000))
-        both = bool(p1start[0] & p2start[0] & 0x80000000)
+        side = 2 if p1start[0] & p2start[0] & 0x80000000 else int(not p1start[0] & 0x80000000
+                                                                    and bool(p2start[0] & 0x80000000))
     else:
-        side = int(rows[-1]["score"] == 0 and rows[-1]["score2"] > 0)
-        both = max(r["score"] for r in rows) > 0 and max(r["score2"] for r in rows) > 0
-    if both and not noir:
-        raise SystemExit("a two-player run converts only from Black Label (Noir) so far")
-    if both and a.arcade_start and p2start is None:
-        raise SystemExit("--arcade-start: a two-player run needs the '# p2start' line (run mame_rows.lua again)")
+        side = 2 if max(r["score"] for r in rows) > 0 and max(r["score2"] for r in rows) > 0 else \
+            int(rows[-1]["score"] == 0 and rows[-1]["score2"] > 0)
     if side and a.arcade_start and p2start is None:
-        raise SystemExit("--arcade-start: a side 2 run needs the '# p2start' line (run mame_rows.lua again)")
-    st = p2start if side else p1start
-    if st is not None:
-        print(f"player {side + 1} starts at ({st[4] / 65536:.2f}, {st[5] / 65536:.2f}) (arcade)")
-    print("both players" if both else f"side {side + 1}")
+        raise SystemExit("--arcade-start: a side 2 or two-player run needs the '# p2start' line (run mame_rows.lua "
+                         "again)")
+    if side == 2 and (p2start is None or states is None and not noir):
+        raise SystemExit("a two-player run needs --arcade-start (both start records) and --players (its joins; a "
+                         "Noir run without it finds a continue in play by the side's score)")
+    for p, st in enumerate((p1start, p2start)):
+        if st is not None and (p == side or side == 2):
+            print(f"player {p + 1} starts at ({st[4] / 65536:.2f}, {st[5] / 65536:.2f}) (arcade)"
+                  + ("" if st[0] & 0x80000000 else ", joins later"))
+    print("both players" if side == 2 else f"side {side + 1}")
     data, info = convert(rows, c.read(cl, size), a.updates, gate_calls, textures, p2pos, a.frames0, players, p1start,
-                         camera0, residue, noir, a.game_opts, side, p2start, both)
+                         camera0, residue, noir, a.game_opts, side, p2start, states)
     write_file(card, c, target[1], target[2], "REPLAY.DAT", data)
     icon = files.get(target[0] + "/icon.sys")
     if icon:  # the browser title: the template's would name its own run
         write_file(card, c, target[1], target[2], "icon.sys",
                    browser_title(c.read(icon[1], icon[0]), info["end"]["scene"],
-                                 info["end"]["score2" if side else "score"], "NOIR" if noir else "ARCADE"))
+                                 info["end"]["score2" if side == 1 else "score"] if side < 2 else
+                                 max(info["end"]["score"], info["end"]["score2"]), "NOIR" if noir else "ARCADE"))
     a.out.write_bytes(bytes(card))
     check = Card(bytes(card))
     for full, size, cl, _ in check.walk():
@@ -736,7 +855,7 @@ def main() -> int:
             got = check.read(cl, size)
             assert got == data, "card write did not read back"
     print(f"{target[0]}: {info['updates']} updates from frame {info['first_frame']} (tick0 {info['tick0']}, rank0 "
-          f"{info['rank0']:#x}), {info['gap_frames']} frames without an update, {info['bytes']} bytes -> {a.out}")
+          f"{info['rank0']:#x}), {info['gap_frames']} frames without an update, {MODES[info['mode']]}, {info['bytes']} bytes -> {a.out}")
     return 0
 
 

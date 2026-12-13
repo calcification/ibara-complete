@@ -11,6 +11,7 @@
  * as the current game uses it (rpl_game_opts: a playback follows its recording).
  */
 #include "ibara_ps2.h"
+#include "arcade_scene.h"
 
 #define ATTRACT 0x00338E7Cu
 #define SCENE 0x00338E9Cu
@@ -209,7 +210,7 @@ static u8 cost_scene;
 /* The schedule's origin is the gameplay tick at the scene's first update, as the per-update hook sees it (the trace
  * rows' tick), not the scene's first prediction, which every pass without one (the stage's opening, a loader hold)
  * moved: 353 updates late in Stage 1, 498 in Stage 2 (research/phase54). */
-static u32 origin_key = 0xFFFFFFFFu; /* scene | attract << 8 of the scene the origin belongs to */
+static u32 origin_key = 0xFFFFFFFFu; /* scene (Extended's loop 2 as its stage) | attract << 8 | loop 2 << 9, of the scene the origin belongs to */
 static u32 origin_tick;
 
 /* Stage 6's second stream starts with the script command that asks for it. The arcade's
@@ -256,7 +257,7 @@ static u32 missing_images(u32 group)
 /* rpl.c, before each FF0C (0x00114B40) runs: the group it asks for */
 void arcade_slowdown_request(u32 group)
 {
-	if (EE_RAM(u8, SCENE) != STREAM_SCENE || group != STREAM_GROUP || stream_key == origin_key)
+	if (arcade_stage_scene(EE_RAM(u8, SCENE)) != STREAM_SCENE || group != STREAM_GROUP || stream_key == origin_key)
 		return;
 	stream_key = origin_key;
 	stream_tick = EE_RAM(u32, TICK);
@@ -267,7 +268,8 @@ void arcade_slowdown_request(u32 group)
  * whether or not the option is on: the frame hook misses the stage's opening, where the loaders run */
 void arcade_slowdown_update(void)
 {
-	const u32 key = EE_RAM(u8, SCENE) | (u32)EE_RAM(u8, ATTRACT) << 8;
+	const u8 raw = EE_RAM(u8, SCENE), stage = (u8)arcade_stage_scene(raw); /* Extended's loop 2 as its stage */
+	const u32 key = (stage ? stage : raw) | (u32)EE_RAM(u8, ATTRACT) << 8 | (u32)(stage && stage != raw) << 9; /* bit 9: loop 2, so its Stage 6 streams again */
 	if (key != origin_key) {
 		origin_key = key;
 		origin_tick = EE_RAM(u32, TICK);
@@ -389,7 +391,7 @@ static u32 cost_over_deadline(u8 scene)
 	}
 	arcade_cost_count(cost_now);
 	/* the list this update publishes is the one the arcade submits at the next tick */
-	const u32 origin = origin_key == scene ? origin_tick : scene_tick;
+	const u32 origin = (origin_key & ~0x200u) == scene ? origin_tick : scene_tick;
 	const u32 offset = tick + 1u - origin;
 	cost_now[COST_UPLOADS] = queued_upload(scene, offset, tick);
 	const s32 ns = cost_ns();
@@ -564,8 +566,8 @@ u32 arcade_slowdown_step(u32 native_update)
 #if defined(SLOWDOWN_TRACE_OFF) && defined(SLOWDOWN_ARCADE) && defined(SLOWDOWN_TRACE)
 		/* TEST: with the option off, still predict and trace every update (holding nothing), for runs recorded
 		 * without SLOWDOWN ARCADE; the gate below in the same cases */
-		const u8 sc = EE_RAM(u8, SCENE);
-		if (native_update && sc >= 2 && sc <= 7 && !EE_RAM(u8, ATTRACT) && !(kuro_on && sel_active) &&
+		const u8 sc = (u8)arcade_stage_scene(EE_RAM(u8, SCENE));
+		if (native_update && sc && !EE_RAM(u8, ATTRACT) && !(kuro_on && sel_active) &&
 		    !EE_RAM(u32, TRANSITION))
 			trace_prediction(sc, cost_over_deadline(sc));
 		else
@@ -575,17 +577,17 @@ u32 arcade_slowdown_step(u32 native_update)
 	}
 #endif
 
-	const u8 scene = EE_RAM(u8, SCENE);
+	const u8 scene = (u8)arcade_stage_scene(EE_RAM(u8, SCENE)); /* 0 outside Stages 1-6 (and Extended's loop 2) */
 	const u32 ships = EE_RAM(u32, PS2_PLAYER_BASE) |
 			  EE_RAM(u32, PS2_PLAYER_BASE + PS2_PLAYER_STRIDE);
 
 	arcade_slowdown.holding = 0;
 #ifdef SLOWDOWN_ARCADE
 	(void)ships; /* the arcade also slows while a ship respawns */
-	if (!native_update || scene < 2 || scene > 7 || EE_RAM(u8, ATTRACT) || (kuro_on && sel_active) ||
+	if (!native_update || !scene || EE_RAM(u8, ATTRACT) || (kuro_on && sel_active) ||
 	    EE_RAM(u32, TRANSITION)) {
 #else
-	if (!native_update || scene < 2 || scene > 7 || EE_RAM(u8, ATTRACT) ||
+	if (!native_update || !scene || EE_RAM(u8, ATTRACT) ||
 	    EE_RAM(u32, ARRANGE) || EE_RAM(u32, TRANSITION) || !(ships & PLAYER_CAN_BE_HIT)) {
 #endif
 		arcade_slowdown.pending[0] = (struct pad_edges){0};

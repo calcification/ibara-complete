@@ -8,12 +8,12 @@
 RUN.txt is tools/mame_record.lua's log, RUN.inp the same run's MAME input file. Each stage writes into WORK and is
 skipped when its outputs are already there (delete them to redo a stage):
 
-  arcade   three MAME playbacks of RUN.inp, in parallel: tools/mame_rows.lua with ROWS_AT_END=1 (arc_rows.txt,
-           arc_pools.txt, sampled as the PS2's rows; with
-           --pools-dump also arc_pools.txt.dump), research/phase56/mame_gates.lua (gates.txt, under -debug) and
-           mame_textures.lua (textures.txt). A fresh NVRAM is made once (nv0, 60 seconds of boot) unless --nvram
-           or --empty-nvram (the playback must start from the NVRAM the recording started from); --nodrc for a
-           run recorded with -nodrc.
+  arcade   four MAME playbacks of RUN.inp, in parallel (only those whose output is missing): tools/mame_rows.lua
+           with ROWS_AT_END=1 (arc_rows.txt, arc_pools.txt, sampled as the PS2's rows; with --pools-dump also
+           arc_pools.txt.dump), research/phase56/mame_gates.lua (gates.txt, under -debug), mame_textures.lua
+           (textures.txt) and tools/mame_players.lua (players.txt: who is in play at each frame). A fresh NVRAM is
+           made once (nv0, 60 seconds of boot) unless --nvram or --empty-nvram (the playback must start from the
+           NVRAM the recording started from); --nodrc for a run recorded with -nodrc.
   card     tools/mame_to_replay.py: run.card (the template card with REPLAY.DAT and icon.sys replaced).
   disc     research/phase55/build_trace_disc.py with RPL_TEST_FREE_RANK, RPL_XTRACE_LOADER, RPL_XTRACE_POOLS
            (the ring rows and the pool fingerprints): trace.iso, trace.json. Never a release image.
@@ -26,7 +26,7 @@ arcade stage plays the run on ibarablk (--bl-rom) and writes the rows and pools 
 for Black Label yet), the card stage makes a Noir replay (--template: a card with a player 1 Noir replay), and the PS2
 stages read the NOIR replay.
 
-Only player 1 runs (mame_to_replay.py's template is a player 1 recording). MAME's recompiler (DRC) timing is not
+Either side or both players (mame_to_replay.py, from players.txt). MAME's recompiler (DRC) timing is not
 repeatable: a run recorded with it may leave its own playback (research/phase56/STATUS.md, "Run 3"); check with
 tools/mame_playlog.lua first. A 15-minute PS2 replay and a 10-to-40-minute MAME pass are normal.
 """
@@ -64,8 +64,9 @@ def mame_base(a, nv):
 
 def stage_arcade(a):
     w = a.work
-    outs = [w / "arc_rows.txt", w / "gates.txt"] + ([] if a.noir else [w / "textures.txt"])
-    if all(p.exists() and p.stat().st_size for p in outs):
+    outs = [w / "arc_rows.txt", w / "gates.txt"] + ([] if a.noir else [w / "textures.txt", w / "players.txt"])
+    done = {p.name for p in outs if p.exists() and p.stat().st_size}
+    if len(done) == len(outs):
         print("arcade: done already")
         return
     (w / "cfg").mkdir(exist_ok=True)
@@ -86,8 +87,10 @@ def stage_arcade(a):
               **({"POOLS_DUMP": a.pools_dump} if a.pools_dump else {})}, []),
             ("gates", ROOT / "research/phase56/mame_gates.lua", {"GATES": str(w / "gates.txt")},
              ["-debug", "-debugger", "none"]),
-            ("textures", ROOT / "research/phase56/mame_textures.lua", {"QOUT": str(w / "textures.txt")}, []))
-            if not (a.noir and x[0] == "textures")):
+            ("textures", ROOT / "research/phase56/mame_textures.lua", {"QOUT": str(w / "textures.txt")}, []),
+            ("players", ROOT / "tools/mame_players.lua", {"IBARA_PLAYERS": str(w / "players.txt")}, []))
+            if not (a.noir and x[0] in ("textures", "players"))
+            and {"rows": "arc_rows.txt"}.get(x[0], f"{x[0]}.txt") not in done):  # only the passes still missing
         nv = w / f"nv_{name}"  # each playback starts from its own copy: MAME writes the NVRAM back at exit
         shutil.rmtree(nv, ignore_errors=True)
         shutil.copytree(nv0, nv)
@@ -117,6 +120,8 @@ def stage_card(a):
         cmd += ["--frames0", a.frames0]
     if a.players_from:
         cmd += ["--players-from", a.players_from]
+    if (a.work / "players.txt").exists():  # who is in play at each frame: a two-player run's joins and continues
+        cmd += ["--players", a.work / "players.txt"]
     if any(l.startswith("# p1start ") for l in open(a.work / "arc_rows.txt")):
         cmd += ["--arcade-start", a.work / "arc_rows.txt"]
     if run(cmd).returncode:
