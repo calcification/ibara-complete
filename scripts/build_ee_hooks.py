@@ -925,7 +925,7 @@ HOOKS["kuro"] = {
     "overlay_sources": ["bl_select_data.c", "bl_select.c", "bl_tex.c", "bl_rankbar.c", "bl_boss_roses.c", "bl_enemy.c"],
     "sources": ["video.c", "options.c", "kuro.c", "xtc.c", "spawnlog.c", "bl_enemy.c", "bl_boss_roses.c", "bl_player.c",
                 "bl_ship.c", "bl_tex.c", "bl_rankbar.c", "bl_select.c", "bl_select_data.c", "bl_glow_data.c", "game_start.c", "rpl.c", "mcfile.c", "endrun.c", "replaymenu.c", "auto_bomb.c", "boss_health.c", "settings.c", "practice_loadout.c", "game_options.c", "rank_arcade.c", "rng_arcade.c",
-                "arcade_slowdown.c", "arcade_cost.c", "arcade_ship.c", "bl_title.c"],
+                "arcade_slowdown.c", "arcade_cost.c", "arcade_ship.c", "bl_title.c", "bl_rank.c"],
     # SLOWDOWN_ARCADE: OPTION > GAME SETTING > SLOWDOWN ARCADE holds updates as the original arcade does (research/phase51)
     "defines": ["KURO_PRESENTATION", "CONFIG_ROWS", "AUTO_BOMB_CONFIG", "HEALTH_BARS_CONFIG", "SLOWDOWN_ARCADE"],
     "stubs": [("video_entry", 0x0010E480, "frame_hook", "leaf"), ("xtc_entry", 0x0012AC60, "xtc_frame"),
@@ -959,6 +959,9 @@ HOOKS["kuro"] = {
         (0x001283F4, 0xFFBF0040, "raw", 0),
         (0x00116B70, 0x27BDFFC0, "j", "bl_title_text_entry"),
         (0x00116B74, 0xFFBF0030, "raw", 0),
+        # NOIR MODE's HUD (bl_rank.c): the HUD set-up 0x0012CD30, then Black Label's HIGH-<name> and the table's top
+        (0x0012CD30, 0x27BDFFF0, "j", "noir_hud_entry"),
+        (0x0012CD34, 0x838681A8, "raw", 0),
     ],
     # Validate the retail branches even though they are swapped only at runtime.
     "patches": [(0x0012E1E4, 0x144000F9, 0x144000F9), (0x0012E47C, 0x14400022, 0x14400022),
@@ -1243,6 +1246,21 @@ def title_art_segment() -> tuple[int, bytes]:
     return TITLE_ART_ADDR, TITLE_ART_TAG + bytes(TITLE_ART_PAGES * 0x10000)
 
 
+# NOIR MODE's ranking (ps2/hooks/bl_rank.c, research/phase58): a tag, a 0xF0-byte data block (Black Label's default
+# table and refused names, from the user's program ROM) and five 256 x 128 PSMCT16 pages, filled by
+# patcher/bl_rank.py (the tag then reads BLRANK-ON and a checksum). 0x01880000-0x018D00FF: right after the title's
+# pixels, below the test traces (0x01900000) and the replay / card buffers (0x01D00000 on).
+RANK_ART_ADDR = 0x01880000
+RANK_ART_TAG = b"BLRANK-ART-01\0\0\0"
+RANK_ART_SIZE = 0xF0 + 5 * 0x10000
+assert TITLE_ART_ADDR + len(TITLE_ART_TAG) + TITLE_ART_PAGES * 0x10000 <= RANK_ART_ADDR
+assert RANK_ART_ADDR + len(RANK_ART_TAG) + RANK_ART_SIZE <= 0x01900000
+
+
+def rank_art_segment() -> tuple[int, bytes]:
+    return RANK_ART_ADDR, RANK_ART_TAG + bytes(RANK_ART_SIZE)
+
+
 def bake_elf(retail: bytes, built: dict, extra: list | None = None) -> bytes:
     """Copy of the retail ELF with the hook image as an extra PT_LOAD and the hook sites patched.
 
@@ -1445,7 +1463,7 @@ def frontend_video_hook(video: str, rank_gauge: bool = False, position: int | No
     built["sites"] = [x for x in built["sites"] if x[0] not in drop]
     set_sym_word(built, "opt_gauge", 0)
     set_sym_word(built, "kuro_row", 0xFF if position is None else position)
-    return lambda elf: bake_elf(elf, built, [select_art_segment(), title_art_segment()])
+    return lambda elf: bake_elf(elf, built, [select_art_segment(), title_art_segment(), rank_art_segment()])
 
 
 def bake_payload(retail: bytes, key: str = "bl_mode", video: str = "retail", work: Path | None = None,

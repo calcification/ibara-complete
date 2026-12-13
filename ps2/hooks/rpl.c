@@ -281,6 +281,7 @@ static u32 cur;              /* what this game does (latched at its start) */
 static u8 restart_pending;
 static u8 exit_music_pending;
 static u32 last_recorded;    /* the buffer holds a finished recording (not a playback) */
+static u32 last_playback;    /* the game that ended last was a playback (bl_rank.c does not rank it) */
 extern u32 kuro_on;
 static u8 active, started;
 static u8 play_paused;       /* the playback has passed a recorded pause (rpl_hud's P) */
@@ -801,6 +802,7 @@ static void game_end(void)
 #endif
 	struct rpl_head *h = HEAD;
 	active = started = restart_pending = 0;
+	last_playback = cur == RPL_PLAY;
 	if (cur == RPL_REC) {
 		if (h->updates)
 			emit(pend); /* the last update, with its loader gates */
@@ -1076,6 +1078,7 @@ u32 rpl_offer_info(u32 *mode, u32 *stage, u32 *score)
 	return last_recorded && h->updates >= 600u;
 }
 const u8 *rpl_data(void) { return RPL_BUF; }
+u32 rpl_last_playback(void) { return last_playback; }
 
 /* each pad read (both ports): game start / end; frame counter per update; playback feeds the recorded pads */
 #ifdef REPLAY_BUILD

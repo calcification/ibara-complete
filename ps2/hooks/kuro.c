@@ -221,6 +221,12 @@ void kuro_frame(void)
 #endif
 	game_start_frame();
 	bl_title_frame();
+	{
+		void bl_rank_track(void);
+		void endrun_frame(void);
+		bl_rank_track(); /* NOIR MODE's high scores: who played, the ending (bl_rank.c) */
+		endrun_frame();
+	}
 #ifdef CONFIG_ROWS
 	{
 		static u8 cfg_ready;

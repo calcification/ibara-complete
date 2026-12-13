@@ -1,5 +1,12 @@
-/* Preferences added by Ibara Complete, stored in the existing libmc settings save. */
+/* Preferences added by Ibara Complete, stored in the existing libmc settings save.
+ *
+ * AUTOBOMB.DAT: bytes 0-7 the options ('IAB2', the bits; read alone by older builds, which load 8 bytes), then NOIR
+ * MODE's high scores (bl_rank.c): 'NHS1', u16 version 1, u8 pages 1, u8 entries 10, the table's rotate-add sum, a
+ * reserved word, ten 16-byte entries (bl_rank.h). An 8-byte file (older builds) loads its options and keeps the
+ * default table; a section that fails its checks is ignored the same way. The table is written with every settings
+ * save, and right after a name entry (settings_save_scores, from endrun.c). */
 #include "ibara_ps2.h"
+#include "bl_rank.h"
 
 #define MAIN_STATE 0x00338B08u
 #define FRONT_STATE 0x00338F58u
@@ -8,6 +15,8 @@
 #define OPTIONS_MAGIC 0x32424149u  /* IAB2: packed preferences below */
 #define OPTIONS_DIR "BISLPM-66301KURO"
 #define OPTIONS_FILE "AUTOBOMB.DAT"
+#define HS_MAGIC 0x3153484Eu /* NHS1 */
+#define HS_VERSION 1u
 
 u32 mc_save_settings(const char *dir, const char *name, const void *src, u32 size, const u8 *title, u32 title_break);
 u32 mc_load(const char *dir, const char *name, void *dst, u32 max);
@@ -22,7 +31,17 @@ extern u8 arr_stock, arr_bomb, arr_extend, arr_continue;
 u32 kuro_rank_flags(void);
 void kuro_apply_rank_flags(u32 flags);
 
-static struct { u32 magic, bits; } card_options;
+void hs_loaded(void);
+
+static struct {
+	u32 magic, bits;
+	u32 hs_magic;
+	u16 hs_version;
+	u8 hs_pages, hs_entries;
+	u32 hs_sum, hs_reserved;
+	struct hs_entry hs[HS_ENTRIES];
+} card_options;
+#define OPTIONS_BYTES 8u
 static u8 dirty, retail_queued;
 enum { OPT_COLD, OPT_IDLE, OPT_LOAD, OPT_SAVE };
 static u8 card_state;
@@ -67,9 +86,51 @@ static void apply_options(void)
 	kuro_apply_rank_flags(bits >> 6 & 3u);
 }
 
+/* the table from a full-size file, if its section checks out */
+static void import_scores(void)
+{
+	u32 i;
+	if (card_options.hs_magic != HS_MAGIC || card_options.hs_version != HS_VERSION || card_options.hs_pages != 1u ||
+	    card_options.hs_entries != HS_ENTRIES || card_options.hs_sum != hs_sum(card_options.hs))
+		return;
+	for (i = 0; i < HS_ENTRIES; i++) {
+		const struct hs_entry *e = &card_options.hs[i];
+		u32 k;
+		if (e->fighter > 15u || e->tint > 2u || e->stage > 7u)
+			return;
+		for (k = 0; k < 3u; k++)
+			if (e->name[k] < 0x20u || e->name[k] > 0x7Au)
+				return;
+		if (i && e->score > card_options.hs[i - 1u].score)
+			return;
+	}
+	for (i = 0; i < HS_ENTRIES; i++)
+		hs_table[i] = card_options.hs[i];
+	hs_loaded();
+}
+
+static void fill_card(void)
+{
+	u32 i;
+	void bl_rank_ready(void);
+	bl_rank_ready();
+	card_options.magic = OPTIONS_MAGIC;
+	card_options.bits = current_options();
+	card_options.hs_magic = HS_MAGIC;
+	card_options.hs_version = HS_VERSION;
+	card_options.hs_pages = 1;
+	card_options.hs_entries = HS_ENTRIES;
+	for (i = 0; i < HS_ENTRIES; i++)
+		card_options.hs[i] = hs_table[i];
+	card_options.hs_sum = hs_sum(card_options.hs);
+	card_options.hs_reserved = 0;
+}
+
 u32 settings_card_saving(void) { return card_state == OPT_SAVE; }
 
 u32 settings_card_busy(void) { return card_state >= OPT_LOAD; }
+/* the card's table is known: the load at the first Mode Select has finished (or found nothing) */
+u32 settings_scores_known(void) { return card_state == OPT_IDLE || card_state == OPT_SAVE; }
 
 /* The frontend owns libmc during this brief transfer. The replay menu
  * yields until it finishes and the pad readers ignore menu input. */
@@ -78,8 +139,12 @@ u32 settings_frame(void)
 	if (settings_card_busy()) {
 		mc_tick();
 		if (!mc_busy()) {
-			if (card_state == OPT_LOAD && mc_done() && mc_loaded() == sizeof card_options)
+			if (card_state == OPT_LOAD && mc_done() &&
+			    (mc_loaded() == OPTIONS_BYTES || mc_loaded() == sizeof card_options)) {
 				apply_options();
+				if (mc_loaded() == sizeof card_options)
+					import_scores();
+			}
 			if (retail_queued) {
 				EE_RAM(u32, RETAIL_SAVE) = 2;
 				retail_queued = 0;
@@ -99,8 +164,7 @@ u32 settings_frame(void)
 		/* States 6/10 and their submenus are still editing. Wait for the
 		 * mode menu. If stock also queued a write on exit, keep its job
 		 * pending until this write releases the shared card service. */
-		card_options.magic = OPTIONS_MAGIC;
-		card_options.bits = current_options();
+		fill_card();
 		if (mc_save_settings(OPTIONS_DIR, OPTIONS_FILE, &card_options, sizeof card_options, options_title, OPTIONS_TITLE_BREAK)) {
 			retail_queued = EE_RAM(u32, RETAIL_SAVE) == 2u;
 			if (retail_queued)
@@ -110,4 +174,20 @@ u32 settings_frame(void)
 		}
 	}
 	return settings_card_busy();
+}
+
+/* After a name entry (endrun.c, in state 8, where KURO skips the retail autosave): the options and the table now,
+ * with the same atomic write. 0 if the card service is busy or the load never finished (then the table stays in RAM
+ * and goes out with the next settings save). */
+u32 settings_save_scores(void)
+{
+	if (card_state != OPT_IDLE || mc_busy())
+		return 0;
+	fill_card();
+	if (!mc_save_settings(OPTIONS_DIR, OPTIONS_FILE, &card_options, sizeof card_options, options_title,
+			      OPTIONS_TITLE_BREAK))
+		return 0;
+	card_state = OPT_SAVE;
+	dirty = 0;
+	return 1;
 }

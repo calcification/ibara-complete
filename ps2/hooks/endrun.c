@@ -10,13 +10,21 @@
  * prompt is up, then 14 (saving), 15 (done) or 17 (failed). A frame is built as the game's own simple states do:
  * frame service 0x00113390, begin 0x00112500, clear 0x001125B0, 0x00112A20, the dialog, flush 0x00112670(7, 7),
  * present 0x001117D0. Buttons as the game's dialogs: left / right move, shot or bomb (0x10 / 0x20) confirm.
- * The replay goes to its own save BISLPM-66301R<YYMMDDhhmm> (mcfile.c). */
+ * The replay goes to its own save BISLPM-66301R<YYMMDDhhmm> (mcfile.c).
+ *
+ * NOIR MODE's high scores (bl_rank.c, research/phase58) come first: after a NOIR game (not practice, not a replay's
+ * playback) Black Label's ranking with the name entry, then the table is saved (settings_save_scores, the "saving"
+ * dialog meanwhile), then the replay prompt. In the attract loop the ranking screens take turns: retail's table
+ * (Arcade, its first page), retail's Arrange page (page 3, set once retail's set-up has run), and NOIR MODE's
+ * (when the executable has a NOIR MODE row and the card's table has been read, at the first Mode Select). */
 #include "ibara_ps2.h"
 
 #define MAIN_STATE 0x00338B08u
 #define ATTRACT    0x00338E7Cu
 #define ARRANGE    0x00338F44u
 #define PRACTICE   0x00338FA4u
+#define ST8_SUB    0x00338BACu /* $gp-28996: retail state 8's substate (0 = its set-up) */
+#define ST8_PAGE   0x00338BB4u /* $gp-28988: the table page it shows (Arcade difficulty 0-2, Arrange 3) */
 #define STATE8     0x0013D580u
 #define DIALOG     0x001D05C0u
 #define PAD_PRESSED 0x0010DDB0u /* (port): the pad block's pressed word */
@@ -42,8 +50,21 @@ s32 mc_error(void);
 u32 mc_done(void);
 void mc_tick(void);
 extern u32 kuro_on;
+extern volatile u32 kuro_row;
+u32 rpl_last_playback(void);
+u32 bl_rank_begin(void);
+void bl_rank_view(u32 frames);
+u32 bl_rank_step(void);
+void bl_rank_draw(void);
+void bl_rank_close(void);
+u32 settings_save_scores(void);
+u32 settings_card_busy(void);
+u32 settings_scores_known(void);
 
-enum { P_OFF, P_LOAD, P_ASK, P_SAVE, P_DONE, P_FAIL, P_END };
+enum { P_OFF, P_LOAD, P_ASK, P_SAVE, P_DONE, P_FAIL, P_END, P_RANK, P_HS_SAVE, P_ATTRACT };
+enum { A_ARCADE, A_ARRANGE, A_NOIR };
+#define RANK_DRAW 0xFEu
+static u32 rank, offer, attract_turn, attract_kind, attract_on, attract_paged;
 #define LOADER_BUSY 0x00339D90u
 static u32 phase, cursor, wait, started_save;
 static u32 old_save[2], old_fail;
@@ -163,7 +184,9 @@ static void frame(u32 message, s32 cur)
 	GAME_CALL0(0x00112500u);
 	((void (*)(u32))0x001125B0u)(0);
 	GAME_CALL0(0x00112A20u);
-	if (message != 0xFFu)
+	if (message == RANK_DRAW)
+		bl_rank_draw();
+	else if (message != 0xFFu)
 		GAME_CALL2(DIALOG, message, (u32)cur);
 	GAME_CALL2(0x00112670u, 7, 7);
 	GAME_CALL0(0x001117D0u);
@@ -174,17 +197,62 @@ static u32 pressed(void)
 	return GAME_CALL2(PAD_PRESSED, 0, 0) | GAME_CALL2(PAD_PRESSED, 1, 0);
 }
 
+/* kuro_frame, every frame: a new attract ranking picks its turn again (retail's ends without telling us when Start
+ * cuts it short) */
+void endrun_frame(void)
+{
+	if (EE_RAM(u32, MAIN_STATE) != 8u)
+		attract_on = 0;
+}
+
+/* The attract loop's ranking: retail's (Arcade, then its Arrange page) or NOIR MODE's, in turn. */
+static u32 attract_ranking(void)
+{
+	u32 r;
+	if (!attract_on) {
+		attract_on = 1;
+		attract_paged = 0;
+		attract_kind = attract_turn;
+		/* NOIR's turn needs a NOIR MODE row, and the card's table read (at the first Mode Select): until then the
+		 * attract would show the defaults over a saved table */
+		if (attract_kind == A_NOIR && (kuro_row == 0xFFu || !settings_scores_known()))
+			attract_kind = A_ARCADE;
+		attract_turn = attract_kind + 1u < 3u ? attract_kind + 1u : 0u;
+		if (attract_kind == A_NOIR) {
+			((void (*)(u32))0x00129F00u)(1); /* group 1, as retail state 8 loads first */
+			phase = P_LOAD;
+			wait = 0;
+			return 1;
+		}
+	}
+	r = GAME_CALL0(STATE8);
+	if (attract_kind == A_ARRANGE && !attract_paged && EE_RAM(u32, ST8_SUB) != 0) {
+		EE_RAM(u32, ST8_PAGE) = 3u; /* once: a button still steps the pages as in retail's attract */
+		attract_paged = 1;
+	}
+	if (!r)
+		attract_on = 0;
+	return r;
+}
+
 /* replaces `jal 0x0013D580` at 0x00113610: nonzero keeps state 8 */
 u32 endrun_state8(void)
 {
 	if (phase == P_OFF) {
+		if (EE_RAM(u8, ATTRACT) && !kuro_on)
+			return attract_ranking();
 		/* KURO skips the retail ranking / initials state and its memory card autosave (was a KURO runtime word) */
 		const u32 r = kuro_on ? 0u : GAME_CALL0(STATE8);
 		if (r != 0)
 			return r;
-		if (EE_RAM(u8, ATTRACT) || !rpl_valid() || !rpl_offer_info(0, 0, 0))
+		if (EE_RAM(u8, ATTRACT))
 			return 0;
-		prepare();
+		rank = kuro_on && !EE_RAM(u8, PRACTICE) && !rpl_last_playback();
+		offer = rpl_valid() && rpl_offer_info(0, 0, 0);
+		if (!rank && !offer)
+			return 0;
+		if (offer)
+			prepare();
 		/* the dialog's font and panel are in resource group 1, which state 8 loads first; KURO skips state 8 */
 		phase = P_ASK;
 		if (kuro_on) {
@@ -200,8 +268,37 @@ u32 endrun_state8(void)
 	case P_LOAD:
 		frame(0xFFu, -1);
 		wait = EE_RAM(u32, LOADER_BUSY) ? 0 : wait + 1u;
-		if (wait > 4u)
-			phase = P_ASK;
+		if (wait > 4u) {
+			if (EE_RAM(u8, ATTRACT)) {
+				bl_rank_view(300u);
+				phase = P_ATTRACT;
+			} else if (rank) {
+				rank = bl_rank_begin(); /* 1: someone ranked, save after the entry */
+				phase = P_RANK;
+			} else {
+				phase = P_ASK;
+			}
+		}
+		break;
+	case P_ATTRACT:
+	case P_RANK:
+		frame(RANK_DRAW, -1);
+		if (!bl_rank_step()) {
+			bl_rank_close();
+			if (phase == P_ATTRACT) {
+				attract_on = 0;
+				phase = P_END;
+			} else if (rank && settings_save_scores()) {
+				phase = P_HS_SAVE;
+			} else {
+				phase = offer ? P_ASK : P_END;
+			}
+		}
+		break;
+	case P_HS_SAVE:
+		frame(14, -1);
+		if (!settings_card_busy())
+			phase = offer ? P_ASK : P_END;
 		break;
 	case P_ASK: {
 		const u32 b = pressed();
@@ -237,7 +334,9 @@ u32 endrun_state8(void)
 		break;
 	}
 	if (phase == P_END) {
-		restore();
+		if (offer)
+			restore();
+		offer = rank = 0;
 		phase = P_OFF;
 		return 0;
 	}
