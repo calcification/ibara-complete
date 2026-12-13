@@ -114,7 +114,7 @@ def start_held(r, side=0) -> bool:
     return bool(r["in2" if side else "in1"][0] & 0x80)
 
 
-def start_kept(rows, side=0):
+def start_kept(rows, side=0, both=False):
     """Per frame, whether the arcade's Start (in1 bit 0x80) goes to the PS2: a held Start counts only if it was pressed
     on a continue screen or the update that ends it. The arcade copies Start into the player's input in play too and ignores it; the PS2 pauses
     on it, and the paused frame has no update but takes the rank creep (run 5, update 63,874: Start tapped after a
@@ -136,6 +136,11 @@ def start_kept(rows, side=0):
             # a new press: on a continue screen or the update that ends one (the arcade's input bytes show the press
             # there first; the PS2 accepts it then, a frame late, format 44), or in play (dropped, held frames too)
             keep = cont[k] or (k > 0 and cont[k - 1])
+            if both and not keep:  # a two-player run: a side that continues while the other plays has no continue
+                # screen; the press counts where that side's score drops (BL's continue sets it to the continue
+                # count) in its frame or the next three (t4 frame 14,399: player 1 continued, 378,120 -> 1)
+                sc = "score2" if side else "score"
+                keep = any(rows[j][sc] < rows[k - 1][sc] for j in range(k, min(k + 4, n)))
         out.append(held and keep)
     return out
 
@@ -330,9 +335,10 @@ def read_gates(path: Path, frames: int):
 def convert(rows, template: bytes, limit=None, gate_calls=None, textures=None, p2pos=None, frames0=None, players=None,
             p1start=None, camera0=None, residue=None, noir=False, game_opts=None, side=0, p2start=None, both=False):
     # both: a two-player game (Noir so far), both players from the start: side 1's ports and words, then side 2's
-    kept = start_kept(rows, side)
+    kept = start_kept(rows, side, both)
     blocks = pad_blocks(rows, kept, side)
-    blocks2 = pad_blocks(rows, start_kept(rows, 1), 1) if both else None
+    kept2 = start_kept(rows, 1, True) if both else None
+    blocks2 = pad_blocks(rows, kept2, 1) if both else None
     inp = "in2" if side else "in1"
     first = next(i for i in range(1, len(rows)) if rows[i - 1]["scene"] == 2 and rows[i]["scene"] == 2
                  and rows[i]["tick"] != rows[i - 1]["tick"])
@@ -367,6 +373,13 @@ def convert(rows, template: bytes, limit=None, gate_calls=None, textures=None, p
             f = [0, 0, 0, *blocks[i], 0, 0, 0, 0, 0, *w, w[0]] if side else [*blocks[i], 0, 0, 0, *w, w[0], 0, 0, 0, 0, 0]
             if both:
                 w2 = noir_words(rows[i]["in2"])
+                # a continue while the other plays: the PS2's join test (0x0012C5C8) reads Start, 0x200, in the
+                # side's own input words (held, and pressed on its first frame)
+                for ws, kp in ((w, kept), (w2, kept2)):
+                    if kp[i]:
+                        ws[0] |= 0x200
+                        if not kp[i - 1]:
+                            ws[1] |= 0x200
                 f = [*blocks[i], *blocks2[i], *w, w[0], *w2, w2[0]]
         else:
             b = rows[i][inp] if kept[i] else bytes(x & 0x7F for x in rows[i][inp])
