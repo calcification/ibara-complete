@@ -181,5 +181,10 @@ A replay made from a Black Label run uses that run's rows instead (`START_ROWS=a
   it the PS2 leaves the 1019 recording at 22,270 (as intended) and MAME follows the PS2's playback to 23,283, where the
   1019 recording's loader answers (from the old game) no longer fit the new one: a new recording on 1020 is needed to
   look further (`GATE_NEAR` in arcade_gate_match.lua is a heuristic stand-in). Run 1 still matches on every row column.
+- **t3, a player-2 run** (78,928 updates, PCSX2-made basis): plays to a matching end on every row column from format
+  1021, which brings BL's player 2 (the ship as picked, its hit box at x - 2.0 in BL's second box list 0x0C175F84),
+  the pods' 3-update hold after a weapon change (0C075B9A sets +0x272), the shot cooldown of 6 at a respawn
+  (0C06D202) and the ending's roses (BL's rose 0C07BA40 stops homing once 0x0C238020 is set; on the PS2 they gathered
+  at the ship). The converter takes side 2 (P2's inputs and Start, the absolute ship word in the start state).
 - **Slowdown:** stock MAME 0.289 shows almost no Black Label slowdown (-nodrc or -drc), so it cannot be the reference;
   the user's live card (SLOWDOWN ARCADE on) held 0.2-0.6% of each stage's updates, the stage-opening disc waits aside.
