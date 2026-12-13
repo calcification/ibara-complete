@@ -77,15 +77,77 @@ __asm__(
  * +0x260 (BL's +0x262) and the auto-fire count in +0x261 (BL's). C is bit 0x80 of the PS2 input word (Noir replays,
  * tools/mame_to_replay.py: BL's C 0x40 -> 0x80, D 0x80 -> the weapon change 0x40). */
 #define HELD_FRAMES 0x00338F4Cu /* $gp-28068 */
+#define SLOW_FRAMES 0x00338F50u /* $gp-28064 */
+
+/* BL keeps the held-frame and slow-down counters in each player's record (+0x270, +0x271); the PS2 has one pair for
+ * both sides ($gp-28068 / $gp-28064), so in a two-player game a player who was not holding shot reset the other's
+ * count every update and the other never auto-fired (t4 update 67: player 1 held shot from the fly-in, BL's +0x270
+ * reached 8 and fired; the PS2's stayed under 8 until update 92). Noir keeps a pair per side: the PS2's pair holds
+ * the side last swapped in (noir_held_side), the other side's waits in noir_held_s / noir_slow_s. KURO `jal
+ * noir_held_move` in place of the player update's `jal 0x0013B510` (0x001398BC, a0 = side) swaps the side in before
+ * its move and shot input, the two that use them inside a player's update; readers outside it (the pods, the graze
+ * test, the item magnet) take noir_held(side). */
+u32 noir_held_s[2] __attribute__((used)), noir_slow_s[2] __attribute__((used));
+u32 noir_held_side __attribute__((used));
+u32 noir_held(u32 side)
+{
+	side &= 1u;
+	return side == noir_held_side ? EE_RAM(u32, HELD_FRAMES) : noir_held_s[side];
+}
+static void noir_held_swap(u32 side)
+{
+	side &= 1u;
+	if (side == noir_held_side)
+		return;
+	noir_held_s[noir_held_side] = EE_RAM(u32, HELD_FRAMES);
+	noir_slow_s[noir_held_side] = EE_RAM(u32, SLOW_FRAMES);
+	EE_RAM(u32, HELD_FRAMES) = noir_held_s[side];
+	EE_RAM(u32, SLOW_FRAMES) = noir_slow_s[side];
+	noir_held_side = side;
+}
+void noir_held_move(s32 side)
+{
+	noir_held_swap((u32)side);
+	((void (*)(s32))0x0013B510u)(side);
+}
+/* the PS2's game and stage starts clear its pair (0x0012DD84 / 0x0012E004, after `sw zero,$gp-28072` at 0x0012DD80 /
+ * 0x0012E000, which KURO makes `jal noir_held_clear`): both sides' */
+void noir_held_clear(void)
+{
+	EE_RAM(u32, 0x00338F48u) = 0; /* $gp-28072, the store replaced */
+	noir_held_s[0] = noir_held_s[1] = noir_slow_s[0] = noir_slow_s[1] = 0;
+}
 
 /* 0x0012D55C (`sw a1,0(v0)` in the player spawn) -> jal here: the store, then BL's respawn clear of the held-frame and
  * slow-down counters (BL 0C06D170 zeroes +0x270..+0x272; the PS2's $gp-28068 and $gp-28064). Touches only $at. */
 __asm__(
 	".set push\n.set noreorder\n.set noat\n"
 	".globl bl_respawn_clear\n"
-	"bl_respawn_clear:\n"
+	"bl_respawn_clear:\n" /* v0: the record being set up; its side's pair (noir_held) */
 	"	sw	$5, 0($2)\n"
-	"	lui	$1, 0x0034\n"
+	"	lui	$1, 0x0044\n"
+	"	ori	$1, $1, 0xC380\n"
+	"	beq	$2, $1, 2f\n"
+	"	nop\n"
+	"	lui	$1, %hi(noir_held_side)\n"
+	"	lw	$1, %lo(noir_held_side)($1)\n"
+	"	bnez	$1, 3f\n"
+	"	nop\n"
+	"	lui	$1, %hi(noir_held_s + 4)\n"
+	"	sw	$0, %lo(noir_held_s + 4)($1)\n"
+	"	lui	$1, %hi(noir_slow_s + 4)\n"
+	"	jr	$31\n"
+	"	sw	$0, %lo(noir_slow_s + 4)($1)\n"
+	"2:	lui	$1, %hi(noir_held_side)\n"
+	"	lw	$1, %lo(noir_held_side)($1)\n"
+	"	beqz	$1, 3f\n"
+	"	nop\n"
+	"	lui	$1, %hi(noir_held_s)\n"
+	"	sw	$0, %lo(noir_held_s)($1)\n"
+	"	lui	$1, %hi(noir_slow_s)\n"
+	"	jr	$31\n"
+	"	sw	$0, %lo(noir_slow_s)($1)\n"
+	"3:	lui	$1, 0x0034\n"
 	"	sw	$0, -0x70B4($1)\n"
 	"	jr	$31\n"
 	"	sw	$0, -0x70B0($1)\n"
@@ -136,6 +198,7 @@ void noir_shot_input(s32 side)
 {
 	const u32 rec = PS2_PLAYER_BASE + (u32)(side & 1) * PS2_PLAYER_STRIDE;
 	const u32 held = EE_RAM(u16, rec + 0x24Cu), pressed = EE_RAM(u16, rec + 0x24Eu);
+	noir_held_swap((u32)side); /* already this side's from noir_held_move; any other caller too */
 	u32 n = EE_RAM(u32, HELD_FRAMES);
 	if (noir_wchg[side & 1])
 		noir_wchg[side & 1]--;
@@ -204,7 +267,7 @@ s32 noir_item_magnet(u32 it)
 	if (!m) {
 		for (u32 side = 0; side < 2u; ++side) {
 			const u32 p = PS2_PLAYER_BASE + side * PS2_PLAYER_STRIDE;
-			if (!(EE_RAM(u32, p) & 0x10000000u) || EE_RAM(u32, HELD_FRAMES))
+			if (!(EE_RAM(u32, p) & 0x10000000u) || noir_held(side))
 				continue;
 			s32 dx = EE_RAM(s32, it + 0x28u) - EE_RAM(s32, p + 0x10u), dy = EE_RAM(s32, it + 0x2Cu) - EE_RAM(s32, p + 0x14u);
 			if (dx < 0)
@@ -420,7 +483,7 @@ void noir_pod_turn(s32 side_arg, s32 pod_arg)
 			freeze = 1;
 	}
 	EE_RAM(s16, q + 0x26u) = (s16)target;
-	if (EE_RAM(u32, HELD_FRAMES) == 8u) {
+	if (noir_held(side) == 8u) {
 		const s16 e = (s16)((u32 (*)(s32))0x00137DA0u)(EE_RAM(s16, q + 0x28u));
 		EE_RAM(s16, q + 0x28u) = e;
 		if (e <= 0xBF) {

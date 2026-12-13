@@ -279,6 +279,12 @@ BL_SYM_PATCHES.append((0x0012E5F4, 0x0C0495A8, "jal", "bl_bullet_pass"))
 # slowed after its respawn (run 1 update 21,266: 2.0 where BL moved 2.5). The spawn 0x0012D520 (ra saved):
 # `sw a1,0(v0)` -> jal bl_respawn_clear (ps2/hooks/bl_player.c), which makes that store and clears both.
 BL_SYM_PATCHES.append((0x0012D55C, 0xAC450000, "jal", "bl_respawn_clear"))
+# BL keeps the held-frame and slow-down counters per player (+0x270 / +0x271); the PS2's pair is for both sides (t4
+# update 67: player 2 not holding shot kept player 1 from auto-firing). The player update's move call swaps the
+# side's pair in (bl_player.c noir_held_move), and the game and stage starts clear both sides' (noir_held_clear, in
+# place of the `sw zero,$gp-28072` before their clears).
+BL_SYM_PATCHES += [(0x001398BC, 0x0C04ED44, "jal", "noir_held_move"), (0x0012DD80, 0xAF809258, "jal", "noir_held_clear"),
+                   (0x0012E000, 0xAF809258, "jal", "noir_held_clear")]
 
 # The PS2's twelve enemy-shot emitters' refusal gates (`lw v0,$gp-28076`), in the order of bl_enemy.c's
 # noir_fire_gate_0..11, and the word each `j` there takes as its delay slot (the gate branch's slot instruction:

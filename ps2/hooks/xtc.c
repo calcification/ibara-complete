@@ -159,6 +159,7 @@ static void xtc_add(unsigned side, int n)
  * xtc_test_player's own graze test stays out of Noir. */
 #define HELD_FRAMES 0x00338F4Cu /* $gp-28068, BL's +0x270 (bl_player.c) */
 
+u32 noir_held(u32 side) __attribute__((weak)); /* bl_player.c; absent in profiles without it */
 static inline s32 xabs(s32 v) { return v < 0 ? -v : v; }
 
 /* BL's item pass (0C06F240) takes the player's boxes from the same lists, so it collects with that hit box too; the
@@ -219,7 +220,7 @@ void noir_graze(void)
 	const u32 frames = EE_RAM(u32, 0x00211B60u + EE_RAM(u32, rec + 4u) * 8u);
 	const u32 anim = EE_RAM(u32, frames + EE_RAM(u32, rec + 8u) * 16u);
 	const u32 *box = (const u32 *)EE_RAM(u32, anim + EE_RAM(u32, rec + 0xCu) * 8u + 4u);
-	const u32 held = EE_RAM(u32, HELD_FRAMES);
+	const u32 held = noir_held ? noir_held(side) : EE_RAM(u32, HELD_FRAMES); /* the side's own (bl_player.c) */
 	for (u32 w; (w = *box++) != 0; box += 3) {
 		u32 h = box[0];
 		s32 cx = EE_RAM(s32, rec + 0x10u) + (s32)box[1], cy = EE_RAM(s32, rec + 0x14u) + (s32)box[2];
