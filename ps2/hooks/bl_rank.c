@@ -26,6 +26,7 @@
 
 #define RANK_TAG    0x01880000u /* "BLRANK-ART-01" as built; the patcher writes "BLRANK-ON", then the sum */
 #define RANK_DATA   0x01880010u
+#define RANK_PIXELS 0x01880100u /* five 256 x 128 PSMCT16 pages */
 #define RANK_WORDS  ((0xF0u + 5u * 0x10000u) / 4u)
 #define MAIN_STATE  0x00338B08u
 #define ATTRACT     0x00338E7Cu
@@ -55,6 +56,7 @@ u32 ktex_init(void);
 u32 ktex_rank_claim(void);
 void ktex_rank_release(void);
 u32 ktex_rank_draw(u32 page, u32 px, u32 py, u32 pw, u32 ph, u32 flags, u32 tint, s32 x, s32 y);
+void ktex_flush(void);
 extern u32 kuro_on;
 
 struct rank_rom {
@@ -159,10 +161,88 @@ static struct { u8 row, cursor, done, name[3]; } ent[2]; /* row 0xFF: this side 
 
 static u32 pads(u32 off) { return EE_RAM(u32, PAD(0) + off) | EE_RAM(u32, PAD(1) + off); }
 
+/* Each row's badge and ship, put together over the background on the CPU into a free part of pages 2 and 4 (one
+ * opaque 72 x 24 cell per row, drawn as one sprite): in the frontend (RANKING in the menu) the GS keeps a texel with
+ * A = 0 opaque, so sprites drawn over others there would carry black boxes. Cell c: page 2 rows 64-111 (c < 6) or
+ * page 4 rows 56-103, 3 per row of cells. */
+static u16 *texel(u32 page, u32 x, u32 y) { return (u16 *)(RANK_PIXELS + page * 0x10000u + (y * 256u + x) * 2u); }
+
+static void cell_at(u32 c, u32 *page, u32 *px, u32 *py)
+{
+	const u32 d = c < 6u ? c : c - 6u;
+	*page = c < 6u ? 2u : 4u;
+	*px = d % 3u * 72u;
+	*py = (c < 6u ? 64u : 56u) + d / 3u * 24u;
+}
+
+/* the names likewise, 48 x 16 cells: page 2 rows 112-127 (c < 5) or page 4 rows 104-119 */
+static void name_at(u32 c, u32 *page, u32 *px, u32 *py)
+{
+	*page = c < 5u ? 2u : 4u;
+	*px = (c < 5u ? c : c - 5u) * 48u;
+	*py = c < 5u ? 112u : 104u;
+}
+
+static u32 name_tint(u32 t) { return t == 1u ? RED : t == 2u ? BLUE : WHITE; }
+
+/* the GS's modulate (colour * tint / 0x80, clamped) on a PSMCT16 texel (R in bits 0-4, B in 10-14) */
+static u16 tinted(u16 v, u32 tint)
+{
+	u32 k, out = v & 0x8000u;
+	for (k = 0; k < 3u; k++) {
+		const u32 c = v >> (5u * k) & 31u, t = tint >> (8u * (2u - k)) & 0xFFu; /* red: tint bits 16-23 */
+		const u32 m = c * t >> 7;
+		out |= (m > 31u ? 31u : m) << (5u * k);
+	}
+	return (u16)out;
+}
+
+static void compose_rows(void)
+{
+	u32 k, i, j, page, cx, cy;
+	for (k = 0; k < HS_ENTRIES; k++) {
+		const u32 f = hs_table[k].fighter, side = f >> 3 & 1u;
+		const u32 ship = side + 2u * (f >> 2 & 1u), type = f & 3u;
+		const u32 r0 = 36u + 24u * k; /* screen row of the cell's top (frame x 292 - 24k + 23) */
+		cell_at(k, &page, &cx, &cy);
+		for (i = 0; i < 24u; i++)
+			for (j = 0; j < 72u; j++) {
+				const u32 r = r0 + i;
+				u16 v = *texel(r >> 7, 112u + j, r & 127u); /* the background, screen column 112 + j */
+				if (i >= 8u && j >= 24u) { /* the badge: 48 x 16 from column 136, row r0 + 8 */
+					const u16 b = *texel(4, 48u * type + j - 24u, 24u + 16u * side + i - 8u);
+					if (b & 0x8000u)
+						v = b;
+				}
+				if (j < 32u) { /* the ship: 32 x 24 from column 112 */
+					const u16 w = *texel(4, 32u * ship + j, i);
+					if (w & 0x8000u)
+						v = w;
+				}
+				*texel(page, cx + j, cy + i) = (u16)(v | 0x8000u);
+			}
+		name_at(k, &page, &cx, &cy);
+		for (i = 0; i < 16u; i++)
+			for (j = 0; j < 48u; j++) {
+				const u32 r = r0 + 8u + i, ch = hs_table[k].name[j >> 4];
+				u16 v = *texel(r >> 7, 184u + j, r & 127u);
+				if (ch > 0x20u && ch < 0x7Fu) {
+					const u16 g = *texel(3, (ch & 15u) * 16u + (j & 15u), ((ch >> 4) - 2u) * 16u + i);
+					if (g & 0x8000u)
+						v = tinted(g, name_tint(hs_table[k].tint));
+				}
+				*texel(page, cx + j, cy + i) = (u16)(v | 0x8000u);
+			}
+	}
+	ktex_flush();
+}
+
 static void open_screen(void)
 {
 	bl_rank_ready();
 	use_art = art_ok() && ktex_init() && ktex_rank_claim();
+	if (use_art)
+		compose_rows();
 	blink = 0;
 	shown = 0;
 }
@@ -312,6 +392,8 @@ static void entry_finish(void)
 			hs_table[ent[s].row].name[k] = ent[s].name[k];
 		ent[s].done = 1;
 	}
+	if (use_art)
+		compose_rows();
 }
 
 /* One frame of logic; 0 when the screen is over. */
@@ -356,17 +438,18 @@ static void big(u32 c, u32 tint, s32 fx, s32 fy)
 		spr(3, (c & 15u) * 16u, ((c >> 4) - 2u) * 16u, 16, 16, tint, fx, fy);
 }
 
-static u32 name_tint(u32 t) { return t == 1u ? RED : t == 2u ? BLUE : WHITE; }
-
 static void draw_art(void)
 {
 	u32 k, j, s;
 	spr(0, 0, 0, 240, 128, WHITE, 224, 136);
 	spr(1, 0, 0, 240, 128, WHITE, 96, 136);
 	spr(2, 0, 0, 240, 64, WHITE, 32, 136);
-	for (k = 0; k < HS_ENTRIES; k++) {
-		const struct hs_entry *e = &hs_table[k];
-		spr(4, 48u * (e->fighter & 3u), 24u + 16u * (e->fighter >> 3 & 1u), 48, 16, WHITE, 292 - 24 * (s32)k, 272);
+	for (k = 0; k < HS_ENTRIES; k++) { /* badge and ship, name (compose_rows) */
+		u32 page, cx, cy;
+		cell_at(k, &page, &cx, &cy);
+		spr(page, cx, cy, 72, 24, WHITE, 292 - 24 * (s32)k, 248);
+		name_at(k, &page, &cx, &cy);
+		spr(page, cx, cy, 48, 16, WHITE, 292 - 24 * (s32)k, 320);
 	}
 	for (k = 0; k < HS_ENTRIES; k++) {
 		const struct hs_entry *e = &hs_table[k];
@@ -379,9 +462,6 @@ static void draw_art(void)
 			if (!v)
 				break;
 		}
-		spr(4, 32u * ((e->fighter >> 3 & 1u) + 2u * (e->fighter >> 2 & 1u)), 0, 32, 24, WHITE, fx, 248);
-		for (j = 0; j < 3u; j++)
-			big(e->name[j], name_tint(e->tint), fx, 320 + 16 * (s32)j);
 	}
 	if (mode != M_ENTRY)
 		return;
@@ -488,8 +568,8 @@ void bl_rank_draw(void)
 		draw_plain();
 }
 
-/* ---- HUD: Black Label's "HIGH-<name>" with the table's top score under it (the HUD set-up 0x0012CD30 drew
- * retail's TOP and score at row 39, cols 10-20; Arcade's layout, which NOIR uses) ---- */
+/* ---- HUD: Black Label's "HIGH-<name>" with the table's top score under it, after the HUD set-up 0x0012CD30 (which
+ * drew retail's top name and score on row 39) ---- */
 void noir_hud_top(void)
 {
 	static char line[12];
@@ -498,20 +578,24 @@ void noir_hud_top(void)
 		return;
 	bl_rank_ready();
 	EE_RAM(u32, HUD_TOP) = hs_table[0].score;
-	for (k = 0; k < 11u; k++)
+	for (k = 0; k < 10u; k++)
 		line[k] = ' ';
-	line[11] = 0;
-	HUD_STR(line, 39, 10, 0x80808000u);
+	line[10] = 0;
+	HUD_STR(line, 39, 11, 0x80808000u);
+	/* as Black Label draws it: HIGH- in green, the name in magenta (retail's colour for the top name), the score
+	 * under them in white, all from col 11 (the P1 score ends at col 10, the RANK gauge starts at col 10 on row 38) */
 	line[0] = 'H';
 	line[1] = 'I';
 	line[2] = 'G';
 	line[3] = 'H';
 	line[4] = '-';
+	line[5] = 0;
+	HUD_STR(line, 39, 11, 0x40C04000u);
 	for (k = 0; k < 3u; k++)
-		line[5 + k] = (char)hs_table[0].name[k];
-	line[8] = 0;
-	HUD_STR(line, 39, 10, 0x40C04000u);
-	HUD_NUM(hs_table[0].score, 38, 13, 0x80808000u);
+		line[k] = (char)hs_table[0].name[k];
+	line[3] = 0;
+	HUD_STR(line, 39, 16, 0xC040C000u);
+	HUD_NUM(hs_table[0].score, 38, 11, 0x80808000u);
 }
 
 __asm__(

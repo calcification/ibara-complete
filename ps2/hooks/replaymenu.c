@@ -59,6 +59,7 @@ const char *rm_label[6];
 u32 rm_help[12];
 const char rm_replay_label[] = "REPLAY";
 static const char rm_rank_label[] = "RANKING";
+static const char rm_blank[] = "";
 /* "ランキングを" / "表示します。" */
 static const u8 rm_rank_help1[] = "\x83\x89\x83\x93\x83\x4C\x83\x93\x83\x4F\x82\xF0";
 static const u8 rm_rank_help2[] = "\x95\x5C\x8E\xA6\x82\xB5\x82\xDC\x82\xB7\x81\x42";
@@ -137,6 +138,12 @@ static void sync_tables(void)
 		rm_help[8] = (u32)rm_rank_help1;
 		rm_help[9] = (u32)rm_rank_help2;
 	}
+	if (st == R_RANK) /* the menu draws its labels and help over the ranking's sprites: hide them */
+		for (i = 0; i < 12u; i++) {
+			if (i < 6u)
+				rm_label[i] = rm_blank;
+			rm_help[i] = (u32)rm_blank;
+		}
 	{ /* the row-count words: 6 rows in NOIR MODE */
 		u32 changed = 0;
 		for (i = 0; i < sizeof rows_words / sizeof rows_words[0]; i++) {

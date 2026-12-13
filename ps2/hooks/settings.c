@@ -129,6 +129,8 @@ static void fill_card(void)
 u32 settings_card_saving(void) { return card_state == OPT_SAVE; }
 
 u32 settings_card_busy(void) { return card_state >= OPT_LOAD; }
+/* the card's table is known: the load at the first Mode Select has finished (or found nothing) */
+u32 settings_scores_known(void) { return card_state == OPT_IDLE || card_state == OPT_SAVE; }
 
 /* The frontend owns libmc during this brief transfer. The replay menu
  * yields until it finishes and the pad readers ignore menu input. */

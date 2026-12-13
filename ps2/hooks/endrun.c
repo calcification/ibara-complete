@@ -16,7 +16,7 @@
  * playback) Black Label's ranking with the name entry, then the table is saved (settings_save_scores, the "saving"
  * dialog meanwhile), then the replay prompt. In the attract loop the ranking screens take turns: retail's table
  * (Arcade, its first page), retail's Arrange page (page 3, set once retail's set-up has run), and NOIR MODE's
- * (when the executable has a NOIR MODE row). */
+ * (when the executable has a NOIR MODE row and the card's table has been read, at the first Mode Select). */
 #include "ibara_ps2.h"
 
 #define MAIN_STATE 0x00338B08u
@@ -59,6 +59,7 @@ void bl_rank_draw(void);
 void bl_rank_close(void);
 u32 settings_save_scores(void);
 u32 settings_card_busy(void);
+u32 settings_scores_known(void);
 
 enum { P_OFF, P_LOAD, P_ASK, P_SAVE, P_DONE, P_FAIL, P_END, P_RANK, P_HS_SAVE, P_ATTRACT };
 enum { A_ARCADE, A_ARRANGE, A_NOIR };
@@ -212,7 +213,9 @@ static u32 attract_ranking(void)
 		attract_on = 1;
 		attract_paged = 0;
 		attract_kind = attract_turn;
-		if (attract_kind == A_NOIR && kuro_row == 0xFFu)
+		/* NOIR's turn needs a NOIR MODE row, and the card's table read (at the first Mode Select): until then the
+		 * attract would show the defaults over a saved table */
+		if (attract_kind == A_NOIR && (kuro_row == 0xFFu || !settings_scores_known()))
 			attract_kind = A_ARCADE;
 		attract_turn = attract_kind + 1u < 3u ? attract_kind + 1u : 0u;
 		if (attract_kind == A_NOIR) {
