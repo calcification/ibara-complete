@@ -206,3 +206,32 @@ A replay made from a Black Label run uses that run's rows instead (`START_ROWS=a
   - the log ran on into the attract demo after game over; the converter now ends the play at the first scene 0/1.
 - **Slowdown:** stock MAME 0.289 shows almost no Black Label slowdown (-nodrc or -drc), so it cannot be the reference;
   the user's live card (SLOWDOWN ARCADE on) held 0.2-0.6% of each stage's updates, the stage-opening disc waits aside.
+- **Live card 2** (`BISLPM-66301RN2612140359`, a live Noir game recorded on format 1024, 32,617 updates, 4,299,620
+  points), played on the PS2 and fed to MAME's ibarablk in lockstep. Black Label's game ends at update 15,758 (its
+  third death with no lives left). The PS2's game ran on because its first extend came at 1,000,000. The splits, in
+  order (format 1025):
+  - update 5541 (score, the Stage 1 boss-clear rose): BL's bomb wipe of the XTC count runs per bomb object. The
+    bomb press (0C073650) sets +0x286, and each bomb's 16-frame object (0C07B590) clears the quarters on its 16th
+    frame while the flag is set; the XTC timer's expiry (0C071510) clears both. Two bombs 15 frames apart (ticks
+    6092 and 6107) left BL's count wiped, but the PS2 reset its one countdown at the second bomb, so its rose paid
+    43 XTC units more (255 against 212). `xtc.c` keeps four bomb countdowns per side.
+  - extends: BL's p1start sets +0x294 to 10,000,000, and every later extend adds 10,000,000 (0C0739E0). The PS2's
+    player set-up (0x0012D8B8) read the EXTEND word ($gp-28296) before the patched loader had answered 10M, so live
+    Noir games took their first extend at 1,000,000 (this card: two lives at 976,220 points, then next 11,000,000).
+    KURO now stores 10M in the set-up and adds 10M in the extend check (`build_ee_hooks.py`, 0x0012D8B8 /
+    0x0012D8BC / 0x0013ABF4).
+  - update 9740 (bullets, 4 updates): the bullet that hit the player was removed at once on the PS2 and 4 updates
+    later on BL. Both deaths fall on update 9764, and the count heals by 9744. Not changed.
+  - update 11694 (seed): a pair of shots fired 4 ticks late. The Stage 2 mid-boss (type 33, slot 26) left with HP 1;
+    its handler explodes and frees it and sets the cancel counter 0C2B07FC to 16 in that frame (0C0838E6, stage byte
+    3, subtype 0), so BL's emitters fire again at tick 12309. The free zeroes the record's HP, so the PS2's scan set
+    `bc_left` from the FREE rule and armed it again from the HP-kill rule a frame later. The cancel then ran a
+    frame long, and the next pair (emitter 0C0BB7B0 from 0C083594, every 4 ticks) came 4 ticks late. A FREE part
+    freed in the frame now skips the HP rule. With that, score, enemies, types, y and scroll match to BL's game over.
+  - medals: the death drops of the deaths at 9764 and 13503 match. The seed, enemies, enemy types, score and rank all
+    stay equal on both sides through each drop and afterwards, and a different item would show in them as soon as
+    it was picked up.
+  - Lockstep tools: `BL_BCLOG=<tick>` (`bl_enemy.c`, test builds) logs `bc_left` per tick at 0x01FD0000;
+    `RPL_TEST_ALSO_FORMAT=1024u` (`rpl.c`, test builds) plays the 1024 card under the 1025 rules and gives it BL's
+    first extend. MAME's debugger, driven from the autoboot Lua (`manager.machine.debugger:command`, `-debug
+    -debugger none`, numbers in hex), found the emitter and the counter's writer.
