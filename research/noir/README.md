@@ -186,5 +186,23 @@ A replay made from a Black Label run uses that run's rows instead (`START_ROWS=a
   the pods' 3-update hold after a weapon change (0C075B9A sets +0x272), the shot cooldown of 6 at a respawn
   (0C06D202) and the ending's roses (BL's rose 0C07BA40 stops homing once 0x0C238020 is set; on the PS2 they gathered
   at the ship). The converter takes side 2 (P2's inputs and Start, the absolute ship word in the start state).
+- **t4, two-player co-op** (19,504 updates to game over, P1 fighter 6, P2 11, both from the start): plays to a
+  matching end on every row column from format 1022 (merged as 1023). The user's log came from the v1 recorder and
+  was logged again from its .inp (`-nodrc`, empty NVRAM); MAME's playback leaves the live log at frame 21,748 (a lag
+  frame the live session had), so every compare follows the playback. The splits, in order:
+  - update 67: BL's held-frame and slow-down counters are per player (+0x270 / +0x271); the PS2 shared one
+    (0x00338F4C / 0x00338F50), so player 2 not holding shot kept player 1 from auto-firing. `bl_player.c` swaps a
+    side's pair in around the player update (`noir_held_move`) and the respawn clears the spawning side's.
+  - update 532: the attract demo left enemy +0x3E (the per-flash damage cap) at 1 in 45 slots; the replay header's
+    residue now carries the 192 enemies' +0x3E (`mame_rows.lua`, `rng_arcade.c`).
+  - update 2520: BL's weapon stock is one array for both players (0C22E028); an item for a weapon either live player
+    owns pays as owned (10,000 and the harder rank step). `noir_stock_sync`, `noir_stock_owned`.
+  - update 4527: a death drops weapons only while the other player is out (BL 0C075C00 tests the other's +0);
+    `noir_drop_flags` gives the drop loop an all-zero flag set then.
+  - update 8421: player 1 continued while player 2 played, with no continue screen; the converter keeps that Start
+    where the side's score drops (BL's continue sets it to the continue count) and gives the PS2 the press in that
+    side's input words (0x0012C5C8 reads +0x24E bit 0x200). The Arcade line's `--players` log does the same from
+    the records for an ibara run.
+  - the log ran on into the attract demo after game over; the converter now ends the play at the first scene 0/1.
 - **Slowdown:** stock MAME 0.289 shows almost no Black Label slowdown (-nodrc or -drc), so it cannot be the reference;
   the user's live card (SLOWDOWN ARCADE on) held 0.2-0.6% of each stage's updates, the stage-opening disc waits aside.
