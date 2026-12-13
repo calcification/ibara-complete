@@ -106,9 +106,9 @@ CONTINUE_FRAMES = 30  # a run of at least this many frames at one tick is a cont
 def start_held(r, side=0) -> bool:
     """the arcade's Start: Ibara's in1 (side 2: in2) bit 0x80; Black Label's logs (tools/mame_record_bl.lua, a select
     column) carry the input words in in1 and Start in port_c bit 0x10, active low (run 1's continue at frame 19,991,
-    after a coin 0x04 at 19,828); Black Label runs are side 1 only so far"""
+    after a coin 0x04 at 19,828); player 2's Start is port_c bit 0x20 (t3's continue at frame 14,753)"""
     if r.get("select") is not None:
-        return not r["port_c"] & 0x10
+        return not r["port_c"] & (0x20 if side else 0x10)
     return bool(r["in2" if side else "in1"][0] & 0x80)
 
 
