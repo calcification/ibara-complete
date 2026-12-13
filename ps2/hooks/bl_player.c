@@ -90,12 +90,55 @@ __asm__(
 	"	jr	$31\n"
 	"	sw	$0, -0x70B0($1)\n"
 	".set pop\n");
+/* BL's weapon change (0C075B9A: sound 0x4A, then +0x272 = 4) holds the pods' fire: each of BL's pod-fire routines
+ * (0C077D40, 0C077F20, ...) returns at once while +0x272 is set, and the player loop counts it down after the
+ * player's handler (0C073A72), before the pods run: they stay silent for the change's update and the two after it
+ * (t3 update 20,065: player 2 changed weapon with the shot held; the PS2's pods fired on the same update). The PS2's
+ * change (0x00139990, the Arrange path) has no hold. noir_wchg_sound (KURO `jal` at 0x00139994, the change's sound;
+ * s1 = the side) starts the count at 3, which noir_shot_input (before the change, each update) counts down: the pods
+ * see 3, 2, 1, then 0, as BL's. noir_pod_fire_* (KURO `jal` at the seven pod wrappers' fire calls, 0x00134B60..
+ * 0x00134D30; a0 = side, a1 = pod) skip the fire routine while it runs. */
+u8 noir_wchg[2];
+__asm__(
+	".set push\n.set noreorder\n"
+	".globl noir_wchg_sound\n"
+	"noir_wchg_sound:\n"
+	"	andi	$8, $17, 1\n"
+	"	lui	$9, %hi(noir_wchg)\n"
+	"	addu	$9, $9, $8\n"
+	"	li	$8, 3\n"
+	"	j	0x001370E0\n"
+	"	sb	$8, %lo(noir_wchg)($9)\n"
+	"noir_pod_fire_gate:\n" /* $25: the fire routine */
+	"	andi	$8, $4, 1\n"
+	"	lui	$9, %hi(noir_wchg)\n"
+	"	addu	$9, $9, $8\n"
+	"	lbu	$8, %lo(noir_wchg)($9)\n"
+	"	bnez	$8, 1f\n"
+	"	nop\n"
+	"	jr	$25\n"
+	"	nop\n"
+	"1:	jr	$31\n"
+	"	nop\n"
+#define POD_FIRE(n, fn) \
+	".globl noir_pod_fire_" #n "\n" \
+	"noir_pod_fire_" #n ":\n" \
+	"	lui	$25, %hi(" #fn ")\n" \
+	"	j	noir_pod_fire_gate\n" \
+	"	addiu	$25, $25, %lo(" #fn ")\n"
+	POD_FIRE(0, 0x00133750) POD_FIRE(1, 0x001339F0) POD_FIRE(2, 0x00133F80) POD_FIRE(3, 0x00132E90)
+	POD_FIRE(4, 0x00133460) POD_FIRE(5, 0x001330E0) POD_FIRE(6, 0x00133BF0)
+#undef POD_FIRE
+	".set pop\n");
+
 extern u32 sel_active __attribute__((weak));
 void noir_shot_input(s32 side)
 {
 	const u32 rec = PS2_PLAYER_BASE + (u32)(side & 1) * PS2_PLAYER_STRIDE;
 	const u32 held = EE_RAM(u16, rec + 0x24Cu), pressed = EE_RAM(u16, rec + 0x24Eu);
 	u32 n = EE_RAM(u32, HELD_FRAMES);
+	if (noir_wchg[side & 1])
+		noir_wchg[side & 1]--;
 	EE_RAM(u8, rec + 0x25Fu) = 0;
 	if (&sel_active && sel_active)
 		return;

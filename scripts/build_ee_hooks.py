@@ -213,7 +213,13 @@ BL_SYM_PATCHES = [(0x001342D8, 0x9064026A, "jal", "pod_mode_entry"),
                   # BL rose rank table (ps2/hooks/bl_player.c bl_rose_rank; research/phase24)
                   (0x0012F6F4, 0x3C020021, "hi", "bl_rose_rank"), (0x0012F6F8, 0x2442BFD0, "lo", "bl_rose_rank"),
                   # BL stage-5 script with its six extra type-52 waves (ps2/hooks/bl_enemy.c; research/phase25)
-                  (0x001F1850, 0x001ECF80, "word", "bl_s5_script")]
+                  (0x001F1850, 0x001ECF80, "word", "bl_s5_script"),
+                  # BL's weapon change holds the pods' fire for three updates (bl_player.c noir_wchg; t3 update 20,065)
+                  (0x00139994, 0x0C000000 | 0x001370E0 >> 2, "jal", "noir_wchg_sound")] + [
+                  (site, 0x0C000000 | fn >> 2, "jal", "noir_pod_fire_%d" % k) for k, (site, fn) in enumerate((
+                      (0x00134B60, 0x00133750), (0x00134BA0, 0x001339F0), (0x00134BE0, 0x00133F80),
+                      (0x00134C20, 0x00132E90), (0x00134C60, 0x00133460), (0x00134CF0, 0x001330E0),
+                      (0x00134D30, 0x00133BF0)))]
 # BL stage-6 rose form (ps2/hooks/bl_enemy.c bl_rose_create / bl_rose_burst_*; research/phase30, phase33): one type-14
 # bullet with every rose, and the rose burst size from the stage-adjusted rank.
 BL_ROSE_PATCHES = [(0x00178F44, 0x0C058C50, "jal", "bl_rose_create"),

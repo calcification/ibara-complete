@@ -159,6 +159,7 @@ void bl_roses_frame(u32 clearing) __attribute__((weak));
 void bl_roses_reset(void) __attribute__((weak));
 
 /* A new game starts with no kill pending (game_start.c, at a game's first update): both persist across games. */
+extern u8 noir_wchg[2] __attribute__((weak));
 void bl_enemy_reset(void)
 {
 	u32 i;
@@ -172,6 +173,8 @@ void bl_enemy_reset(void)
 	s2_fresh = 1u;
 	if (bl_roses_reset)
 		bl_roses_reset();
+	if (&noir_wchg) /* the weapon change's pod hold (bl_player.c) */
+		noir_wchg[0] = noir_wchg[1] = 0;
 }
 
 void bl_boss_cancel_frame(void)
