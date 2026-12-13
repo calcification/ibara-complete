@@ -29,6 +29,19 @@ class StartKeptTest(unittest.TestCase):
         block = mame_to_replay.pad_blocks(rows(spec), kept)
         self.assertFalse(any(cur & 0x2000 for cur, _, _ in block))
 
+    def test_two_players_join_on_the_port_press_that_brought_the_player_in(self):
+        # run 13: player 2 is out (word 0) while player 1 plays; its first Start had no credit (no join), its second
+        # joined (the record comes in on the port's press; its input bytes show Start only a frame later, held), its
+        # third came while it played
+        presses = {10: 3, 20: 3, 40: 3}
+        n = 50
+        r = [dict(frame=i, scene=2, tick=100 + i, in1=bytes(4), port_d=0x7F, port_l=0x7F, select=None,
+                  port_c=0xFF & ~(0x20 if any(k <= i < k + d for k, d in presses.items()) else 0),
+                  in2=bytes((0x80 if any(k < i <= k + d for k, d in presses.items()) else 0, 0, 0x80, 0)))
+             for i in range(n)]
+        states = [(0xDC000000, 0xDC000000 if 20 <= i else 0) for i in range(n)]
+        self.assertEqual(mame_to_replay.joins(r, 1, states), ([20], {20, 21, 22}))
+        self.assertEqual(mame_to_replay.joins(r, 0, states), ([], set()))
 
 if __name__ == "__main__":
     unittest.main()
