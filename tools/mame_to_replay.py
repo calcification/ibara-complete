@@ -326,9 +326,11 @@ def read_gates(path: Path, frames: int):
 
 
 def convert(rows, template: bytes, limit=None, gate_calls=None, textures=None, p2pos=None, frames0=None, players=None,
-            p1start=None, camera0=None, residue=None, noir=False, game_opts=None, side=0, p2start=None):
+            p1start=None, camera0=None, residue=None, noir=False, game_opts=None, side=0, p2start=None, both=False):
+    # both: a two-player game (Noir so far), both players from the start: side 1's ports and words, then side 2's
     kept = start_kept(rows, side)
     blocks = pad_blocks(rows, kept, side)
+    blocks2 = pad_blocks(rows, start_kept(rows, 1), 1) if both else None
     inp = "in2" if side else "in1"
     first = next(i for i in range(1, len(rows)) if rows[i - 1]["scene"] == 2 and rows[i]["scene"] == 2
                  and rows[i]["tick"] != rows[i - 1]["tick"])
@@ -353,13 +355,17 @@ def convert(rows, template: bytes, limit=None, gate_calls=None, textures=None, p
             tex = tex_events.get(u, [])
             if len(tex) > 128:
                 raise ValueError(f"update {u}: {len(tex)} texture events (rpl.c holds 128)")
-        gaps = gap_runs([(0, 0, 0, *blocks[k]) if side else (*blocks[k], 0, 0, 0) for k in range(last + 1, i)])
+        gaps = gap_runs([(*blocks[k], *blocks2[k]) if both else (0, 0, 0, *blocks[k]) if side else (*blocks[k], 0, 0, 0)
+                         for k in range(last + 1, i)])
         check = None
         if u and u % CHECK_EVERY == 0:
             check = (before["score"], before["seed"], before["scene"] << 24 | (before["tick"] & 0xFFFFFF))
         if noir:  # Black Label's four 16-bit words (held, pressed, held on, released), as the PS2's
             w = noir_words(rows[i][inp])  # side 2: player 2's words, on port 1 and in player 2's slot
             f = [0, 0, 0, *blocks[i], 0, 0, 0, 0, 0, *w, w[0]] if side else [*blocks[i], 0, 0, 0, *w, w[0], 0, 0, 0, 0, 0]
+            if both:
+                w2 = noir_words(rows[i]["in2"])
+                f = [*blocks[i], *blocks2[i], *w, w[0], *w2, w2[0]]
         else:
             b = rows[i][inp] if kept[i] else bytes(x & 0x7F for x in rows[i][inp])
             words = [word(b[0]), word(b[1]), word(b[2]), word(b[3]), word(b[0])]
@@ -397,7 +403,8 @@ def convert(rows, template: bytes, limit=None, gate_calls=None, textures=None, p
             print(f"warning: the run's fighter is {fighter}, the template's {tf}: the start state's player record "
                   "is the template's (use --players-from with a Noir replay played with the run's fighter)")
         # the header holds CONFIG > FIGHTER TYPE, relative to the side (the ship word XOR 4 * side: bl_select.c finish)
-        struct.pack_into("<2I", h, H_FIGHTER, *((0, fighter ^ 4) if side else (fighter, 0)))
+        struct.pack_into("<2I", h, H_FIGHTER, *((0, fighter ^ 4) if side else
+                                                (fighter, (start["fighter"][1] & 7) ^ 4) if both else (fighter, 0)))
     struct.pack_into("<I", h, H_START_SIDE, side)
     struct.pack_into("<I", h, H_VERSION, FORMAT)
     struct.pack_into("<I", h, H_LENGTH, len(s.out))
@@ -428,6 +435,11 @@ def convert(rows, template: bytes, limit=None, gate_calls=None, textures=None, p
         struct.pack_into("<I", rec, 0x288, P2_COLOUR)
         h[H_PLAYERS0:H_PLAYERS0 + 0x290] = bytes(0x290)
         h[H_PLAYERS0 + 0x290:H_PLAYERS0 + 0x520] = rec
+    if both and not any(h[H_PLAYERS0 + 0x290:H_PLAYERS0 + 0x520]):  # a one-player template: player 2's record is
+        # player 1's on side 2 (the colour +0x288 as a PS2 recording on side 2 has it), filled in below
+        rec = bytearray(h[H_PLAYERS0:H_PLAYERS0 + 0x290])
+        struct.pack_into("<I", rec, 0x288, P2_COLOUR)
+        h[H_PLAYERS0 + 0x290:H_PLAYERS0 + 0x520] = rec
     if side:  # the arcade's player 2 at the start into the PS2's (below, as player 1's in a side 1 run); player 1's
         # position as the boot left it on the arcade (turrets that switch to the absent player aim at it: format 43)
         if p1start is not None:
@@ -435,33 +447,35 @@ def convert(rows, template: bytes, limit=None, gate_calls=None, textures=None, p
         p1start, base = p2start, H_PLAYERS0 + 0x290
     else:
         base = H_PLAYERS0
-    if p1start is not None:  # the arcade's player 1 at the start (mame_rows.lua p1start): its entry counters +0x08 /
-        # +0x0C (9 / 0 on the arcade, 5 / 2 in a PS2 recording: the player record parted for updates 1..7 of run 4),
-        # its position and its history
-        # and its speed +0x18 / +0x1C (per ship word, side * 4 + type: side 2's are slower, 0x28000 for type D
-        # against side 1's 0x38000, run 6)
-        # and its ship word +0x04 (side * 4 + type, the same on both machines; the type A and type D templates'
-        # records differ only there and in fields written here, so any template serves any type: run 7, type C)
-        # (Noir: the fighter words above set the ship; Black Label's +0x04 is not copied)
-        for off in ((() if noir else (0x04,)) + (0x08, 0x0C, 0x10, 0x14, 0x18, 0x1C, *range(0x22C, 0x24C, 4))):
-            struct.pack_into("<I", h, base + off, p1start[off // 4])
-        if noir:  # the start state's ship word: absolute, ship * 4 + type (bl_select.c finish; the template's own
-            # may be another ship's: a side 2 template recorded before the fix holds 7 for straight type D)
-            struct.pack_into("<I", h, base + 0x04, start["fighter"][side] & 7)
-        # the shot level, bomb stock and pieces (+0x254..+0x257, the PS2's +0x25B..+0x25E): the arcade's join clears
-        # them and adds 20 pieces only with its attract flag 0x0C21CA15 set (run 1 was coined in the demo and starts
-        # with 20, run 4 with none); a PS2 recording's set-up always added 20 (format 54)
-        if not noir:
-            h[base + 0x25B:base + 0x25F] = p1start[0x254 // 4].to_bytes(4, "big")
-        else:  # Black Label keeps them at the PS2's own offsets (+0x25B shot, +0x25D bombs, +0x25E pieces): a game
-            # starts with one bomb and no pieces (format 1009; the template's 20 pieces made run 1's first bomb 31, not 40)
-            rec = b"".join(w.to_bytes(4, "big") for w in p1start)
-            h[base + 0x25B:base + 0x25F] = rec[0x25B:0x25F]
-            # its lives (+0x25A on both) and next extend score (BL +0x294, the PS2's +0x284): the template's PS2
-            # recording set up 1,000,000 (Arcade's EXTEND), so run 1 had an extend Black Label (10,000,000) never
-            # gave, and two lives at its second death (update 16498) where BL had none
-            h[base + 0x25A] = rec[0x25A]
-            struct.pack_into("<I", h, base + 0x284, p1start[0x294 // 4])
+    for base, p1start, side_ in (((H_PLAYERS0, p1start, 0), (H_PLAYERS0 + 0x290, p2start, 1)) if both
+                                 else ((base, p1start, side),)):
+      if p1start is not None:  # the arcade's player at the start (mame_rows.lua p1start, p2start): its entry counters +0x08 /
+          # +0x0C (9 / 0 on the arcade, 5 / 2 in a PS2 recording: the player record parted for updates 1..7 of run 4),
+          # its position and its history
+          # and its speed +0x18 / +0x1C (per ship word, side * 4 + type: side 2's are slower, 0x28000 for type D
+          # against side 1's 0x38000, run 6)
+          # and its ship word +0x04 (side * 4 + type, the same on both machines; the type A and type D templates'
+          # records differ only there and in fields written here, so any template serves any type: run 7, type C)
+          # (Noir: the fighter words above set the ship; Black Label's +0x04 is not copied)
+          for off in ((() if noir else (0x04,)) + (0x08, 0x0C, 0x10, 0x14, 0x18, 0x1C, *range(0x22C, 0x24C, 4))):
+              struct.pack_into("<I", h, base + off, p1start[off // 4])
+          if noir:  # the start state's ship word: absolute, ship * 4 + type (bl_select.c finish; the template's own
+              # may be another ship's: a side 2 template recorded before the fix holds 7 for straight type D)
+              struct.pack_into("<I", h, base + 0x04, start["fighter"][side_] & 7)
+          # the shot level, bomb stock and pieces (+0x254..+0x257, the PS2's +0x25B..+0x25E): the arcade's join clears
+          # them and adds 20 pieces only with its attract flag 0x0C21CA15 set (run 1 was coined in the demo and starts
+          # with 20, run 4 with none); a PS2 recording's set-up always added 20 (format 54)
+          if not noir:
+              h[base + 0x25B:base + 0x25F] = p1start[0x254 // 4].to_bytes(4, "big")
+          else:  # Black Label keeps them at the PS2's own offsets (+0x25B shot, +0x25D bombs, +0x25E pieces): a game
+              # starts with one bomb and no pieces (format 1009; the template's 20 pieces made run 1's first bomb 31, not 40)
+              rec = b"".join(w.to_bytes(4, "big") for w in p1start)
+              h[base + 0x25B:base + 0x25F] = rec[0x25B:0x25F]
+              # its lives (+0x25A on both) and next extend score (BL +0x294, the PS2's +0x284): the template's PS2
+              # recording set up 1,000,000 (Arcade's EXTEND), so run 1 had an extend Black Label (10,000,000) never
+              # gave, and two lives at its second death (update 16498) where BL had none
+              h[base + 0x25A] = rec[0x25A]
+              struct.pack_into("<I", h, base + 0x284, p1start[0x294 // 4])
     if camera0 is not None:  # the arcade's camera at the start (mame_rows.lua camera0): ground enemies sit against it
         struct.pack_into("<I", h, H_CAMERA0, camera0)
     if residue is not None:  # format 53: the run's own start residue (a coin after the attract demo leaves the
@@ -476,7 +490,7 @@ def convert(rows, template: bytes, limit=None, gate_calls=None, textures=None, p
         struct.pack_into("<I", h, H_RESIDUE_SET, 1)
         h[H_RESIDUE0:H_RESIDUE0 + RESIDUE_SIZE] = residue
         p2pos = struct.unpack_from(">2I", residue, 544)
-    if p2pos is not None and not side:  # format 43: the boot's P2 position, which turrets that switch to P2 aim at
+    if p2pos is not None and not side and not both:  # format 43: the boot's P2 position, which turrets that switch to P2 aim at
         struct.pack_into("<2I", h, P2_POS, *p2pos)
     data = bytes(h) + bytes(s.out)
     data = data[:4] + struct.pack("<I", adler(data[8:])) + data[8:]
@@ -596,8 +610,9 @@ def main() -> int:
                     "copy (a run coined before the attract's first demo; format 43)")
     ap.add_argument("--game-opts", type=int, help="the replay's GAME SETTING bits (1 GAME LOGIC, 2 RANK, 4 SLOWDOWN "
                     "ARCADE, 8 the arcade's load timing; default 15, Noir 13)")
-    ap.add_argument("--side", type=int, choices=(1, 2), help="the side the run was played on (default: from "
-                    "--arcade-start's start records, else 2 when only player 2 scored)")
+    ap.add_argument("--side", type=int, choices=(1, 2, 3), help="the side the run was played on, 3 for both players "
+                    "from the start (Noir; default: from --arcade-start's start records, else 2 when only player 2 "
+                    "scored, 3 when both did)")
     a = ap.parse_args()
     noir = run_set(a.run) == "ibarablk"
     if noir:
@@ -665,20 +680,27 @@ def main() -> int:
             print("--arcade-start: no '# residue' line; the start residue is the boot copy's")
         else:
             print("start residue: the run's own")
+    both = False
     if a.side:
-        side = a.side - 1
+        side, both = (0, True) if a.side == 3 else (a.side - 1, False)
     elif p2start is not None:
         side = int(not p1start[0] & 0x80000000 and bool(p2start[0] & 0x80000000))
+        both = bool(p1start[0] & p2start[0] & 0x80000000)
     else:
         side = int(rows[-1]["score"] == 0 and rows[-1]["score2"] > 0)
+        both = max(r["score"] for r in rows) > 0 and max(r["score2"] for r in rows) > 0
+    if both and not noir:
+        raise SystemExit("a two-player run converts only from Black Label (Noir) so far")
+    if both and a.arcade_start and p2start is None:
+        raise SystemExit("--arcade-start: a two-player run needs the '# p2start' line (run mame_rows.lua again)")
     if side and a.arcade_start and p2start is None:
         raise SystemExit("--arcade-start: a side 2 run needs the '# p2start' line (run mame_rows.lua again)")
     st = p2start if side else p1start
     if st is not None:
         print(f"player {side + 1} starts at ({st[4] / 65536:.2f}, {st[5] / 65536:.2f}) (arcade)")
-    print(f"side {side + 1}")
+    print("both players" if both else f"side {side + 1}")
     data, info = convert(rows, c.read(cl, size), a.updates, gate_calls, textures, p2pos, a.frames0, players, p1start,
-                         camera0, residue, noir, a.game_opts, side, p2start)
+                         camera0, residue, noir, a.game_opts, side, p2start, both)
     write_file(card, c, target[1], target[2], "REPLAY.DAT", data)
     icon = files.get(target[0] + "/icon.sys")
     if icon:  # the browser title: the template's would name its own run
