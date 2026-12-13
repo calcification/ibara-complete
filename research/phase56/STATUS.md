@@ -784,6 +784,37 @@ Run 11 (also EXTENDED, side 1; it ends at a game over in Stage 5) at format 1020
 column matches at all 45,420 common updates through its game over (the PS2 plays 45,421 of 45,675; the rest are the
 arcade's title ticks after it).
 
+## Run 13: two players (converter: joins in play; first split at update 14,000, 2026-12-13)
+
+Run 13 (the user's MAME run, 25,617 frames, NORMAL, Stages 1-2) is a two-player game: player 2 starts it (a coin in
+the second slot, 0x08, counted nothing, so player 1's Start at 5,645 had no credit); player 1 joins in Stage 1 at
+frame 6,182 after a coin; player 2 runs out at 11,233, presses Start twice with no credit, continues at 12,319 after
+two coins, and is out for good at 15,643; player 1's game over ends the log. No held screen marks these joins, so
+`tools/mame_players.lua` (a fourth arcade pass in run_pipeline.py) logs each player's record word per frame
+(0xDC000000 playing, 0xE0000000 dying, 0xA0000000 respawning, 0 out), and `tools/mame_to_replay.py` with
+`--players` writes a two-player replay: both pads and both input words per update, the start state with each player in
+play at Stage 1 (here player 2; player 1's record zero but for its boot position), START_SIDE and the mode from the
+player in play at the start.
+
+The arcade's join (0x0C05AFF0) reads Start from the port on the frame the record comes in; the player's input bytes
+show Start only from the next frame, held and never pressed. The PS2's join (0x0012C5C8: a side whose record word is 0
+with Start in its pressed word +0x24E) never saw it, so the first conversion's player 1 never joined (split at 273).
+The converter now gives an in-play join the port's press, as a PS2 recording would: Start in the pad block while the
+port holds it, held and pressed in the input words of the update that holds the press (`joins`). A press the arcade
+took nothing for (no credit) is left out. With that, both joins play on the PS2, and every row column matches to
+update 13,999 (the players pool differs only at the continue's update, 6,410).
+
+At update 14,000 the PS2 turns one bullet into a rose (+100 to player 1's score) that the arcade leaves flying: the
+PS2 has a player 1 0x50 shot of type 9 (16 updates, from the ship's position) the arcade did not fire, and the
+cancel comes from it. Type 9 shots are common in the run and both machines fire most of them alike; five do not
+match (1,941 and 9,313 arcade only; 3,409, 11,433 and 13,985 PS2 only). Runs 11 and 12 (one player) have none that
+differ. The shot at 13,985 starts from a kind 0x10, type 8 record in the items pool's top slots (slot 258, live on
+the PS2 only through 13,015..14,439, 24 px right of and 16 px below the ship). That record is made by an enemy's death
+(the PS2's 0x001941F0, subtype 8: 0x001301A0(8, x + 4.0, y, the enemy's layer +0xB0), the arcade's 0x0C06CE70), when
+the enemy's background layer (0x00470A40 + layer * 0x54; arcade 0x0C26CAE0 + layer * 76) has flag 0x10. The enemies
+pool matches throughout, so the open question is why the arcade made no record at that kill: the layer's flag, or the
+kill itself. Next: dump both machines at update 13,015.
+
 ## Noir session (branch `claude/kind-darwin-wx2mu8`, 2026-12-08): Black Label runs
 
 The second session's work: Noir against MAME's Black Label (`ibarablk`), the same method. Everything is in
