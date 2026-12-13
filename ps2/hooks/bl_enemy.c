@@ -225,6 +225,10 @@ void bl_boss_cancel_frame(void)
 	}
 	if (!core)
 		s2_fresh = 1u;
+#ifdef BL_BCLOG /* TEST BUILDS ONLY: bc_left after the scan, for ticks BL_BCLOG .. +1023 (u8 at 0x01FD0000 + tick - BL_BCLOG) */
+	if (EE_RAM(u32, 0x00338EA0u) - (u32)BL_BCLOG < 1024u)
+		EE_RAM(u8, 0x01FD0000u + EE_RAM(u32, 0x00338EA0u) - (u32)BL_BCLOG) = (u8)bc_left;
+#endif
 #ifdef ROSE_POPUP_TEST /* TEST BUILDS ONLY: a clear every 300 stage 1 ticks from 1200, for the popup check */
 	{
 		static u32 test_tick;
@@ -245,6 +249,10 @@ void bl_boss_cancel_frame(void)
 static void bl_cancel_apply(void)
 {
 	u32 i;
+#ifdef BL_BCLOG /* bc_left after this frame's decrement (u8 at 0x01FD0400 + tick - BL_BCLOG) */
+	if (EE_RAM(u32, 0x00338EA0u) - (u32)BL_BCLOG < 1024u)
+		EE_RAM(u8, 0x01FD0400u + EE_RAM(u32, 0x00338EA0u) - (u32)BL_BCLOG) = (u8)(bc_left ? bc_left - 1u : 0u);
+#endif
 	if (bl_roses_frame) { /* Black Label: each cleared bullet root becomes a small rose */
 		const u32 clearing = bc_left != 0u;
 		bc_left -= clearing;
