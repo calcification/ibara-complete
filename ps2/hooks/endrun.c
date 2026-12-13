@@ -16,7 +16,11 @@
  * playback) Black Label's ranking with the name entry, then the table is saved (settings_save_scores, the "saving"
  * dialog meanwhile), then the replay prompt. In the attract loop the ranking screens take turns: retail's table
  * (Arcade, its first page), retail's Arrange page (page 3, set once retail's set-up has run), and NOIR MODE's
- * (when the executable has a NOIR MODE row and the card's table has been read, at the first Mode Select). */
+ * (when the executable has a NOIR MODE row and the card's table has been read, at the first Mode Select).
+ *
+ * RANKING in ARCADE MODE's and ARRANGE MODE's menus (replaymenu.c) shows the same retail screen as the attract loop
+ * does (state 8 with the attract flag, which makes it a view: no name entry), on Arcade's pages (difficulty 0-2,
+ * Left / Right) or Arrange's (page 3), until Circle or Cross; then the frontend again, at that menu's RANKING row. */
 #include "ibara_ps2.h"
 
 #define MAIN_STATE 0x00338B08u
@@ -197,6 +201,58 @@ static u32 pressed(void)
 	return GAME_CALL2(PAD_PRESSED, 0, 0) | GAME_CALL2(PAD_PRESSED, 1, 0);
 }
 
+/* ---- RANKING from a mode menu (replaymenu.c) ---- */
+#define ST8_TIMER  0x00338EA8u /* $gp-28232: the view's frames left on a page (300; under 270 Start ends it) */
+#define ST8_ENTRY  0x00338EA4u /* $gp-28236: the name entry's timer (0 in a view) */
+#define FRONT_STATE 0x00338F58u
+#define FRONT_ROW  0x0033948Cu
+enum { MR_OFF, MR_VIEW, MR_CLOSE };
+static u32 mr_phase, mr_page;
+static u8 mr_attract;
+
+/* replaymenu.c, in the frontend: run state 8 as the attract loop's view of one mode's tables */
+void endrun_menu_rank(u32 page)
+{
+	mr_phase = MR_VIEW;
+	mr_page = page;
+	mr_attract = EE_RAM(u8, ATTRACT);
+	EE_RAM(u8, ATTRACT) = 1;
+	EE_RAM(u32, ST8_SUB) = 0;
+	EE_RAM(u32, MAIN_STATE) = 8u;
+}
+
+static u32 menu_rank_step(void)
+{
+	if (mr_phase == MR_VIEW && EE_RAM(u32, ST8_SUB) == 2u) { /* the table is up (set-up and fade-in done) */
+		const u32 b = pressed();
+		if (b & B_OK) {
+			GAME_CALL2(0x001370E0u, 76, 40);
+			EE_RAM(u32, ST8_SUB) = 3u; /* the view's own way out: sound off, fade */
+			mr_phase = MR_CLOSE;
+		} else if (mr_page < 3u && b & (B_LEFT | B_RIGHT)) {
+			mr_page = (mr_page + (b & B_RIGHT ? 1u : 2u)) % 3u;
+			GAME_CALL2(0x001370E0u, 99, 28);
+		}
+	}
+	if (EE_RAM(u32, ST8_SUB) != 0u) /* the set-up starts on page 0 */
+		EE_RAM(u32, ST8_PAGE) = mr_page;
+	EE_RAM(u32, ST8_TIMER) = 300u; /* no time out, and Start does not end it */
+	EE_RAM(u32, ST8_ENTRY) = 0;
+	if (GAME_CALL0(STATE8)) {
+		if (EE_RAM(u32, ST8_SUB) != 0u)
+			EE_RAM(u32, ST8_PAGE) = mr_page; /* its own page step (a button, read in the call): undone */
+		return 1;
+	}
+	/* over: the frontend from its start (as the title enters it), which comes back to Mode Select; replaymenu.c
+	 * then opens the menu at RANKING */
+	mr_phase = MR_OFF;
+	EE_RAM(u8, ATTRACT) = mr_attract;
+	EE_RAM(u32, MAIN_STATE) = 9u;
+	EE_RAM(u32, FRONT_STATE) = 0;
+	EE_RAM(u32, FRONT_ROW) = 0xFFFFFFFFu;
+	return 1; /* keep: the state machine leaves state 9 as set */
+}
+
 /* kuro_frame, every frame: a new attract ranking picks its turn again (retail's ends without telling us when Start
  * cuts it short) */
 void endrun_frame(void)
@@ -238,6 +294,8 @@ static u32 attract_ranking(void)
 /* replaces `jal 0x0013D580` at 0x00113610: nonzero keeps state 8 */
 u32 endrun_state8(void)
 {
+	if (mr_phase != MR_OFF)
+		return menu_rank_step();
 	if (phase == P_OFF) {
 		if (EE_RAM(u8, ATTRACT) && !kuro_on)
 			return attract_ranking();
