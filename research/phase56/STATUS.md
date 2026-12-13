@@ -767,7 +767,18 @@ mame_rows.lua POOLS_DUMP and RPL_XTRACE_POOLS_AT 76,978..76,980 and 77,214). Slo
 running: the script pointer +0x18 and counter +0x0C step every update and the position +0x24/+0x28 moves by the
 velocity +0x2C/+0x30. On the PS2 they stand still from the first update of scene 8 (+0x18, +0x0C, +0x24/+0x28, +0x50
 unchanged), and by 77,214 they are elsewhere. The player's y parts at 77,215 and the seed at 77,222. In a NORMAL game
-the ending follows Stage 6, so this path never ran. Next: why the PS2 stops updating these records at the scene change.
+the ending follows Stage 6, so this path never ran.
+
+The cause: every RNG ARCADE rule, SLOWDOWN ARCADE and the arcade background counts were gated on scenes 2-7, so all
+of them switched off when loop 2 began. The parts' y +0x28 is negative, and the port's window test in handler 0x0C
+(0x0018D3D4, which RNG ARCADE removes in scenes 2-7: format 26) came back and skipped them. Format 1020
+(`ps2/hooks/arcade_scene.h`): with DIFFICULTY 2, scenes 8-13 play as Stages 1-6 under every arcade rule; the slowdown
+origin key keeps a loop-2 bit so Stage 6's texture stream starts again in loop 2.
+
+Run 12 at format 1020 (`$S/run12e`): played 83,850 of 83,850 to its end, and every row column (seed, scene, tick, x,
+y, score, enemies, bullets, types, rank, scroll) matches at all 83,849 common updates, through both loops. Pools:
+shots, enemies, bullets, effects the same throughout; players differ only at the 7 continues as before; items show the
+known stretches (from 2,554).
 
 ## Noir session (branch `claude/kind-darwin-wx2mu8`, 2026-12-08): Black Label runs
 
