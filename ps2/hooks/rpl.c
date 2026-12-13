@@ -1516,7 +1516,11 @@ void rpl_update(void)
 	if (play_left)
 		decode();
 	else
+#ifdef RPL_TEST_PLAY_ON /* TEST: the game plays on live past the recording's end (to watch a run's ending) */
+		cur = RPL_OFF;
+#else
 		exit_to_menu(); /* the recording is over */
+#endif
 }
 
 /* Loader gates (research/phase47/LOADER_GATES.md). The disc and texture loaders run beside the game, so how many updates
