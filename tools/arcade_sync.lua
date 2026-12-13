@@ -71,6 +71,9 @@ local MAXUPD = tonumber(os.getenv("MAXUPD") or "1e9")
 local COIN_AT = tonumber(os.getenv("COIN_AT") or "2400")  -- the refresh of the coin (test: a longer attract first)
 local CLEAR_FREE = os.getenv("CLEAR_FREE") == "1"
 local CLEAR_P2 = os.getenv("CLEAR_P2") == "1"
+-- START_STICK=up|down: hold that direction over the game's Start press, as the arcade picks its mode (Up+Start HARDER,
+-- Down+Start EXTENDED; tools/mame_to_replay.py reads it from the run's log). Default: neither (NORMAL).
+local START_STICK = ({up = 0x01, down = 0x02})[os.getenv("START_STICK") or ""] or 0
 -- INVINCIBLE=1 (training runs for the slowdown cost model, research/phase51): keep P1 invincible (+0x269 = 240 every
 -- update, as research/phase22/cv1000_stage6.lua does) so a run that has drifted from the PS2 game keeps going, keep
 -- feeding through the scenes between stages, and number updates by counting tick changes (the gameplay tick restarts
@@ -463,6 +466,11 @@ frame = function()
     local a, b = input_at(0)
     set_word(start_side, (start_side == 1 and a or b) & 0x70 & ({0, 0x10, 0x20, 0x30})[(cfg.ship[start_side] & 3) + 1])
     if both then set_word(other, (other == 1 and a or b) & 0x70 & ({0, 0x10, 0x20, 0x30})[(cfg.ship[other] & 3) + 1]) end
+  end
+  if START_STICK ~= 0 and not BL and refresh >= COIN_AT + 56 and refresh < COIN_AT + 72 then
+    pad[start_side][START_STICK]:set_value(1)  -- the mode, held over the Start press (after the ship's buttons)
+  elseif START_STICK ~= 0 and not BL and refresh == COIN_AT + 72 then
+    pad[start_side][START_STICK]:clear_value()
   end
   if refresh == COIN_AT + 60 then START[start_side]:set_value(1); held[start_side] = held[start_side] | 0x200
   elseif refresh == COIN_AT + 68 then START[start_side]:clear_value(); held[start_side] = held[start_side] & ~0x200 end

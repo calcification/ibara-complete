@@ -784,7 +784,7 @@ Run 11 (also EXTENDED, side 1; it ends at a game over in Stage 5) at format 1020
 column matches at all 45,420 common updates through its game over (the PS2 plays 45,421 of 45,675; the rest are the
 arcade's title ticks after it).
 
-## Run 13: two players (converter: joins in play; first split at update 14,000, 2026-12-13)
+## Run 13: two players (converter: joins in play; format 1024: a join's bomb pieces; plays to its end, 2026-12-13)
 
 Run 13 (the user's MAME run, 25,617 frames, NORMAL, Stages 1-2) is a two-player game: player 2 starts it (a coin in
 the second slot, 0x08, counted nothing, so player 1's Start at 5,645 had no credit); player 1 joins in Stage 1 at
@@ -814,6 +814,25 @@ the PS2 only through 13,015..14,439, 24 px right of and 16 px below the ship). T
 the enemy's background layer (0x00470A40 + layer * 0x54; arcade 0x0C26CAE0 + layer * 76) has flag 0x10. The enemies
 pool matches throughout, so the open question is why the arcade made no record at that kill: the layer's flag, or the
 kill itself. Next: dump both machines at update 13,015.
+
+**Cause and fix (format 1024).** That reading was wrong: the 13,015..14,439 items stretch is only the top slots' known
++0x34 difference, and the record at slot 258 is new at 13,985, the update of the shot. Both come from a bomb piece:
+player 1 picks up its 40th (the pickup 0x0012F400: below 39 a piece adds one; at 40 a bomb, pieces back to 0, the
+flash 0x00130040 and the type-9 shot, or with 4 bombs held pieces stay at 40). The two machines held different
+counts: the arcade 4 bombs and 19 pieces, the PS2 3 bombs and 39, i.e. the PS2 was 20 pieces short. A per-frame log
+of +0x254..+0x257 on the arcade (shot level, -, bombs, pieces) shows where: player 1 joins at frame 6,182 with 20
+pieces. The arcade's join 0x0C05AFF0 clears the four bytes and then, on every path of its switch on +0x24C, calls the
+spawn 0x0C05B260, which adds 20 (40 make a bomb; at 4 bombs it stops at 40). The PS2's set-up adds the same 20, but
+format 55's join_pieces took them back at a player's first spawn, and a join in play is a first spawn. All five
+unmatched type-9 shots are that 20: the arcade's 40th piece at 1,941 and 9,313, the PS2's at 3,409, 11,433 and 13,985.
+join_pieces now leaves the 20 when the other player is in play (its record word nonzero); a game's start and a
+one-player game are unchanged. (Runs 12 and 13 show the arcade's game start keeping 20 as well, through the start
+record the converter copies; why run 4's start had 0 is not settled.)
+
+Run 13 at format 1024: every row column matches at all 17,582 updates the arcade played (to player 1's game over;
+the card's last 27 updates are the countdown after it, as with run 11). Pools: players differ only at 273 and 6,410
+(the join's and the continue's update history), items only in the known top-slot stretches, everything else the same
+throughout.
 
 ## Noir session (branch `claude/kind-darwin-wx2mu8`, 2026-12-08): Black Label runs
 

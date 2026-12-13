@@ -1037,7 +1037,10 @@ void spawn_stage(s32 player)
  * a bomb on the PS2 and none on the arcade. The set-up's call (0x0012D88C) goes through join_pieces, which with GAME
  * LOGIC ARCADE and BOMB STOCK 1 takes the 20 back from a player's first spawn of the game (format 55; format 54 took them
  * from every set-up, a continue's too) (the spawn count
- * +0x27C still 0; the set-up raises it after). The PS2-only settings 0 and 2..5 stay as they were. In Noir a set-up
+ * +0x27C still 0; the set-up raises it after), and only while the other player is out (record word 0): a join while
+ * the other plays keeps its 20, as the arcade's join (0x0C05AFF0) runs the spawn 0x0C05B260 that adds them on every path
+ * (run 13: player 1 joined in Stage 1 with 20 on the arcade and 0 on the PS2, so the 40th piece made a bomb on one
+ * machine and not the other five times; format 1024). The PS2-only settings 0 and 2..5 stay as they were. In Noir a set-up
  * also sets rank ($gp-0x6E3C) to the cap ($gp-0x6E44), as BL's respawn 0C06D170 does for a join or continue: the
  * PS2's death path writes it only when a life is left (run 1 update 27,894, a continue: BL 0xAC9EFF -> 0xFFFFFF;
  * format 1017). */
@@ -1049,8 +1052,9 @@ void join_pieces(s32 player)
 {
 	const u32 rec = PLAYERS + (u32)(player & 1) * PLAYER_SIZE;
 	const u8 first = !EE_RAM(u8, rec + 0x27Cu);
+	const u8 other = EE_RAM(u32, PLAYERS + (u32)((player ^ 1) & 1) * PLAYER_SIZE) != 0u;
 	((void (*)(s32))0x0012D520u)(player);
-	if (first && arcade_rules() &&
+	if (first && !other && arcade_rules() &&
 	    EE_RAM(u8, BOMB_STOCK_SET) == 1u && !EE_RAM(u8, rec + 0x25Du) && EE_RAM(u8, rec + 0x25Eu) == 20u)
 		EE_RAM(u8, rec + 0x25Eu) = 0;
 	if (kuro_on) /* Black Label's join and continue run its respawn 0C06D170, which sets rank to the cap */
