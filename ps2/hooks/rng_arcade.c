@@ -38,6 +38,7 @@
  * frame, only when it holds the other value, and the caches are flushed when it changes.
  * Leaf code: temporaries only (built with the s-registers fixed). */
 #include "ibara_ps2.h"
+#include "arcade_scene.h"
 
 #define ARRANGE 0x00338F44u
 #define ATTRACT 0x00338E7Cu
@@ -1376,7 +1377,7 @@ void rng_arcade_frame(void)
 #endif
 	}
 #endif
-	const u32 on = arcade_rules() && !EE_RAM(u8, ATTRACT) && scene >= 2u && scene <= 7u;
+	const u32 on = arcade_rules() && !EE_RAM(u8, ATTRACT) && arcade_stage_scene(scene); /* Extended loop 2 too (1020) */
 	const u32 arcade = 0x08000000u | (((u32)rng_arcade_draw >> 2) & 0x03FFFFFFu); /* j (the delay slot's lui v0 is
 										      * overwritten by the draw) */
 	const u32 bound = 0x0C000000u | (((u32)rng_arcade_bound_entry >> 2) & 0x03FFFFFFu);
