@@ -343,8 +343,10 @@ def convert(rows, template: bytes, limit=None, gate_calls=None, textures=None, p
     first = next(i for i in range(1, len(rows)) if rows[i - 1]["scene"] == 2 and rows[i]["scene"] == 2
                  and rows[i]["tick"] != rows[i - 1]["tick"])
     start = rows[first - 1]  # the state at the start of the first Stage 1 update
-    updates = [i for i in range(first, len(rows)) if rows[i]["tick"] != rows[i - 1]["tick"]]
-    nxt = updates[1:] + [len(rows)]  # before the limit: a cut run's last update owns only its own frames
+    # the play ends where the game goes back to the attract (scene 0 or 1): a log kept running past game over
+    stop = next((i for i in range(first, len(rows)) if rows[i]["scene"] < 2), len(rows))
+    updates = [i for i in range(first, stop) if rows[i]["tick"] != rows[i - 1]["tick"]]
+    nxt = updates[1:] + [stop]  # before the limit: a cut run's last update owns only its own frames
     if limit:
         updates = updates[:limit]
     tex_events = None if textures is None else texture_events(textures, updates)
