@@ -826,7 +826,12 @@ static __attribute__((optimize("Os"))) u32 valid_replay(u32 size)
 	const struct rpl_head *h = HEAD;
 	const u32 header = sizeof(*h);
 
-	return size >= header && h->magic == RPL_MAGIC && h->head_size == header && h->version == RPL_FORMAT &&
+	return size >= header && h->magic == RPL_MAGIC && h->head_size == header &&
+#ifdef RPL_TEST_ALSO_FORMAT /* TEST BUILDS ONLY: also play an older format's replay under these rules (lockstep checks) */
+	       (h->version == RPL_FORMAT || h->version == RPL_TEST_ALSO_FORMAT) &&
+#else
+	       h->version == RPL_FORMAT &&
+#endif
 	       (h->mode & ~0x100u) < 3u &&
 	       h->length == size - header &&
 	       h->target_cursor < TARGET_COUNT &&
