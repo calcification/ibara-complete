@@ -946,7 +946,7 @@ HOOKS["kuro"] = {
     # run from low RAM (OVL_BASE, boot_ovl.S): the Noir-only code and the select screen's tables (research/noir)
     "overlay_sources": ["bl_select_data.c", "bl_select.c", "bl_tex.c", "bl_rankbar.c", "bl_hud.c", "bl_boss_roses.c", "bl_enemy.c"],
     "sources": ["video.c", "options.c", "kuro.c", "xtc.c", "spawnlog.c", "bl_enemy.c", "bl_boss_roses.c", "bl_player.c",
-                "bl_ship.c", "bl_tex.c", "bl_rankbar.c", "bl_select.c", "bl_select_data.c", "bl_glow_data.c", "game_start.c", "rpl.c", "mcfile.c", "endrun.c", "replaymenu.c", "auto_bomb.c", "boss_health.c", "settings.c", "practice_loadout.c", "game_options.c", "rank_arcade.c", "rng_arcade.c",
+                "bl_ship.c", "bl_tex.c", "bl_rankbar.c", "bl_select.c", "bl_select_data.c", "bl_glow_data.c", "game_start.c", "rpl.c", "mcfile.c", "endrun.c", "replaymenu.c", "auto_bomb.c", "boss_health.c", "clock.c", "settings.c", "practice_loadout.c", "game_options.c", "rank_arcade.c", "rng_arcade.c",
                 "arcade_slowdown.c", "arcade_cost.c", "arcade_ship.c", "bl_title.c", "bl_rank.c", "bl_hud.c"],
     # SLOWDOWN_ARCADE: OPTION > GAME SETTING > SLOWDOWN ARCADE holds updates as the original arcade does (research/phase51)
     "defines": ["KURO_PRESENTATION", "CONFIG_ROWS", "AUTO_BOMB_CONFIG", "HEALTH_BARS_CONFIG", "SLOWDOWN_ARCADE"],
@@ -971,6 +971,9 @@ HOOKS["kuro"] = {
         # the join's (a continue or a join; its FIGHTER TYPE load runs in the delay slot, unused)
         (0x001CE70C, 0x8CA50000, "jal", "arcade_ship_start_entry"),
         (0x0012C5FC, 0x02E21021, "jal", "arcade_ship_join_entry"),
+        # the game's clock reader (Stage 6's garden clock, the ranking's date) in the console's local time (clock.c)
+        (0x0010C530, 0x27BDFFC0, "j", "clock_read"),
+        (0x0010C534, 0xFFBF0010, "raw", 0x00000000),
         (0x0012A8E4, 0x0C04E5D4, "jal", "auto_bomb_entry"),
         (0x0012AB7C, 0x0C04E5D4, "jal", "auto_bomb_entry"),
         # the Black Label title (bl_title.c): the attract title's pick (rand(100), its branch) and the layers' draws (texts, objects)

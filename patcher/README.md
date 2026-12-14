@@ -69,6 +69,10 @@ deleted if it doesn't match. Keep it to yourself: it contains the game.
   Arcade and Noir show boss core HP from the boss introduction during games and Practice when enabled.
   Stage 2 includes the boss's breakable armor. The display uses Arrange's original HUD sprites and gives
   the Stage 6 rose core a fresh bar.
+* **Stage 6 clock.** The garden clock shows the console's time in its own time zone, as the arcade's shows the
+  board's clock. A PS2 keeps Japan time, and the retail game showed that (or, on consoles whose clock reports a
+  status, whatever was in memory). The time zone and daylight saving come from the console's System Configuration;
+  in PCSX2, from its BIOS settings. The ranking's name-entry date and the replay folders' dates use the same time.
 * **AUTO BOMB.** A hit can use a full bomb to save the ship. It spends that bomb and any fragments toward the next
   one, and keeps the remaining full bombs (all three modes). Fragments alone never trigger it. Protection follows the normal bomb's active object. The added CONFIG settings
   are saved when you leave CONFIG, during the same menu exit as stock settings. The added settings save appears
