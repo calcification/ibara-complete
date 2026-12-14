@@ -84,6 +84,8 @@ VIDEO_SITES = {VIDEO_SITE} | {a for a, _o, _e in VIDEO_APPLY_SITES}
 # the launcher and KURO (KURO is a copy of the retail executable). (address, original, kind, target[, addend]):
 # kind word/jal/j/hi/lo takes a symbol of our image or a number; raw is a plain new word.
 RANK_OPTION_PATCHES = [
+    # the RANK gauge's drawn row: 16 lower while a player is in play on its half (options.c gauge_row)
+    (0x00129430, 0x25820004, "jal", "gauge_row"),
     # label table 0x002A9220: row 6 RANK GAUGE, rows 7-9 FIGHTER TYPE, KEY CONFIG, EXIT (slot 9 was spare)
     (0x002A9238, 0x00301CC0, "word", "rank_label"),
     (0x002A923C, 0x00301CE0, "word", 0x00301CC0),

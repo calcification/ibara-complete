@@ -698,3 +698,29 @@ __asm__(
 	"	nop\n"
 	".size arr_rules_entry, . - arr_rules_entry\n"
 	".set pop\n");
+
+/* The RANK gauge (0x00129360) is drawn on the half of the HUD away from the side in $gp-27976 (the side that started:
+ * Arrange, Arcade practice; 0 in Arcade with RANK GAUGE ON), at the row the HUD's stock icons also follow ($gp-29088:
+ * game x 290, 274 while a boss gauge is up). A player in play on that half has their stock icons under it: then the
+ * gauge alone is drawn 16 lower. Replaces `addiu v0, t4, 4` (t4 = that row) at 0x00129430, the gauge's draw and
+ * fade row; the delay slot is the routine's own. Only v0 and $at change. */
+__asm__(
+	".set push\n.set noreorder\n.set noat\n"
+	".globl gauge_row\n"
+	".type gauge_row, @function\n"
+	"gauge_row:\n"
+	"	lw	$1, -27976($28)\n"
+	"	andi	$1, $1, 1\n"
+	"	addiu	$2, $12, 4\n"
+	"	bnez	$1, 1f\n"            /* side 1 started: the gauge is on player 1's half */
+	"	lui	$1, 0x0045\n"
+	"	b	2f\n"
+	"	lw	$1, -14832($1)\n"    /* player 2's record (0x0044C380 + 0x290) */
+	"1:	lw	$1, -15488($1)\n"    /* player 1's record (0x0044C380) */
+	"2:	beqz	$1, 3f\n"
+	"	nop\n"
+	"	addiu	$2, $2, -16\n"
+	"3:	jr	$31\n"
+	"	nop\n"
+	".size gauge_row, . - gauge_row\n"
+	".set pop\n");
