@@ -39,3 +39,29 @@ to both systems equally and is not counted here.
 
 The PS2 port does not add internal frames compared with MAME's model. Reducing below 3 would make it faster than
 MAME's arcade model; whether that matches the real board waits for the PCB measurement.
+
+## Camera measurement: real PS2 vs PCB (14 December 2026)
+
+Two 240 fps phone videos (iPhone slow motion), same CRT, no scaler, monitor rotated. The user taps the Shot button
+from above with the thumb; the camera sees the pad and the screen.
+
+* **Press**: the camera frame where the thumb covers half of the tapped button's visible colour (a pixel count of
+  that button's colour, which collapses over 2–3 frames). This is slightly before the switch closes.
+* **Reaction**: the first camera frame showing the shot's muzzle flash or new shots at the ship. The CRT beam
+  crosses the (rotated) picture once every 4 camera frames, so the ship's spot is redrawn once per 4 camera frames;
+  each reading is exact to about one game frame (4 camera frames).
+* One camera frame = 1/240 s = 4.17 ms; one game frame = 4 camera frames.
+
+| Video | Pad | Taps used | Press → shot on screen (camera frames) | Mean |
+|---|---|---|---|---|
+| PS2 console (IMG_7422) | Saturn-style pad | 5 | 22, 20, 18, 18, 19–23 | ≈ 20 = 83 ms ≈ 4.9 game frames |
+| PCB (IMG_7426) | Neo Geo-style pad | 8 | 14, 15, 14, 14, 11, 13, 11, 13 | ≈ 13 = 55 ms ≈ 3.3 game frames |
+
+Taps left out: PS2 885 (no shot appeared), PS2 1523/1572 (slow-motion ramp at the end of the clip), PCB 2490 and
+2904 (flash hidden by an explosion and score text), PCB taps before frame 2000 (thumb hovering, not tapping).
+
+**The real PS2 is about 7 camera frames ≈ 28 ms ≈ 1.5–2 game frames slower than the PCB.** The PCB's 3.3 fits the
+3 internal frames MAME measures plus the half-frame average wait for the next input read and the ship's position in
+the scan. PCSX2 measures the PS2 port at the same 3 internal frames (pad bit pressed at the emulated pad), so the
+extra time is outside what PCSX2 models: the pad or adapter, the real SIO/libpad timing, or the console's video
+output. Not yet separated; the pads also differ between the two videos.
