@@ -94,6 +94,9 @@ def stage_arcade(a):
         nv = w / f"nv_{name}"  # each playback starts from its own copy: MAME writes the NVRAM back at exit
         shutil.rmtree(nv, ignore_errors=True)
         shutil.copytree(nv0, nv)
+        if a.bl_settings:  # Black Label's test-menu settings under every pass (research/noir/bl_settings.lua)
+            env = {**env, "BL_SETTINGS": a.bl_settings, "BL_SCRIPT": str(script)}
+            script = ROOT / "research/noir/bl_settings.lua"
         cmd = mame_base(a, nv) + extra + ["-autoboot_script", script]
         print("+", " ".join(str(c) for c in cmd), flush=True)
         jobs.append((name, subprocess.Popen([str(c) for c in cmd], stdout=open(w / f"{name}.log", "w"),
@@ -116,6 +119,8 @@ def stage_card(a):
         cmd += ["--textures", a.work / "textures.txt", "--ibara-rom", a.ibara_rom]
     if a.updates:
         cmd += ["--updates", a.updates]
+    if a.bl_settings:
+        cmd += ["--bl-settings", a.bl_settings]
     if a.frames0 is not None:
         cmd += ["--frames0", a.frames0]
     if a.players_from:
@@ -205,6 +210,9 @@ def main():
     ap.add_argument("--pools-dump", help='mame_rows.lua POOLS_DUMP: update ranges "n0 n1, n2 n3" to dump whole')
     ap.add_argument("--limit", type=int, default=900, help="replay_check.py --limit (seconds)")
     ap.add_argument("--stage", default=",".join(STAGES), help="comma-separated stages to run, in order")
+    ap.add_argument("--bl-settings", help="Black Label only: difficulty,extend,players,continue as the run's MAME "
+                    "playbacks apply them (research/noir/bl_settings.lua) and the replay's header takes them "
+                    "(tools/mame_to_replay.py --bl-settings); the run log must come from a playback with the same")
     ap.add_argument("--updates", type=int, help="convert only the first N updates (mame_to_replay.py --updates)")
     a = ap.parse_args()
     a.noir = is_noir(a)

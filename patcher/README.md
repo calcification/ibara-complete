@@ -109,9 +109,9 @@ deleted if it doesn't match. Keep it to yourself: it contains the game.
   screen before takeoff. Left / right picks the straight
   (シスター・シミリス) or spread (ディオ・スピロッソ) ship, Circle or Cross opens TYPE A–D (up / down, with the
   SPEED / POWER / bomb panel), then Circle or Cross starts takeoff. A 60-second timer keeps the current choice. The choice is
-  also stored as FIGHTER TYPE. Player 2 can join on the screen with Start and choose their own ship and type
+  remembered for each side. Player 2 can join on the screen with Start and choose their own ship and type
   (the free side shows Black Label's join panel); the screen closes when both have confirmed. A player who joins
-  later in the game uses CONFIG → FIGHTER TYPE, as on the arcade board (no screen). The opening art is static and uses a black background. With the sound ROMs, Black
+  later in the game gets their side's last pick, as on the arcade board (no screen). The opening art is static and uses a black background. With the sound ROMs, Black
   Label's ship-select theme plays on a loop while the screen is up and stops at takeoff; the stage music
   then starts as usual.
 * **KURO weapon bar.** Arrange's seven-slot stock bar appears at the bottom. It marks the weapons you have
@@ -122,10 +122,16 @@ deleted if it doesn't match. Keep it to yourself: it contains the game.
   BL rank rules for fragments, medals and roses, BL enemy HP
   (stages 1–6) and fire timing, held fire, 32-shot cap, MG pod aiming and BL pod fire rules, BL hit sparks (a
   shot that hits slows to a quarter speed, as in Black Label), enemy bullets
-  cleared when a boss or mid-boss dies, no rank penalty for bombing. **Straight or spread:** the select screen, or NOIR MODE → CONFIG →
-  FIGHTER TYPE offers STRAIGHT A–D and SPREAD A–D for each player. Practice works inside KURO. With `--bl-rom` the
+  cleared when a boss or mid-boss dies, no rank penalty for bombing. **Straight or spread:** the select screen. Practice works inside KURO. With `--bl-rom` the
   graze sphere (BL's orb on the ship while the shot is held) is drawn too. So is the XTC number popup ("+123" near
   the ship, fading). Not yet: the select screen's animation and background.
+* **NOIR MODE → CONFIG** has Black Label's own settings (its test menu's DIP SWITCH SETTING), with the names
+  Arcade uses: DIFFICULTY (SUPER EASY … NORMAL … UNBELIEVABLE, the same eight as Arcade's DIFFICULTY 1), PLAYER
+  STOCK (1–6), EXTEND (NOT EXTEND, EVERY or ONLY) with EXTEND SCORE (10000000pts–90000000pts) and CONTINUE (ON is
+  the arcade's free play). Black Label has no DIFFICULTY 2 or BOMB STOCK setting, so Noir has neither. The defaults
+  are the board's factory settings: NORMAL, 3 ships, every 10,000,000, continues ON. DIFFICULTY moves the
+  stage bias of Black Label's rank, as on the board (enemy fire timing, the stage 6 rose bursts, the stage 4 and 5
+  boss attacks). Noir keeps these apart from Arcade's CONFIG and saves them in the settings file.
 
 In game: Cross = shot, Circle = bomb, Square = weapon change (KURO). Menus: Circle confirms, Cross cancels.
 

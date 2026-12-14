@@ -68,9 +68,17 @@ static u32 retail_config[0x90u / 4u];
 static u8 retail_arcade[6];
 static u32 kuro_ship[2] = {8u, 8u};
 /* NOIR MODE's own CONTINUE, DIFFICULTY 1/2, EXTEND, PLAYER STOCK, BOMB STOCK (retail_arcade's order), kept while
- * Arcade's are live and saved in the settings file (settings.c, kuro_noir_word). Unset: Noir starts on Arcade's. */
-static u8 noir_cfg[6], noir_cfg_set;
-static const u8 noir_cfg_max[6] = {1u, 7u, 7u, 12u, 5u, 5u}; /* the CONFIG popups' last values */
+ * Arcade's are live and saved in the settings file (settings.c, kuro_noir_word). Noir's CONFIG sets four of them as
+ * Black Label's settings (options.c): CONTINUE ON/OFF, DIFFICULTY 0-7 (BL's 0C234C04, bl_enemy.c), EXTEND as BL's
+ * extend code 0-18 (0C234BA8, noir_extend_load), PLAYER STOCK 0-5 (ships - 1, BL's 0C239483). DIFFICULTY 2 and BOMB
+ * STOCK stay at the values a Black Label run plays with (3, 1: tools/mame_to_replay.py's templates). Unset: Black
+ * Label's factory settings (FREE PLAY continues, NORMAL, every 10,000,000, 3 ships). */
+static u8 noir_cfg[6] = {1u, 3u, 3u, 1u, 2u, 1u};
+static const u8 noir_cfg_max[6] = {1u, 7u, 7u, 18u, 5u, 5u}; /* the CONFIG popups' last values */
+#define NOIR_DIFFICULTY_2 3u
+#define NOIR_BOMB_STOCK 1u
+
+void noir_extend_load(void); /* bl_enemy.c */
 
 #define PRACTICE_STAGE    0x00338F94u
 #define PRACTICE_POSITION 0x00338F98u
@@ -121,15 +129,16 @@ static void isolate_config(u32 on)
 		volatile u8 *setting = arcade_setting(i);
 		if (on) {
 			retail_arcade[i] = *setting;
-			if (noir_cfg_set)
-				*setting = noir_cfg[i];
+			*setting = noir_cfg[i];
 		} else {
 			noir_cfg[i] = *setting;
 			*setting = retail_arcade[i];
 		}
 	}
-	if (!on)
-		noir_cfg_set = 1;
+	if (on) {
+		*arcade_setting(2) = NOIR_DIFFICULTY_2;
+		*arcade_setting(5) = NOIR_BOMB_STOCK;
+	}
 	if (!on)
 		for (i = 0; i < 2u; i++)
 			kuro_ship[i] = EE_RAM(u32, FIGHTER_TYPE + 4u * i);
@@ -148,19 +157,19 @@ static void isolate_config(u32 on)
 				EE_RAM(u32, FIGHTER_TYPE + 4u * i) = kuro_ship[i];
 }
 
-/* The settings file's Noir word: nibbles 0-5 the six values + 1, nibbles 6-7 the fighter types + 1 (0: none).
- * 0 when Noir's values were never set (older builds write 0 there too). */
+/* The settings file's Noir word: bits 0-3 15 (this layout), 4-6 DIFFICULTY, 7 CONTINUE, 8-12 EXTEND (BL's code),
+ * 13-15 PLAYER STOCK; nibbles 6-7 the fighter types + 1 (0: none). Older builds wrote nibbles 0-5 as the six Arcade
+ * CONFIG values + 1 (EXTEND then Arcade's code), or 0 for none: their DIFFICULTY, CONTINUE and PLAYER STOCK, which
+ * mean the same here, are kept. */
 u32 kuro_noir_word(void)
 {
-	u32 i, w = 0;
+	u32 i, w, v[6];
 	for (i = 0; i < 6u; i++) {
-		const u32 v = kuro_on ? *arcade_setting(i) : noir_cfg[i];
-		if (!kuro_on && !noir_cfg_set)
-			break;
-		if (v > noir_cfg_max[i])
-			return 0;
-		w |= (v + 1u) << (4u * i);
+		v[i] = kuro_on ? *arcade_setting(i) : noir_cfg[i];
+		if (v[i] > noir_cfg_max[i])
+			v[i] = 0;
 	}
+	w = 15u | v[1] << 4 | v[0] << 7 | v[3] << 8 | v[4] << 13;
 	for (i = 0; i < 2u; i++) {
 		const u32 ship = kuro_on ? EE_RAM(u32, FIGHTER_TYPE + 4u * i) : kuro_ship[i];
 		if (ship < 8u)
@@ -169,23 +178,32 @@ u32 kuro_noir_word(void)
 	return w;
 }
 
-/* From the card at the first Mode Select (KURO off); a nibble out of range drops the six values. */
+/* From the card at the first Mode Select (KURO off). */
 void kuro_noir_load(u32 w)
 {
-	u32 i, ok = 1;
-	for (i = 0; i < 6u; i++) {
-		const u32 n = w >> (4u * i) & 15u;
-		if (n == 0 || n > noir_cfg_max[i] + 1u)
-			ok = 0;
-	}
-	if (ok && !kuro_on) {
-		for (i = 0; i < 6u; i++)
-			noir_cfg[i] = (u8)((w >> (4u * i) & 15u) - 1u);
-		noir_cfg_set = 1;
+	u32 i;
+	if (kuro_on)
+		return;
+	if ((w & 15u) == 15u) {
+		const u32 ext = w >> 8 & 31u, stock = w >> 13 & 7u;
+		noir_cfg[0] = (u8)(w >> 7 & 1u);
+		noir_cfg[1] = (u8)(w >> 4 & 7u);
+		if (ext <= 18u)
+			noir_cfg[3] = (u8)ext;
+		if (stock <= 5u)
+			noir_cfg[4] = (u8)stock;
+	} else if (w & 15u) {
+		const u32 cont = (w & 15u) - 1u, diff = (w >> 4 & 15u) - 1u, stock = (w >> 16 & 15u) - 1u;
+		if (cont <= 1u)
+			noir_cfg[0] = (u8)cont;
+		if (diff <= 7u)
+			noir_cfg[1] = (u8)diff;
+		if (stock <= 5u)
+			noir_cfg[4] = (u8)stock;
 	}
 	for (i = 0; i < 2u; i++) {
 		const u32 n = w >> (24u + 4u * i) & 15u;
-		if (n && n <= 8u && !kuro_on)
+		if (n && n <= 8u)
 			kuro_ship[i] = n - 1u;
 	}
 }
@@ -258,6 +276,10 @@ static void kuro_set(u32 on)
 			*p = to;
 	}
 	kuro_on = on;
+	if (on)
+		noir_extend_load();
+	else
+		GAME_CALL0(0x0013E290u); /* Arcade's extends back (the retail loader) */
 	/* opt_set also flushes both caches for the table edits above. */
 	if (on) {
 #ifdef AUTO_BOMB_CONFIG
@@ -381,6 +403,8 @@ void kuro_frame(void)
 		}
 	}
 #endif
+	if (kuro_on)
+		noir_extend_load();
 	const u8 attract = EE_RAM(u8, ATTRACT);
 	if (kuro_on && (EE_RAM(u32, FRONT_STATE) == 1u || (attract && !attract_last))) {
 		kuro_off_why = EE_RAM(u32, FRONT_STATE) << 8 | (u32)attract << 1 | 1u;

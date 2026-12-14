@@ -42,12 +42,13 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from mc_read import Card, ecc  # noqa: E402
 from replay_check import MAGIC, adler  # noqa: E402
 
-FORMAT = 1025  # one sequence for both lines from here (research/phase56/MERGE_PREP.md); the header layout is format 61's
+FORMAT = 1026  # one sequence for both lines from here (research/phase56/MERGE_PREP.md); the header layout is format 61's
 FIELDS = 19
 CHECK_EVERY = 512
 # struct rpl_head offsets
 H_VERSION, H_LENGTH, H_UPDATES, H_MODE, H_STAGE = 8, 16, 20, 24, 28
 H_END_SCORE, H_END_SEED, H_END_TICK = 32, 36, 40
+H_ARCADE = 48  # arcade[8]: CONTINUE, DIFFICULTY 1, 2, EXTEND, PLAYER STOCK, BOMB STOCK (rpl.c arcade_setting)
 H_DIFFICULTY = 44  # Arcade GAME START: 0 NORMAL, 1 HARDER, 2 EXTENDED (playback picks it in the submenu)
 H_FIGHTER = 56  # fighter[2]: CONFIG > FIGHTER TYPE per side, ship * 4 + type (Noir's select screen writes it)
 H_SEED0, H_FRAMES0, H_RANK0 = 64, 68, 80
@@ -420,7 +421,8 @@ def read_gates(path: Path, frames: int):
 
 
 def convert(rows, template: bytes, limit=None, gate_calls=None, textures=None, p2pos=None, frames0=None, players=None,
-            p1start=None, camera0=None, residue=None, noir=False, game_opts=None, side=0, p2start=None, states=None):
+            p1start=None, camera0=None, residue=None, noir=False, game_opts=None, side=0, p2start=None, states=None,
+            bl_settings=(3, 1, 2, 1)):
     """side 0 or 1: a one-player run on that side; 2: both players (each pad and input word its own)."""
     sides = (0, 1) if side == 2 else (side,)
     # a two-player Noir run without tools/mame_players.lua's log: the score-drop rule finds a continue in play
@@ -551,6 +553,11 @@ def convert(rows, template: bytes, limit=None, gate_calls=None, textures=None, p
     # the original Ibara's rank, not Black Label's. Bit 3 (format 64): the arcade's load timing (a replay made from an
     # arcade run, Black Label's included)
     struct.pack_into("<I", h, H_GAME_OPTS, game_opts if game_opts is not None else 13 if noir else 15)
+    if noir:  # the CONFIG bytes as Noir's CONFIG sets them (format 1026; ps2/hooks/options.c): CONTINUE ON/OFF,
+        # DIFFICULTY (Black Label's 0C234C04), DIFFICULTY 2 3, EXTEND (BL's extend code 0C234BA8), PLAYER STOCK
+        # (ships - 1, BL's 0C239483), BOMB STOCK 1; the run's own settings, BL's factory ones by default
+        difficulty, extend, stock, cont = bl_settings
+        h[H_ARCADE:H_ARCADE + 6] = bytes((cont, difficulty, 3, extend, stock, 1))
     if players is not None:  # the start state's player records from another replay (the run's fighter type)
         h[H_PLAYERS0:H_PLAYERS0 + len(players)] = players
     if side and not tside:  # player 2's record is the side 1 template's player 1, on side 2 (the ship word side * 4 +
@@ -748,6 +755,9 @@ def main() -> int:
                     "3 when both did)")
     ap.add_argument("--players", type=Path, help="tools/mame_players.lua's log of the run: who is in play at each "
                     "frame (a two-player run's joins and continues; needed for an Arcade one)")
+    ap.add_argument("--bl-settings", default="3,1,2,1", help="a Black Label run's test-menu settings: difficulty "
+                    "(0-7, 0C234C04), extend code (0-18, 0C234BA8), player count - 1 (0-5, 0C239483), continue (0 "
+                    "DISABLE, 1 FREE); default BL's factory settings 3,1,2,1")
     a = ap.parse_args()
     noir = run_set(a.run) == "ibarablk"
     if noir:
@@ -840,7 +850,8 @@ def main() -> int:
                   + ("" if st[0] & 0x80000000 else ", joins later"))
     print("both players" if side == 2 else f"side {side + 1}")
     data, info = convert(rows, c.read(cl, size), a.updates, gate_calls, textures, p2pos, a.frames0, players, p1start,
-                         camera0, residue, noir, a.game_opts, side, p2start, states)
+                         camera0, residue, noir, a.game_opts, side, p2start, states,
+                         tuple(int(x) for x in a.bl_settings.split(",")))
     write_file(card, c, target[1], target[2], "REPLAY.DAT", data)
     icon = files.get(target[0] + "/icon.sys")
     if icon:  # the browser title: the template's would name its own run

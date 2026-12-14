@@ -131,12 +131,78 @@ void opt_set(u32 on)
  * row number, and KEY CONFIG returns to its row: those words follow the layout. kuro_set and cfg_layout_init flush
  * these edits.
  */
-#define CFG_KEY_ROW (6u + cfg_rank_enabled)
+/* Noir's settings rows are Black Label's (its test menu's DIP SWITCH SETTING: no DIFFICULTY 2, no BOMB STOCK), named
+ * as Arcade's: DIFFICULTY (Arcade's DIFFICULTY 1 values, BL's eight in the same order), PLAYER STOCK, EXTEND (NOT
+ * EXTEND / EVERY / ONLY) and EXTEND SCORE (10000000pts-90000000pts: BL's 19 extend codes, too many for one popup),
+ * CONTINUE. They keep the Arcade bytes (kuro.c keeps Noir's own values there while Noir is on): DIFFICULTY 1 the
+ * difficulty (bl_enemy.c), EXTEND BL's extend code 0-18 (kuro.c noir_extend_load), PLAYER STOCK and CONTINUE as
+ * Arcade's. In Noir the retail handlers of rows 0-5 (accept, commit) and its two-line EXTEND row are off. */
+#define CFG_BASE (kuro_on ? 5u : 6u)
+#define CFG_KEY_ROW (CFG_BASE + cfg_rank_enabled)
+#define NOIR_CONTINUE 0x00338BECu
+#define NOIR_DIFFICULTY 0x00338BF4u
+#define NOIR_EXTEND 0x00338BFCu
+#define NOIR_STOCK 0x00338C00u
+
+static const char noir_diff_label[] = "DIFFICULTY";
+static const char noir_score_label[] = "EXTEND SCORE";
+static const char noir_diff_help[] = "\x83\x51\x81\x5b\x83\x80\x82\xcc\x93\xef\x88\xd5\x93\x78\x82\xf0"; /* ゲームの難易度を */
+static const char noir_score_help[] = /* エクステンドの点数を */
+	"\x83\x47\x83\x4e\x83\x58\x83\x65\x83\x93\x83\x68\x82\xcc\x93\x5f\x90\x94\x82\xf0";
+static const char *const cfg_arcade_label[6] = {
+	(const char *)0x003020F0u, (const char *)0x00302100u, (const char *)0x00302110u,
+	(const char *)0x00302120u, (const char *)0x00302130u, (const char *)0x00302138u,
+};
+static const char *const cfg_noir_label[5] = {
+	noir_diff_label, (const char *)0x00302110u, (const char *)0x00302130u, noir_score_label, (const char *)0x00302138u,
+};
+static const char *const cfg_arcade_desc[12] = {
+	(const char *)0x003022E0u, (const char *)0x00302300u, (const char *)0x00302310u, (const char *)0x00302300u,
+	(const char *)0x00302330u, (const char *)0x00302300u, (const char *)0x00302350u, (const char *)0x00302370u,
+	(const char *)0x00302390u, (const char *)0x003023B0u, (const char *)0x003023C0u, (const char *)0x00301FD8u,
+};
+static const char *const cfg_noir_desc[10] = {
+	noir_diff_help, (const char *)0x00302300u, (const char *)0x00302330u, (const char *)0x00302300u,
+	(const char *)0x00302390u, (const char *)0x003023B0u, noir_score_help, (const char *)0x00302300u,
+	(const char *)0x003023C0u, (const char *)0x00301FD8u,
+};
+/* (address, Arcade word, Noir word): the retail row compares that Noir's rows 0-5 must not reach */
+static const u32 cfg_noir_words[][3] = {
+	{0x001CC214u, 0x1040002Fu, 0x00000000u}, /* accept: row 0 `beqz v0` */
+	{0x001CC220u, 0x24020001u, 0x24027FFFu}, /* accept: rows 1-5 `li v0,row` */
+	{0x001CC230u, 0x24020002u, 0x24027FFFu},
+	{0x001CC240u, 0x24020003u, 0x24027FFFu},
+	{0x001CC250u, 0x24020004u, 0x24027FFFu},
+	{0x001CC260u, 0x24020005u, 0x24027FFFu},
+	{0x001CC098u, 0x10600019u, 0x00000000u}, /* commit: row 0 `beqz v1` */
+	{0x001CC0A0u, 0x24020001u, 0x24027FFFu}, /* commit: rows 1-5 */
+	{0x001CC0ACu, 0x24020002u, 0x24027FFFu},
+	{0x001CC0B8u, 0x24020003u, 0x24027FFFu},
+	{0x001CC0C4u, 0x24020004u, 0x24027FFFu},
+	{0x001CC0D4u, 0x24020005u, 0x24027FFFu},
+	{0x001CBF90u, 0x24020004u, 0x24027FFFu}, /* draw: EXTEND's two-line value */
+	{0x001CBFD0u, 0x24020004u, 0x24027FFFu}, /* draw: the line it adds */
+	{0x001CBCBCu, 0x28610005u, 0x28617FFFu}, /* popup: rows after EXTEND a line lower */
+	{0x001CBCD4u, 0x24020004u, 0x24027FFFu}, /* popup: EXTEND's two-line items */
+	{0x001CBD54u, 0x24020004u, 0x24027FFFu},
+};
 
 void cfg_set_noir(u32 noir)
 {
-	u32 key, auto_bomb, health_bars, exit;
-	key = CFG_KEY_ROW;
+	u32 i, base = noir ? 5u : 6u, key, auto_bomb, health_bars, exit;
+	for (i = 0; i < sizeof(cfg_noir_words) / sizeof(*cfg_noir_words); i++)
+		EE_RAM(u32, cfg_noir_words[i][0]) = cfg_noir_words[i][noir ? 2 : 1];
+	for (i = 0; i < base; i++) {
+		cfg_label[i] = noir ? cfg_noir_label[i] : cfg_arcade_label[i];
+		cfg_desc[i * 2u] = noir ? cfg_noir_desc[i * 2u] : cfg_arcade_desc[i * 2u];
+		cfg_desc[i * 2u + 1u] = noir ? cfg_noir_desc[i * 2u + 1u] : cfg_arcade_desc[i * 2u + 1u];
+	}
+	if (cfg_rank_enabled) {
+		cfg_label[base] = rank_label;
+		cfg_desc[base * 2u] = rank_help;
+		cfg_desc[base * 2u + 1u] = (const char *)0x00302300u;
+	}
+	key = base + cfg_rank_enabled;
 	auto_bomb = key + 1u;
 	health_bars = auto_bomb + 1u;
 	exit = health_bars + 1u;
@@ -170,23 +236,75 @@ void cfg_layout_init(void)
 }
 #endif
 
+#ifdef CONFIG_ROWS
+/* Our rows open the retail CONFIG edit popup, as CONTINUE does (0x001CC3C4): $gp-28052 the row being edited,
+ * $gp-26712 row + 1 (the rows below make room), $gp-26704 the values - 1 (lines to open), $gp-26720 the current value.
+ * The popup's list comes from cfg_popup_for (cfg_popup_entry, after the retail per-row list choice at 0x001CBC48),
+ * and its Circle commit reaches cfg_popup_commit (cfg_commit_entry, the retail commit's common exit 0x001CC0E0). */
+static const char *const noir_kind_names[3] = {"NOT EXTEND", "EVERY", "ONLY"};
+static const char *const noir_score_names[9] = {
+	"10000000pts", "20000000pts", "30000000pts", "40000000pts", "50000000pts",
+	"60000000pts", "70000000pts", "80000000pts", "90000000pts",
+};
+static const struct cfg_popup noir_diff_popup = {8u, (const char *const *)0x002A9250u};  /* Arcade's DIFFICULTY 1 */
+static const struct cfg_popup noir_stock_popup = {6u, (const char *const *)0x002A9290u}; /* "1".."6" */
+static const struct cfg_popup noir_kind_popup = {3u, noir_kind_names};
+static const struct cfg_popup noir_score_popup = {9u, noir_score_names};
+static u8 noir_score = 1u; /* EXTEND SCORE while EXTEND is NOT EXTEND (code 0 holds none) */
+void noir_extend_load(void);
+
+/* BL's extend code: 0 none, 1-9 every n x 10M, 10-18 once at (n - 9) x 10M */
+static u32 noir_extend_kind(u32 code)
+{
+	return code == 0 ? 0u : code <= 9u ? 1u : 2u;
+}
+
+/* One of our rows: its list, and its value in *value; 0 for a retail row. */
+static const struct cfg_popup *cfg_row(u32 row, u32 *value)
+{
+	const u32 mode = kuro_on ? 2u : 0u;
+	if (kuro_on && row < 5u) {
+		const u32 code = EE_RAM(u8, NOIR_EXTEND);
+		if (code != 0 && code <= 18u)
+			noir_score = (u8)(code <= 9u ? code : code - 9u);
+		switch (row) {
+		case 0: *value = EE_RAM(u8, NOIR_DIFFICULTY) & 7u; return &noir_diff_popup;
+		case 1: *value = EE_RAM(u8, NOIR_STOCK); if (*value > 5u) *value = 5u; return &noir_stock_popup;
+		case 2: *value = noir_extend_kind(code); return &noir_kind_popup;
+		case 3: *value = noir_score - 1u; return &noir_score_popup;
+		default: *value = EE_RAM(u8, NOIR_CONTINUE) & 1u; return &on_off;
+		}
+	}
+	if (row == CFG_KEY_ROW + 1u)
+		*value = opt_auto_bomb_bits >> mode & 1u;
+	else if (row == CFG_KEY_ROW + 2u)
+		*value = opt_health_bars >> mode & 1u;
+	else if (cfg_rank_enabled && row == CFG_BASE)
+		*value = opt_gauge & 1u;
+	else
+		return 0;
+	return &on_off;
+}
+#endif
+
 /* Value text of a CONFIG row: replaces the retail CONTINUE lookup at 0x001CBF70 (row, CONTINUE's setting, value
  * chosen so far for the row) and returns the value to draw (0 = none). */
 const char *cfg_value(u32 row, u32 cont, const char *cur)
 {
 	const char *const *names = (const char *const *)ON_OFF_NAMES;
+#ifdef CONFIG_ROWS
+	u32 value;
+	const struct cfg_popup *popup = cfg_row(row, &value);
+	if (popup)
+		return popup->names[value];
 	if (row == 5u)
 		return names[cont];
-#ifdef CONFIG_ROWS
-	if (row == CFG_KEY_ROW + 1u)
-		return names[(opt_auto_bomb_bits >> (kuro_on ? 2u : 0u)) & 1u];
-	if (row == CFG_KEY_ROW + 2u)
-		return names[(opt_health_bars >> (kuro_on ? 2u : 0u)) & 1u];
-	if (cfg_rank_enabled && row == 6u)
 #else
+	if (row == 5u)
+		return names[cont];
 	if (row == 6u)
-#endif
 		return names[opt_gauge & 1u];
+#endif
 	return cur;
 }
 
@@ -197,44 +315,42 @@ void cfg_toggle(void)
 }
 
 #ifdef CONFIG_ROWS
-/* Our rows open the retail CONFIG edit popup, as CONTINUE does (0x001CC3C4): $gp-28052 the row being edited,
- * $gp-26712 row + 1 (the rows below make room), $gp-26704 the values - 1 (lines to open), $gp-26720 the current value.
- * The popup's list comes from cfg_popup_for (cfg_popup_entry, after the retail per-row list choice at 0x001CBC48),
- * and its Circle commit reaches cfg_popup_commit (cfg_commit_entry, the retail commit's common exit 0x001CC0E0). */
-
-/* The value (0 OFF, 1 ON) of one of our rows, or 2 for a retail row. */
-static u32 cfg_row_value(u32 row)
-{
-	const u32 mode = kuro_on ? 2u : 0u;
-	if (row == CFG_KEY_ROW + 1u)
-		return opt_auto_bomb_bits >> mode & 1u;
-	if (row == CFG_KEY_ROW + 2u)
-		return opt_health_bars >> mode & 1u;
-	if (cfg_rank_enabled && row == 6u)
-		return opt_gauge & 1u;
-	return 2u;
-}
-
 const struct cfg_popup *cfg_popup_for(u32 row)
 {
-	return cfg_row_value(row) < 2u ? &on_off : 0;
+	u32 value;
+	return cfg_row(row, &value);
 }
 
 void cfg_open_row(u32 row)
 {
-	const u32 value = cfg_row_value(row);
-	if (value > 1u)
-		return;
-	open_popup(row, on_off.count, value);
+	u32 value;
+	const struct cfg_popup *popup = cfg_row(row, &value);
+	if (popup)
+		open_popup(row, popup->count, value);
 }
 
 void cfg_popup_commit(u32 row, u32 value)
 {
 	const u32 mode = kuro_on ? 2u : 0u;
-	if (cfg_row_value(row) > 1u)
+	u32 cur;
+	const struct cfg_popup *popup = cfg_row(row, &cur);
+	if (!popup || value >= popup->count)
 		return;
-	value &= 1u;
-	if (row == CFG_KEY_ROW + 1u)
+	if (kuro_on && row < 5u) {
+		const u32 kind = noir_extend_kind(EE_RAM(u8, NOIR_EXTEND));
+		switch (row) {
+		case 0: EE_RAM(u8, NOIR_DIFFICULTY) = (u8)value; break;
+		case 1: EE_RAM(u8, NOIR_STOCK) = (u8)value; break;
+		case 2: EE_RAM(u8, NOIR_EXTEND) = (u8)(value == 0 ? 0u : value == 1u ? noir_score : noir_score + 9u); break;
+		case 3:
+			noir_score = (u8)(value + 1u);
+			if (kind)
+				EE_RAM(u8, NOIR_EXTEND) = (u8)(kind == 1u ? noir_score : noir_score + 9u);
+			break;
+		default: EE_RAM(u8, NOIR_CONTINUE) = (u8)value; break;
+		}
+		noir_extend_load();
+	} else if (row == CFG_KEY_ROW + 1u)
 		opt_auto_bomb_bits = (opt_auto_bomb_bits & ~(1u << mode)) | value << mode;
 	else if (row == CFG_KEY_ROW + 2u)
 		opt_health_bars = (opt_health_bars & ~(1u << mode)) | value << mode;

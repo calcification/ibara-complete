@@ -4,16 +4,62 @@
  * sites). Retail: the part's counter (+0x9B) counts up while the part may fire (flags & 0x100) and fires
  * (returns 1, counter reset) once it reaches  base + factor * (rank >> 16) / 256.  BL makes the same test with a
  * harder rank: rank - stage * ((k << 18) + 0x40000), floored at 0, where stage is BL's stage byte (2..7) and k the
- * settings byte at 0C234C04 (3 on default settings). Behaviour written from those facts (MAME traces and the
+ * settings byte at 0C234C04 (3 on default settings; Noir's DIFFICULTY, the Arcade DIFFICULTY 1 byte, options.c). Behaviour written from those facts (MAME traces and the
  * Phase 11/12 pairing), not translated code. Entered with `j` from the retail entry, so it returns straight to
  * the retail caller; it is a leaf that touches only temporaries.
  */
 #include "ibara_ps2.h"
 
-#ifndef BL_FIRE_K
-#define BL_FIRE_K 3u
-#endif
 #define PS2_STAGE_COUNT 0x00338E9Cu /* $gp-28244: 1 opening, 2 stage 1, 3 stage 2 ... = BL's stage byte */
+#define NOIR_DIFFICULTY 0x00338BF4u /* $gp-28924: Arcade's DIFFICULTY 1 byte, Noir's DIFFICULTY (BL's 0C234C04) */
+#define NOIR_EXTEND     0x00338BFCu /* $gp-28916: Arcade's EXTEND byte, Noir's BL extend code (BL's 0C234BA8) */
+
+/* The stage / difficulty bias of Black Label's rank readers: stage * ((k << 18) + 0x40000), k the DIFFICULTY setting
+ * (0 SUPER EASY .. 3 NORMAL, BL's factory setting .. 7 UNBELIEVABLE); by [k][stage & 15] for the assembly readers. */
+#define BL_BIAS_ROW(k) \
+	{0u * (k + 1u) << 18, 1u * (k + 1u) << 18, 2u * (k + 1u) << 18, 3u * (k + 1u) << 18, 4u * (k + 1u) << 18, \
+	 5u * (k + 1u) << 18, 6u * (k + 1u) << 18, 7u * (k + 1u) << 18, 8u * (k + 1u) << 18, 9u * (k + 1u) << 18, \
+	 10u * (k + 1u) << 18, 11u * (k + 1u) << 18, 12u * (k + 1u) << 18, 13u * (k + 1u) << 18, \
+	 14u * (k + 1u) << 18, 15u * (k + 1u) << 18}
+const u32 bl_bias[8][16] = {BL_BIAS_ROW(0u), BL_BIAS_ROW(1u), BL_BIAS_ROW(2u), BL_BIAS_ROW(3u),
+			    BL_BIAS_ROW(4u), BL_BIAS_ROW(5u), BL_BIAS_ROW(6u), BL_BIAS_ROW(7u)};
+
+/* NOIR MODE's extends from Black Label's extend code, as BL's boot loader 0C065A30 sets its first extend 0C3C4150 and
+ * interval 0C2B181C from its tables (0C172BCC / 0C172C18, read from MAME's RAM): code 0 none (first 0xFFFFFFFF), 1-9
+ * every n x 10,000,000, 10-18 once at (n - 9) x 10,000,000 (a 0 interval, which both loaders turn into
+ * 1,000,000,000). The retail loader 0x0013E290 (Arcade's 1M-scale table) is jumped here in Noir: it writes the first
+ * extend ($gp-28296) and the interval ($gp-28292, read by the extend check 0x0013ABF4); the player set-up reads the
+ * first extend itself (noir_setup_extend), as it may run before any loader call. */
+const u32 noir_extend_first[19] = {
+	0xFFFFFFFFu, 10000000u, 20000000u, 30000000u, 40000000u, 50000000u, 60000000u, 70000000u, 80000000u, 90000000u,
+	10000000u, 20000000u, 30000000u, 40000000u, 50000000u, 60000000u, 70000000u, 80000000u, 90000000u,
+};
+
+void noir_extend_load(void)
+{
+	const u32 code = EE_RAM(u8, NOIR_EXTEND);
+	const u32 first = noir_extend_first[code <= 18u ? code : 0u];
+	EE_RAM(u32, 0x00338E68u) = first;
+	EE_RAM(u32, 0x00338E6Cu) = code >= 1u && code <= 9u ? first : 1000000000u;
+}
+
+/* The player set-up 0x0012D8B8 `lw a0,-28296(gp)` (then `lw v1,-28076(gp)`, the Arrange flag): a0 = the first extend
+ * from the code, v1 the flag; only a0 and v1, which the set-up loads here. */
+__asm__(
+	".set push\n.set noreorder\n"
+	".globl noir_setup_extend\n"
+	"noir_setup_extend:\n"
+	"	lbu	$3, -28916($28)\n"
+	"	sltiu	$4, $3, 19\n"
+	"	bnez	$4, 1f\n"
+	"	sll	$3, $3, 2\n"
+	"	move	$3, $0\n"
+	"1:	lui	$4, %hi(noir_extend_first)\n"
+	"	addu	$4, $4, $3\n"
+	"	lw	$4, %lo(noir_extend_first)($4)\n"
+	"	j	0x0012D8C0\n"
+	"	lw	$3, -28076($28)\n"
+	".set pop\n");
 
 u32 bl_fire_timer(u32 part, u32 factor, u32 base)
 {
@@ -24,7 +70,7 @@ u32 bl_fire_timer(u32 part, u32 factor, u32 base)
 	cnt = (u8)(EE_RAM(u8, part + 0x9B) + 1);
 	EE_RAM(u8, part + 0x9B) = (u8)cnt;
 	rank = EE_RAM(u32, PS2_RANK_INV);
-	sub = EE_RAM(u8, PS2_STAGE_COUNT) * ((BL_FIRE_K << 18) + 0x40000u);
+	sub = bl_bias[EE_RAM(u8, NOIR_DIFFICULTY) & 7u][EE_RAM(u8, PS2_STAGE_COUNT) & 15u];
 	rank = rank >= sub ? rank - sub : 0;
 	if (cnt < (base & 0xFFFFu) + (((factor & 0xFFFFu) * (rank >> 16)) >> 8))
 		return 0;
@@ -389,8 +435,8 @@ void bl_scripts_build(void)
  *     (0C0BA970, pattern 0C189C9C) at the rose's position and angle, one shot at 2.75 px/frame. bl_rose_create
  *     replaces the three `jal 0x00163140` and does the same with the PS2 emitter 0x00123950, when the stage's bullet
  *     palette maps to type 14 (the PS2 palette for stage 6 does; otherwise only the rose is made).
- *  2. BL sizes each rose burst from rank minus the stage / difficulty bias (as bl_fire_timer: stage * 0x100000 at
- *     difficulty 3); retail shifts the raw rank. bl_rose_burst_1..3 replace the `li` before each size shift
+ *  2. BL sizes each rose burst from rank minus the stage / difficulty bias (as bl_fire_timer: bl_bias, stage *
+ *     0x100000 at difficulty 3); retail shifts the raw rank. bl_rose_burst_1..3 replace the `li` before each size shift
  *     (0x00178DE4 / 0x00178EB0 / 0x00179054): rank in the named register minus the bias, floored at 0.
  * Repeat trials (research/phase33): rose form 3,663 frames on average with both (5 runs), BL 4,053 (17 runs),
  * retail PS2 3,103. Behaviour written from those measurements and the traces, not translated code. */
@@ -412,15 +458,22 @@ __asm__(
 	".macro rose_burst name, rank, constant, resume\n"
 	".globl \\name\n"
 	"\\name:\n"
-	"	li \\constant,16\n"         /* the replaced retail word */
-	"	lbu $1,-28244($28)\n"       /* stage byte */
-	"	sll $1,$1,20\n"
+	"	lbu $1,-28924($28)\n"       /* difficulty */
+	"	lbu \\constant,-28244($28)\n" /* stage byte */
+	"	andi $1,$1,7\n"
+	"	sll $1,$1,4\n"
+	"	andi \\constant,\\constant,15\n"
+	"	addu $1,$1,\\constant\n"
+	"	sll $1,$1,2\n"
+	"	lui \\constant,%hi(bl_bias)\n"
+	"	addu $1,$1,\\constant\n"
+	"	lw $1,%lo(bl_bias)($1)\n"   /* bl_bias[k][stage] */
 	"	subu \\rank,\\rank,$1\n"
 	"	bgez \\rank,1f\n"
 	"	nop\n"
 	"	move \\rank,$0\n"
 	"1:	j \\resume\n"
-	"	nop\n"
+	"	li \\constant,16\n"         /* the replaced retail word */
 	".endm\n"
 	"rose_burst bl_rose_burst_1,$3,$4,0x00178DEC\n"
 	"rose_burst bl_rose_burst_2,$2,$3,0x00178EB8\n"
@@ -428,7 +481,7 @@ __asm__(
 	".purgem rose_burst\n"
 	".set pop\n");
 
-/* Stage-biased rank in two boss attacks (BL: rank - stage * 0x100000, floored at 0, as bl_fire_timer):
+/* Stage-biased rank in two boss attacks (BL: rank - bl_bias[difficulty][stage], floored at 0, as bl_fire_timer):
  *  - Stage 4 boss (type 42, BL 0C09CB10 at 0C09D1F6): an attack term (biased >> 16) * table[i] >> 8 + base. The
  *    PS2's 0x001A667C `lw v0,rank` (delay slot `srl v0,v0,16` re-done here) -> jal bl_s4_rank: v0 = biased >> 16.
  *  - Stage 5 boss (type 65, BL 0C0B5BF0 at 0C0B6148): pattern = table[(biased >> 16) & 15]. Equal to the raw rank's
@@ -439,9 +492,17 @@ __asm__(
 	".set push\n.set noreorder\n.set noat\n"
 	".globl bl_s4_rank\n"
 	"bl_s4_rank:\n"
+	"	lbu $1,-28924($28)\n"
+	"	lbu $2,-28244($28)\n"
+	"	andi $1,$1,7\n"
+	"	sll $1,$1,4\n"
+	"	andi $2,$2,15\n"
+	"	addu $1,$1,$2\n"
+	"	sll $1,$1,2\n"
+	"	lui $2,%hi(bl_bias)\n"
+	"	addu $1,$1,$2\n"
+	"	lw $1,%lo(bl_bias)($1)\n"
 	"	lw $2,-0x6E3C($28)\n"
-	"	lbu $1,-28244($28)\n"
-	"	sll $1,$1,20\n"
 	"	subu $2,$2,$1\n"
 	"	bgez $2,1f\n"
 	"	nop\n"
@@ -450,9 +511,17 @@ __asm__(
 	"	srl $2,$2,16\n"
 	".globl bl_s5_rank\n"
 	"bl_s5_rank:\n"
+	"	lbu $1,-28924($28)\n"
+	"	lbu $3,-28244($28)\n"
+	"	andi $1,$1,7\n"
+	"	sll $1,$1,4\n"
+	"	andi $3,$3,15\n"
+	"	addu $1,$1,$3\n"
+	"	sll $1,$1,2\n"
+	"	lui $3,%hi(bl_bias)\n"
+	"	addu $1,$1,$3\n"
+	"	lw $1,%lo(bl_bias)($1)\n"
 	"	lw $3,-0x6E3C($28)\n"
-	"	lbu $1,-28244($28)\n"
-	"	sll $1,$1,20\n"
 	"	subu $3,$3,$1\n"
 	"	bgez $3,1f\n"
 	"	nop\n"

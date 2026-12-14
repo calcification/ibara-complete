@@ -235,3 +235,35 @@ A replay made from a Black Label run uses that run's rows instead (`START_ROWS=a
     `RPL_TEST_ALSO_FORMAT=1024u` (`rpl.c`, test builds) plays the 1024 card under the 1025 rules and gives it BL's
     first extend. MAME's debugger, driven from the autoboot Lua (`manager.machine.debugger:command`, `-debug
     -debugger none`, numbers in hex), found the emitter and the counter's writer.
+
+## Other settings: Noir's CONFIG as Black Label's test menu (2026-12-14, format 1026)
+
+Black Label sets its rules in the test menu (DIP SWITCH SETTING, kept in the EEPROM), not on DIP switches. The boot
+unpacks them; MAME watchpoints on run 1 found every reader:
+
+| Setting | BL RAM | Values | Read by | Noir (ps2/hooks/options.c) |
+| --- | --- | --- | --- | --- |
+| difficulty | 0x0C234C04 | 0 SUPER EASY .. 3 NORMAL (factory) .. 7 UNBELIEVABLE | the fire timer 0C0BC1D4, the stage-6 rose bursts 0C0A2A94 / 0C0A300C / 0C0A31D8 and their spawn 0C0AE5EC, the stage-4 and stage-5 boss attacks 0C09D1F6 / 0C0B614C: rank - stage * ((k << 18) + 0x40000) | DIFFICULTY (Arcade's DIFFICULTY 1 names and byte); bl_enemy.c bl_bias |
+| extend | 0x0C234BA8 | 0 none, 1-9 every n x 10M (factory 1), 10-18 once at (n - 9) x 10M | the boot's 0C065A30 only, into the first extend 0x0C3C4150 and interval 0x0C2B181C | EXTEND (NOT EXTEND / EVERY / ONLY) and EXTEND SCORE; the code in Arcade's EXTEND byte; bl_enemy.c noir_extend_load / noir_setup_extend |
+| players | 0x0C239483 | ships - 1, 0-5 (factory 2) | the game start (0C06D0C6, 0C06DFCC, 0C06CAF6) | PLAYER STOCK (same numbers as Arcade's) |
+| continue | 0x0C3CA6F8 | 0 DISABLE, n TIMES, 10 FREE PLAY (factory) | the continue checks (0C06D98E, 0C06DC18, 0C06DF08, 0C06DDE2, 0C070084) against the player's credit count +0x28A (1 at the start, +1 a continue, held at 10) | CONTINUE ON (free play) / OFF; counted continues not done |
+
+Black Label has no DIFFICULTY 2 or BOMB STOCK setting: Noir plays them as 3 and 1, the values the converted runs had.
+
+**Checking a setting.** `research/noir/bl_settings.lua` applies settings to a MAME playback (it writes the RAM above
+every frame, then runs another script), and `run_pipeline.py --bl-settings d,e,p,c` uses it for every MAME pass and
+puts the same settings in the replay's header (`mame_to_replay.py --bl-settings`). The run log itself comes from a
+playback under the same settings (`BL_SETTINGS=... BL_SCRIPT=tools/mame_record_bl.lua IBARA_REC=run.txt`). Run 1's
+inputs under other settings lose the first game in Stage 1, after which the attract demo and later games restart the
+row keys: compare the first game's rows only (`--updates` to its game over, and the arcade rows cut where the update
+numbers restart).
+
+| Settings (difficulty, extend, players, continue) | First game | Result |
+| --- | --- | --- |
+| 3, 1, 2, 1 (factory: run 1 itself) | updates 1-19,999 checked | every row matches |
+| 5 VERY HARD, 12 (30M ONLY), 4 (5 ships), 1 | 5,918 updates, deaths to the game over | every row matches |
+| 0 SUPER EASY, 3 (every 30M), 5 (6 ships), 1 | 7,271 updates, to the game over | every row matches |
+| control: the 5 / 12 / 4 run with a NORMAL header | | splits at update 386 (seed, bullets) |
+
+No run reached an extend under these settings (Stage 1 scores stay below 1,000,000), so the extend codes are checked
+against BL's tables (read from MAME's RAM), not yet in play.
