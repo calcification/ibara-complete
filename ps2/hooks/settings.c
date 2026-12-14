@@ -1,8 +1,9 @@
 /* Preferences added by Ibara Complete, stored in the existing libmc settings save.
  *
  * AUTOBOMB.DAT: bytes 0-7 the options ('IAB2', the bits; read alone by older builds, which load 8 bytes), then NOIR
- * MODE's high scores (bl_rank.c): 'NHS1', u16 version 1, u8 pages 1, u8 entries 10, the table's rotate-add sum, a
- * reserved word, ten 16-byte entries (bl_rank.h). An 8-byte file (older builds) loads its options and keeps the
+ * MODE's high scores (bl_rank.c): 'NHS1', u16 version 1, u8 pages 1, u8 entries 10, the table's rotate-add sum,
+ * NOIR MODE's CONFIG values and fighter types (kuro.c kuro_noir_word; 0 from older builds, which wrote this word
+ * as reserved), ten 16-byte entries (bl_rank.h). An 8-byte file (older builds) loads its options and keeps the
  * default table; a section that fails its checks is ignored the same way. The table is written with every settings
  * save, and right after a name entry (settings_save_scores, from endrun.c). */
 #include "ibara_ps2.h"
@@ -32,13 +33,16 @@ u32 kuro_rank_flags(void);
 void kuro_apply_rank_flags(u32 flags);
 
 void hs_loaded(void);
+u32 kuro_noir_word(void);
+void kuro_noir_load(u32 w);
+static u32 noir_saved; /* the Noir word last loaded or saved */
 
 static struct {
 	u32 magic, bits;
 	u32 hs_magic;
 	u16 hs_version;
 	u8 hs_pages, hs_entries;
-	u32 hs_sum, hs_reserved;
+	u32 hs_sum, noir; /* noir: NOIR MODE's CONFIG values and fighter types (kuro.c kuro_noir_word; older builds: 0) */
 	struct hs_entry hs[HS_ENTRIES];
 } card_options;
 #define OPTIONS_BYTES 8u
@@ -123,7 +127,7 @@ static void fill_card(void)
 	for (i = 0; i < HS_ENTRIES; i++)
 		card_options.hs[i] = hs_table[i];
 	card_options.hs_sum = hs_sum(card_options.hs);
-	card_options.hs_reserved = 0;
+	card_options.noir = noir_saved = kuro_noir_word();
 }
 
 u32 settings_card_saving(void) { return card_state == OPT_SAVE; }
@@ -154,8 +158,11 @@ u32 settings_frame(void)
 			if (card_state == OPT_LOAD && mc_done() &&
 			    (mc_loaded() == OPTIONS_BYTES || mc_loaded() == sizeof card_options)) {
 				apply_options();
-				if (mc_loaded() == sizeof card_options)
+				if (mc_loaded() == sizeof card_options) {
 					import_scores();
+					kuro_noir_load(card_options.noir);
+				}
+				noir_saved = kuro_noir_word();
 			}
 			if (retail_queued) {
 				EE_RAM(u32, RETAIL_SAVE) = 2;
@@ -176,6 +183,8 @@ u32 settings_frame(void)
 		return 0;
 	if (EE_RAM(u32, RETAIL_SAVE) == 1u)
 		EE_RAM(u32, RETAIL_SAVE) = 2u;
+	if (kuro_noir_word() != noir_saved)
+		dirty = 1; /* Noir's CONFIG values are the retail rows'; they save here, not in the retail save */
 	if (!dirty) {
 		left = 0;
 		return 0;

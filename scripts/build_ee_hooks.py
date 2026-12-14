@@ -795,6 +795,8 @@ KURO_PATCHES = [
     (0x001CA968, 0xAF80979C, "raw", 0xAF83979C),
     (0x001CAAC4, 0x24020001, "jal", "kuro_leave_entry"),
     (0x001CAAD4, 0xAF80979C, "raw", 0xAF83979C),
+    # the retail save's packer (CONFIG / KEY CONFIG queued it): in Noir it packs Arcade's values (kuro.c)
+    (0x001CA400, 0x0C04F8D0, "jal", "retail_save_pack"),
     (0x0012E42C, 0x0C04A4D8, "jal", "frontend_rank_bar"),
     # Stage title writes from the stage transition and normal HUD setup.
     (0x001155A8, 0x0C04F7A4, "jal", "frontend_stage_name"),

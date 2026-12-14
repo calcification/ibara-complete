@@ -67,6 +67,10 @@ void kuro_apply_rank_flags(u32 flags)
 static u32 retail_config[0x90u / 4u];
 static u8 retail_arcade[6];
 static u32 kuro_ship[2] = {8u, 8u};
+/* NOIR MODE's own CONTINUE, DIFFICULTY 1/2, EXTEND, PLAYER STOCK, BOMB STOCK (retail_arcade's order), kept while
+ * Arcade's are live and saved in the settings file (settings.c, kuro_noir_word). Unset: Noir starts on Arcade's. */
+static u8 noir_cfg[6], noir_cfg_set;
+static const u8 noir_cfg_max[6] = {1u, 7u, 7u, 12u, 5u, 5u}; /* the CONFIG popups' last values */
 
 #define PRACTICE_STAGE    0x00338F94u
 #define PRACTICE_POSITION 0x00338F98u
@@ -105,16 +109,27 @@ static void isolate_practice(u32 on)
 	}
 }
 
+static volatile u8 *arcade_setting(u32 i)
+{
+	return (volatile u8 *)(i == 0 ? ARCADE_CONTINUE : ARCADE_CONFIG + 4u * (i - 1u));
+}
+
 static void isolate_config(u32 on)
 {
 	u32 i;
 	for (i = 0; i < 6u; i++) {
-		volatile u8 *setting = (volatile u8 *)(i == 0 ? ARCADE_CONTINUE : ARCADE_CONFIG + 4u * (i - 1u));
-		if (on)
+		volatile u8 *setting = arcade_setting(i);
+		if (on) {
 			retail_arcade[i] = *setting;
-		else
+			if (noir_cfg_set)
+				*setting = noir_cfg[i];
+		} else {
+			noir_cfg[i] = *setting;
 			*setting = retail_arcade[i];
+		}
 	}
+	if (!on)
+		noir_cfg_set = 1;
 	if (!on)
 		for (i = 0; i < 2u; i++)
 			kuro_ship[i] = EE_RAM(u32, FIGHTER_TYPE + 4u * i);
@@ -131,6 +146,88 @@ static void isolate_config(u32 on)
 		for (i = 0; i < 2u; i++)
 			if (kuro_ship[i] < 8u)
 				EE_RAM(u32, FIGHTER_TYPE + 4u * i) = kuro_ship[i];
+}
+
+/* The settings file's Noir word: nibbles 0-5 the six values + 1, nibbles 6-7 the fighter types + 1 (0: none).
+ * 0 when Noir's values were never set (older builds write 0 there too). */
+u32 kuro_noir_word(void)
+{
+	u32 i, w = 0;
+	for (i = 0; i < 6u; i++) {
+		const u32 v = kuro_on ? *arcade_setting(i) : noir_cfg[i];
+		if (!kuro_on && !noir_cfg_set)
+			break;
+		if (v > noir_cfg_max[i])
+			return 0;
+		w |= (v + 1u) << (4u * i);
+	}
+	for (i = 0; i < 2u; i++) {
+		const u32 ship = kuro_on ? EE_RAM(u32, FIGHTER_TYPE + 4u * i) : kuro_ship[i];
+		if (ship < 8u)
+			w |= (ship + 1u) << (24u + 4u * i);
+	}
+	return w;
+}
+
+/* From the card at the first Mode Select (KURO off); a nibble out of range drops the six values. */
+void kuro_noir_load(u32 w)
+{
+	u32 i, ok = 1;
+	for (i = 0; i < 6u; i++) {
+		const u32 n = w >> (4u * i) & 15u;
+		if (n == 0 || n > noir_cfg_max[i] + 1u)
+			ok = 0;
+	}
+	if (ok && !kuro_on) {
+		for (i = 0; i < 6u; i++)
+			noir_cfg[i] = (u8)((w >> (4u * i) & 15u) - 1u);
+		noir_cfg_set = 1;
+	}
+	for (i = 0; i < 2u; i++) {
+		const u32 n = w >> (24u + 4u * i) & 15u;
+		if (n && n <= 8u && !kuro_on)
+			kuro_ship[i] = n - 1u;
+	}
+}
+
+/* The retail save's packer (0x0013E340, called when CONFIG or KEY CONFIG queued a save: the frontend at 0x001CA400)
+ * copies every setting into its buffer at once. In Noir, Arcade's own values, key tables, fighter types and Practice
+ * choices go in place of Noir's, which are in the settings file. */
+static void swap_retail(void)
+{
+	u32 i;
+	for (i = 0; i < 6u; i++) {
+		volatile u8 *setting = arcade_setting(i);
+		const u8 v = *setting;
+		*setting = retail_arcade[i];
+		retail_arcade[i] = v;
+	}
+	for (i = 0; i < sizeof(retail_config) / sizeof(*retail_config); i++)
+		if ((i & 8u) == 0) {
+			volatile u32 *setting = (volatile u32 *)(PAD_CONFIG + 4u * i);
+			const u32 v = *setting;
+			*setting = retail_config[i];
+			retail_config[i] = v;
+		}
+}
+
+void retail_save_pack(void)
+{
+	if (!kuro_on) {
+		GAME_CALL0(0x0013E340u);
+		return;
+	}
+	{
+		const u32 stage = EE_RAM(u32, PRACTICE_STAGE), position = EE_RAM(u32, PRACTICE_POSITION);
+		const s32 data = EE_RAM(s32, PRACTICE_DATA);
+		swap_retail();
+		isolate_practice(0); /* the retail Practice choices for the packer */
+		GAME_CALL0(0x0013E340u);
+		swap_retail();
+		EE_RAM(u32, PRACTICE_STAGE) = stage;
+		EE_RAM(u32, PRACTICE_POSITION) = position;
+		EE_RAM(s32, PRACTICE_DATA) = data;
+	}
 }
 
 static void kuro_set(u32 on)
