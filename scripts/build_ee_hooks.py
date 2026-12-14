@@ -84,6 +84,8 @@ VIDEO_SITES = {VIDEO_SITE} | {a for a, _o, _e in VIDEO_APPLY_SITES}
 # the launcher and KURO (KURO is a copy of the retail executable). (address, original, kind, target[, addend]):
 # kind word/jal/j/hi/lo takes a symbol of our image or a number; raw is a plain new word.
 RANK_OPTION_PATCHES = [
+    # the RANK gauge's drawn row: 16 lower while a player is in play on its half (options.c gauge_row)
+    (0x00129430, 0x25820004, "jal", "gauge_row"),
     # label table 0x002A9220: row 6 RANK GAUGE, rows 7-9 FIGHTER TYPE, KEY CONFIG, EXIT (slot 9 was spare)
     (0x002A9238, 0x00301CC0, "word", "rank_label"),
     (0x002A923C, 0x00301CE0, "word", 0x00301CC0),
@@ -747,15 +749,16 @@ if _HP.exists():
 # Instant KURO (ps2/hooks/kuro.c): the frontend executable carries the whole image; the Black Label words of
 # bl_mode (hook call sites, rule patches, part-HP tables) become a runtime table that kuro.c switches on entering and
 # leaving KURO. Video and the gameplay score margin apply in every mode of the frontend executable.
-# K65: REPLAY in the ARCADE / NOIR MODE menu (frontend state 2; ps2/hooks/replaymenu.c): 5 rows from rm_label /
-# rm_help (REPLAY row 3, EXIT row 4); the frontend's pad reads and its dialog call go through replaymenu.c
+# K65: REPLAY and RANKING in the ARCADE / NOIR MODE menu (frontend state 2; ps2/hooks/replaymenu.c): 6 rows from
+# rm_label / rm_help (REPLAY row 3, RANKING row 4, EXIT row 5); the frontend's pad reads and its dialog call go
+# through replaymenu.c
 REPLAY_MENU_PATCHES = [
     (0x001CA974, 0x3C12002B, "hi", "rm_label"),
     (0x001CA980, 0x26529020, "lo", "rm_label"),
-    (0x001CA9E0, 0x2A220004, "raw", 0x2A220005),  # draw 5 rows
-    (0x001CA928, 0x28410004, "raw", 0x28410005),  # cursor down wraps after row 4
-    (0x001CAA74, 0x24020003, "raw", 0x24020004),  # cursor up wraps to row 4
-    (0x001CAAB8, 0x24020003, "raw", 0x24020004),  # EXIT is row 4 (row 3 REPLAY is answered by rm_frame)
+    (0x001CA9E0, 0x2A220004, "raw", 0x2A220006),  # draw 6 rows
+    (0x001CA928, 0x28410004, "raw", 0x28410006),  # cursor down wraps after row 5
+    (0x001CAA74, 0x24020003, "raw", 0x24020005),  # cursor up wraps to row 5
+    (0x001CAAB8, 0x24020003, "raw", 0x24020005),  # EXIT is row 5 (rows 3 REPLAY, 4 RANKING are answered by rm_frame)
     (0x001CA9F0, 0x3C02002B, "hi", "rm_help"),
     (0x001CA9F4, 0x244290E0, "lo", "rm_help"),
     (0x001CAA14, 0x3C02002B, "hi", "rm_help", 4),
@@ -770,20 +773,22 @@ REPLAY_MENU_PATCHES = [
     (0x0012DFF0, 0x0C04B34C, "jal", "rpl_restart_loaded"),  # after the retail restart initializers
 ]
 
-# K65 (replaymenu.c): ARRANGE MODE with REPLAY on row 3 and EXIT on row 4 (5 rows) in builds with replays
+# K65 (replaymenu.c): ARRANGE MODE with REPLAY on row 3, RANKING on row 4 and EXIT on row 5 (6 rows) in builds with
+# replays (rows 3 and 4 reach arr_accept_entry, which leaves them to rm_frame)
 _ARR_REPLAY = {
     0x002A9054: (0x00000000, "word", "rm_replay_label"),
-    0x001CCB50: (0x2A220003, "raw", 0x2A220005),
-    0x001CCA98: (0x28410003, "raw", 0x28410005),
-    0x001CCA80: (0x00000000, "raw", 0x24040004),
-    0x001CCC14: (0x24020002, "raw", 0x24020004),
+    0x001CCB50: (0x2A220003, "raw", 0x2A220006),
+    0x001CCA98: (0x28410003, "raw", 0x28410006),
+    0x001CCA80: (0x00000000, "raw", 0x24040005),
+    0x001CCC14: (0x24020002, "raw", 0x24020005),
     0x001CCB60: (0x3C02002B, "hi", "rm_arr_desc"),
     0x001CCB64: (0x244293F0, "lo", "rm_arr_desc"),
     0x001CCB84: (0x3C02002B, "hi", "rm_arr_desc", 4),
     0x001CCB88: (0x244293F4, "lo", "rm_arr_desc", 4),
 }
 PRACTICE_MODE_PATCHES_REPLAY = [(a, *_ARR_REPLAY[a]) if a in _ARR_REPLAY else (a, *rest)
-                                for a, *rest in PRACTICE_MODE_PATCHES] + [(0x002A9058, 0x00000000, "word", 0x00301C50)]
+                                for a, *rest in PRACTICE_MODE_PATCHES] + [(0x002A9058, 0x00000000, "word", "rm_rank_label"),
+                                                                          (0x002A905C, 0x00000000, "word", 0x00301C50)]
 
 KURO_PATCHES = [
     # Mode Select's KURO row: the dispatcher (research/phase04 DISPATCH 0x001D42A0: li v0,row; bne v1,v0,skip;
