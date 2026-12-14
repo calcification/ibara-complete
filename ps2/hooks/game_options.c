@@ -166,6 +166,153 @@ void gs_frame(u32 pressed, u32 repeat)
 	}
 }
 
+/* SCREEN SETTING with VIDEO OUTPUT (temporary, for recording): the retail rows SCREEN MODE, SCREEN ADJUST and WALL
+ * PAPER, then VIDEO OUTPUT (240p: this project's output, Tate 240p and Yoko 480i; 480i: the retail output in every
+ * mode, video.c vid_480i) and EXIT. Drawn and driven as the retail state (0x001CD410-0x001CD9F0) does, which has no
+ * spare row; it runs only in the builds with the full-frame video switch (video_enabled 2), others keep the retail
+ * state. The retail settings are applied as it applies them: SCREEN MODE 0x0010FE20, WALL PAPER 0x0010E220, and
+ * the retail save marked (1). */
+#define SS_ROWS 4u /* EXIT is row SS_ROWS */
+#define SCREEN_SETTING 0x00338F68u /* $gp-28040 */
+#define ADJUST_X       0x00338F6Cu /* $gp-28036 */
+#define ADJUST_Y       0x00338F70u /* $gp-28032 */
+#define WALL_PAPER     0x00338F74u /* $gp-28028 */
+#define RETAIL_SAVE    0x00338F8Cu /* $gp-28004: 1 changed */
+#define ADJUST_TEMPLATE 0x00338940u /* $gp-29616: "  ,  " */
+extern u32 vid_480i;
+static const char *const ss_video[2] = {"240p", "480i"};
+static const char ss_video_help[] = "\x83\x72\x83\x66\x83\x49\x8F\x6F\x97\xCD\x82\xF0"; /* ビデオ出力を */
+
+static const char *const *ss_table(u32 row)
+{
+	return row == 0u ? (const char *const *)0x002A9460u : row == 2u ? (const char *const *)0x002A9470u : ss_video;
+}
+
+static u32 ss_count(u32 row) { return row == 0u ? 3u : row == 2u ? 9u : 2u; }
+
+static volatile u32 *ss_value(u32 row)
+{
+	return row == 0u ? &EE_RAM(u32, SCREEN_SETTING) : row == 2u ? &EE_RAM(u32, WALL_PAPER) : (volatile u32 *)&vid_480i;
+}
+
+void ss_frame(u32 pressed, u32 repeat)
+{
+	const s32 edit = EE_RAM(s32, EDIT_ROW);
+	u32 row = EE_RAM(u32, CURSOR), i;
+	if (edit >= 0) {
+		const u32 n = ss_count((u32)edit);
+		u32 v = EE_RAM(u32, EDIT_VALUE);
+		if (repeat & 1u)
+			v = v ? v - 1u : n - 1u;
+		else if (repeat & 2u)
+			v = v + 1u < n ? v + 1u : 0u;
+		if (repeat & 3u) {
+			EE_RAM(u32, EDIT_VALUE) = v;
+			GAME_SOUND(99, 28);
+		}
+		if (pressed & 0x10u) {
+			if (edit == 3) {
+				if (vid_480i != v) {
+					vid_480i = v;
+					settings_changed();
+				}
+			} else {
+				*ss_value((u32)edit) = v;
+				GAME_CALL2(edit ? 0x0010E220u : 0x0010FE20u, v, 0u);
+				EE_RAM(u32, RETAIL_SAVE) = 1u;
+			}
+			GAME_SOUND(95, 36);
+			gs_close_popup();
+		} else if (pressed & 0x20u) {
+			GAME_SOUND(76, 40);
+			gs_close_popup();
+		}
+	} else if (!GAME_CALL0(0x0010E210u)) { /* the retail state takes no input while this is busy (wall paper) */
+		if (repeat & 1u) {
+			row = row ? row - 1u : SS_ROWS;
+			GAME_SOUND(99, 28);
+		} else if (repeat & 2u) {
+			row = row < SS_ROWS ? row + 1u : 0u;
+			GAME_SOUND(99, 28);
+		}
+		EE_RAM(u32, CURSOR) = row;
+		if ((pressed & 0x10u) && row == 1u) { /* SCREEN ADJUST */
+			EE_RAM(u32, FRONT_STATE) = 15u;
+			EE_RAM(u32, FRONT_ANIM) = 0u;
+			GAME_SOUND(95, 36);
+		} else if ((pressed & 0x10u) && row < SS_ROWS) {
+			EE_RAM(u32, EDIT_ROW) = row;
+			EE_RAM(u32, EDIT_ID) = row + 1u;
+			EE_RAM(u32, EDIT_LINES) = ss_count(row) - 1u;
+			EE_RAM(u32, EDIT_VALUE) = *ss_value(row);
+			GAME_SOUND(95, 36);
+		} else if (pressed & 0x30u) { /* EXIT or cancel: back to OPTION on SCREEN SETTING */
+			EE_RAM(u32, FRONT_STATE) = 13u;
+			EE_RAM(u32, FRONT_ROW) = 0u;
+			EE_RAM(u32, FRONT_ANIM) = 0u;
+			GAME_SOUND(76, 40);
+			return;
+		}
+	}
+
+	{
+		const s32 now = EE_RAM(s32, EDIT_ROW);
+		const u32 open = EE_RAM(u32, EDIT_OPEN), id = EE_RAM(u32, EDIT_ID);
+		s32 shift = 0;
+		if (now >= 0) {
+			const u32 c = ss_count((u32)now);
+			const u32 n = open + 1u < c ? open + 1u : c;
+			for (i = 0; i < n; i++)
+				TEXT(ss_table((u32)now)[i], 31 - (s32)i - 2 * now, 16u, i == EE_RAM(u32, EDIT_VALUE) ? SELECTED : NORMAL);
+		}
+		TITLE(EE_RAM(const char *, 0x002A9070u));
+		for (i = 0; i <= SS_ROWS; i++) {
+			u32 colour = NORMAL;
+			const s32 line = 31 - 2 * (s32)i - shift - (i == id ? (s32)open : 0);
+			if (i == id)
+				shift += (s32)open;
+			if (i == row) {
+				colour = now >= 0 ? EDITING : SELECTED;
+				GAME_CALL4(0x00129280u, 0u, (u32)(line * 8 - 7), 1u, 0u); /* the rose */
+			}
+			TEXT(i < 3u ? EE_RAM(const char *, 0x002A9080u + 4u * i) : i == 3u ? "VIDEO OUTPUT" : EXIT_LABEL, line, 2u,
+			     colour);
+			if ((s32)i == now || i == SS_ROWS)
+				continue;
+			if (i == 1u) { /* the adjustment as the retail state writes it: "-x,-y", one digit each */
+				char a[6];
+				s32 x = EE_RAM(s32, ADJUST_X), y = EE_RAM(s32, ADJUST_Y);
+				for (u32 k = 0; k < 6u; k++)
+					a[k] = EE_RAM(char, ADJUST_TEMPLATE + k);
+				if (x < 0) {
+					a[0] = '-';
+					x = -x;
+				}
+				if (y < 0) {
+					a[3] = '-';
+					y = -y;
+				}
+				a[1] = (char)('0' + x);
+				a[4] = (char)('0' + y);
+				TEXT(a, line, 16u, colour);
+			} else {
+				const u32 v = *ss_value(i);
+				if (v < ss_count(i))
+					TEXT(ss_table(i)[v], line, 16u, colour);
+			}
+		}
+		if (row == 3u) {
+			HELP(ss_video_help, 4u);
+			HELP(SET_FOR, 2u);
+		} else {
+			const u32 h = row < 3u ? row : 3u; /* the retail help: rows 0-2, then EXIT's */
+			HELP(EE_RAM(const char *, 0x002A94A0u + 8u * h), 4u);
+			HELP(EE_RAM(const char *, 0x002A94A4u + 8u * h), 2u);
+		}
+		GAME_CALL4(0x00129780u, 0u, 44u, 240u, 48u);
+	}
+}
+
 /* 0x001CD410 (SCREEN SETTING's first word, `lw a0,-28052(gp)`) -> j here; its delay slot `li v1,-1` has run. v0 is
  * live into the retail state (its popup count), so only $1 is used before deciding. */
 __asm__(
@@ -176,11 +323,21 @@ __asm__(
 	"	lbu	$1, %lo(gs_open)($1)\n"
 	"	bnez	$1, 1f\n"
 	"	nop\n"
+	"	lui	$1, %hi(video_enabled)\n"
+	"	lw	$1, %lo(video_enabled)($1)\n"
+	"	xori	$1, $1, 2\n"
+	"	beqz	$1, 4f\n"
+	"	nop\n"
 	"	lw	$4, -28052($28)\n"
 	"	j	0x001CD418\n"
 	"	nop\n"
 	"1:	move	$4, $17\n"
 	"	jal	gs_frame\n"
+	"	move	$5, $18\n"
+	"	j	0x001CA278\n"
+	"	nop\n"
+	"4:	move	$4, $17\n"
+	"	jal	ss_frame\n"
 	"	move	$5, $18\n"
 	"	j	0x001CA278\n"
 	"	nop\n"

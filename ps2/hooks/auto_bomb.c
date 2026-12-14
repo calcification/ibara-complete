@@ -1,4 +1,6 @@
-/* Auto Bomb at the native bullet and enemy contact calls. */
+/* Auto Bomb at the native bullet and enemy contact calls: a hit with at least one full bomb in stock releases a
+ * normal bomb instead, which spends one full bomb and any pieces toward the next (every mode; format 1027, before
+ * which it spent the whole stock). */
 #include "ibara_ps2.h"
 
 #define MAIN_STATE 0x00338B08u
@@ -76,7 +78,8 @@ static u32 try_bomb(u32 side)
 		return 0;
 	}
 
-	EE_RAM(u8, player + PS2_PLAYER_BOMBS) = 0;
+	/* format 1027: one full bomb and the pieces of the next are spent (it fired only with a full bomb in stock) */
+	EE_RAM(u8, player + PS2_PLAYER_BOMBS) = (u8)(bombs - 1u);
 	EE_RAM(u8, player + PS2_PLAYER_FRAGS) = 0;
 	/* protection follows the lifetime of the normal bomb object */
 	if (bomb_alive(slot, side))

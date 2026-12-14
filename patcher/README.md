@@ -51,6 +51,9 @@ deleted if it doesn't match. Keep it to yourself: it contains the game.
   Black Label rules instantly. EXIT switches them off again.
 * **Video.** Yoko stays interlaced and filtering is off in all orientations. TATE R / TATE L switch to full-frame
   240p with 240 active lines on NTSC output. Change the orientation in OPTION → SCREEN SETTING → SCREEN MODE.
+  SCREEN SETTING → VIDEO OUTPUT (temporary, for recording) picks 240p (the above, default) or 480i: the retail
+  game's output in every orientation (interlaced Tate, the retail picture size and texture filtering). The choice is
+  saved with the added settings, which load at Mode Select: the boot screens before it keep filtering off.
 * **OPTION → GAME SETTING:** GAME LOGIC and SLOWDOWN, each PS2 (default) or ARCADE, saved with the other settings and recorded in
   replays. GAME LOGIC ARCADE (called RNG ARCADE in the code) starts each game from the arcade's random seed (the original Ibara's in Arcade and Arrange,
   Black Label's in Noir), so the same play gives the same random choices. In ARCADE MODE it also draws every random number
@@ -66,8 +69,8 @@ deleted if it doesn't match. Keep it to yourself: it contains the game.
   Arcade and Noir show boss core HP from the boss introduction during games and Practice when enabled.
   Stage 2 includes the boss's breakable armor. The display uses Arrange's original HUD sprites and gives
   the Stage 6 rose core a fresh bar.
-* **AUTO BOMB.** A hit can use a full bomb to save the ship and drains the player's entire bomb and fragment stock.
-  Fragments alone never trigger it. Protection follows the normal bomb's active object. The added CONFIG settings
+* **AUTO BOMB.** A hit can use a full bomb to save the ship. It spends that bomb and any fragments toward the next
+  one, and keeps the remaining full bombs (all three modes). Fragments alone never trigger it. Protection follows the normal bomb's active object. The added CONFIG settings
   are saved when you leave CONFIG, during the same menu exit as stock settings. The added settings save appears
   as IBARA / SETTINGS in the PS2 Browser.
   An existing untitled entry gets its title the next time you change and save one of the added CONFIG options.
@@ -76,6 +79,7 @@ deleted if it doesn't match. Keep it to yourself: it contains the game.
 * **Replays.** Restarting discards the previous attempt, and the new Noir run records from Stage 1. The replay menu
   puts the date, stage, and score in separate columns. Square opens the native confirmation dialog with No selected.
   Use Left / Right to choose, Circle to confirm, and Cross to back out. Exiting playback stops the stage music.
+  Until the launch build, playback shows no REPLAY label (for trailer capture; rpl.c RPL_HUD_LABEL).
 * **Arcade slowdown** is GAME SETTING's SLOWDOWN ARCADE, with the arcade's rules in all three modes. Noir uses
   the original Ibara's model until Black Label is measured in MAME; Arrange has no arcade original and uses it too. The old L2 + R2 half-speed test is gone.
 * **Added rows use the game's own lists.** Every row we add (CONFIG's RANK GAUGE, AUTO BOMB and HEALTH BARS,

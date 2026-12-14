@@ -45,12 +45,27 @@ static const u32 swap_word[2][7] = {
 	{0x24AA78F8u, 0x265278F8u, 0x244278F8u, 0x244278F8u, 0xAF809574u, 0xAF809550u, 0xAF809574u}, /* Tate */
 };
 
+/* SCREEN SETTING > VIDEO OUTPUT (game_options.c; settings.c bit 22), a temporary option for recording: 0 240p, this
+ * project's output; 1 480i, the retail output in every mode: Tate stays interlaced, and the full-frame build's
+ * visible static edits go back to their retail words (texture filtering, the Tate output height and horizontal
+ * scale). The rest of the full-frame layout (240-line buffers, scissors, clear) stays: the retail-sized picture is
+ * drawn inside it, and the 448-line display window Yoko already uses shows the retail picture. */
+u32 vid_480i;
+#ifdef KURO_PRESENTATION
+static const u32 ff_addr[5] = {0x001AF11Cu, 0x0010E740u, 0x0010E844u, 0x0010E71Cu, 0x0010E830u};
+static const u32 ff_word[2][5] = {
+	{0x24040000u, 0x3C0243F0u, 0x3C0243F0u, 0x3C020000u, 0x3C020000u}, /* 240p (auto_full_frame) */
+	{0x24040060u, 0x3C0243E0u, 0x3C0243E0u, 0x3C024000u, 0x3C024000u}, /* 480i (retail) */
+};
+#endif
+
 /* All mutable state in one block (the frontend executable has only a few hundred bytes for this hook). */
 static volatile struct {
 	u32 tate;    /* current state; the executable boots in the retail (Yoko) state */
 	u32 crt[2];  /* SetGsCrt arguments for the switch: interlace (also FFMD), omode */
 	u32 carried; /* mode passed by the other executable: 0..2, 0xFF = none, 0xFE = not looked up yet */
-} vs = {0u, {0u, 0u}, 0xFEu};
+	u32 i480;    /* VIDEO OUTPUT 480i applied (vs+4 and vs+8 are read by switch_crt) */
+} vs = {0u, {0u, 0u}, 0xFEu, 0u};
 
 #define DISP_ENV0 0x004F9490u
 #define DISP_ENV1 0x004F94B8u
@@ -178,11 +193,17 @@ void video_frame(void)
 	EE_RAM(u8, MODE_ARG + 2u) = (u8)('0' + (EE_RAM(u32, SCREEN_MODE) & 3u));
 	EE_RAM(u8, MODE_ARG + 3u) = (u8)('0' + opt_gauge);
 	m = EE_RAM(u32, SCREEN_MODE);
-	tate = (m == 1u || m == 2u);
-	if (tate != vs.tate) {
+	tate = (m == 1u || m == 2u) && !vid_480i;
+	if (tate != vs.tate || vid_480i != vs.i480) {
 		vs.tate = tate; /* committed first: nothing is kept in registers across the kernel calls */
+		vs.i480 = vid_480i;
 		for (i = 0; i < 7u; i++)
 			EE_RAM(u32, swap_addr[i]) = swap_word[tate][i];
+#ifdef KURO_PRESENTATION
+		if (video_enabled == 2u)
+			for (i = 0; i < 5u; i++)
+				EE_RAM(u32, ff_addr[i]) = ff_word[vs.i480 & 1u][i];
+#endif
 		vs.crt[0] = tate ? 0u : 1u;
 		vs.crt[1] = 2u + (EE_RAM(u8, VIDEO_STD) == 2u); /* omode 2 NTSC, 3 PAL (as the boot GS reset) */
 		switch_crt();
