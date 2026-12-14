@@ -125,29 +125,21 @@ void opt_set(u32 on)
 
 #ifdef CONFIG_ROWS
 /* Arcade and Noir share the retail CONFIG routine (Arcade's SLOWDOWN row is out until slowdown returns as an all-modes
- * option). Noir's has FIGHTER TYPE (a side joining later starts on it); Arcade's does not: its ship comes from the
- * buttons held at Start (arcade_ship.c). Rows: 0-5 retail, RANK GAUGE (cfg_rank_enabled), FIGHTER TYPE (Noir),
- * KEY CONFIG, AUTO BOMB, HEALTH BARS, EXIT. The retail accept dispatcher answers FIGHTER TYPE, KEY CONFIG and EXIT by
+ * option). Neither has FIGHTER TYPE: Arcade's ship comes from the buttons held at Start (arcade_ship.c), Noir's from
+ * Black Label's select screen, which starts on the side's last pick (bl_select.c). Rows: 0-5 retail, RANK GAUGE
+ * (cfg_rank_enabled), KEY CONFIG, AUTO BOMB, HEALTH BARS, EXIT. The retail accept dispatcher answers FIGHTER TYPE, KEY CONFIG and EXIT by
  * row number, and KEY CONFIG returns to its row: those words follow the layout. kuro_set and cfg_layout_init flush
  * these edits.
  */
-static u32 cfg_fighter_row = 1u; /* 1 while CONFIG has FIGHTER TYPE (Noir) */
-#define CFG_KEY_ROW (6u + cfg_rank_enabled + cfg_fighter_row)
+#define CFG_KEY_ROW (6u + cfg_rank_enabled)
 
 void cfg_set_noir(u32 noir)
 {
-	const u32 fighter = 6u + cfg_rank_enabled;
 	u32 key, auto_bomb, health_bars, exit;
-	cfg_fighter_row = noir ? 1u : 0u;
 	key = CFG_KEY_ROW;
 	auto_bomb = key + 1u;
 	health_bars = auto_bomb + 1u;
 	exit = health_bars + 1u;
-	if (noir) {
-		cfg_label[fighter] = (const char *)0x00301CC0u;
-		cfg_desc[fighter * 2u] = (const char *)0x003023F2u;
-		cfg_desc[fighter * 2u + 1u] = (const char *)0x00302400u;
-	}
 	cfg_label[key] = (const char *)0x00301CE0u;
 	cfg_desc[key * 2u] = (const char *)(noir ? 0x00302432u : 0x00302420u);
 	cfg_desc[key * 2u + 1u] = (const char *)0x00302400u;
@@ -158,7 +150,7 @@ void cfg_set_noir(u32 noir)
 	EE_RAM(u32, 0x001CBFE4u) = 0x2A420000u | (exit + 1u); /* draw loop: slti v0,s2,rows */
 	EE_RAM(u32, 0x001CC170u) = 0x28410000u | (exit + 1u); /* cursor down: slti at,v0,rows */
 	EE_RAM(u32, 0x001CC1FCu) = 0x24020000u | exit;        /* cursor up wrap: li v0,exit */
-	EE_RAM(u32, 0x001CC270u) = 0x24020000u | (noir ? fighter : 0x7FFFu); /* FIGHTER TYPE's row (none in Arcade) */
+	EE_RAM(u32, 0x001CC270u) = 0x24020000u | 0x7FFFu;  /* FIGHTER TYPE's row: none */
 	EE_RAM(u32, 0x001CC280u) = 0x24020000u | key;         /* KEY CONFIG's row */
 	EE_RAM(u32, 0x001CC290u) = 0x24020000u | exit;        /* EXIT's row */
 	EE_RAM(u32, 0x001CA08Cu) = 0x24020000u | key;         /* back from KEY CONFIG: li v0,row */

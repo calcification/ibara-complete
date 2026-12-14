@@ -364,7 +364,7 @@ u32 sel_menu(void)
 			return 0;
 		}
 	}
-	for (s = 0; s < 2u && !out_c; s++) /* the free side joins with Start: starts on its CONFIG fighter type */
+	for (s = 0; s < 2u && !out_c; s++) /* the free side joins with Start: starts on its last pick (the fighter type byte; not in Noir CONFIG) */
 		if (!sel_on[s] && !EE_RAM(u32, REC(s)) && (EE_RAM(u16, REC(s) + REC_INPUT) & 0x200u)) {
 			const u32 cfg = EE_RAM(u32, FIGHTER(s)) ^ (4u * s); /* relative to the side (see finish) */
 			side_start(s, cfg < 8u ? cfg : 0u);

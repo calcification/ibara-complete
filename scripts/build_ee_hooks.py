@@ -635,7 +635,15 @@ HOOKS = {
         # the delay slot stores 0, the next two words 1), and leaving it still returns to KURO's CONFIG, KEY CONFIG
         # row (0x001CA080 bnez -> nop: the index-0 exit, state 6, row 8). Both key tables index 0x004E4FD0 / 0x004E5010
         # + index * 32 (players 1 / 2); the reset defaults come from 0x00213520 (Arrange's) for index 1.
-        + [(0x001C9A94, 0x14620003, 0x00000000), (0x001CA080, 0x14400006, 0x00000000)],
+        + [(0x001C9A94, 0x14620003, 0x00000000), (0x001CA080, 0x14400006, 0x00000000)]
+        # Noir has no formation (BL's pods follow the stick; bl_player.c), so its KEY CONFIG offers four functions:
+        # NOT USE, SHOT, BOMBER, SUB WEAPON CHANGE (the label table 0x002A93C0; Arcade's screen counts 3, Arrange's 5,
+        # from the table index: sp+368 = index * 2 + 3, sp+256 = (index * 2 + 2) * 2). A button still set to
+        # FORMATION CHANGE (Arrange's default puts it on the second button; the table is Arrange's, shared) shows as
+        # NOT USE, which it is in Noir, and its next press wraps to NOT USE. KURO: `addiu v0,v1,3` -> 2,
+        # `addiu v0,v1,2` -> 1, and label entry 4 -> NOT USE's.
+        + [(0x001C9AFC, 0x24620003, 0x24620002), (0x001C9B04, 0x24620002, 0x24620001),
+           (0x002A93E0, 0x00302620, 0x003025E8), (0x002A93E4, 0x00302610, 0x00301E20)],
         # BL shot input (research/noir, ps2/hooks/bl_player.c noir_shot_input): `j` at the PS2 shooter's entry.
         "jumps": [(0x00122120, 0x8C820000, "bl_fire_timer"), (0x0013B2F0, 0x27BDFFE0, "noir_shot_input"),
                   (0x00132050, 0x27BDFFE0, "noir_item_entry"), (0x0012A680, 0x27BDFF90, "noir_graze_entry"),
