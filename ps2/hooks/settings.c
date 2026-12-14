@@ -133,9 +133,21 @@ u32 settings_card_busy(void) { return card_state >= OPT_LOAD; }
 u32 settings_scores_known(void) { return card_state == OPT_IDLE || card_state == OPT_SAVE; }
 
 /* The frontend owns libmc during this brief transfer. The replay menu
- * yields until it finishes and the pad readers ignore menu input. */
+ * yields until it finishes and the pad readers ignore menu input.
+ *
+ * Changes save when the settings screen they were made on is left: CONFIG (frontend state 6, Arrange 10), FIGHTER
+ * TYPE (7/11), KEY CONFIG (8/12), OPTION (13) and its GAME SETTING (14); ours (dirty) and the retail save. Retail marks an edit 1 and queues it (2) only when CONFIG itself exits, so a KEY CONFIG or FIGHTER TYPE
+ * change used to wait for the next CONFIG exit; leaving the submenu now queues it. */
+#define SETTINGS_SCREENS (1u << 6 | 1u << 7 | 1u << 8 | 1u << 10 | 1u << 11 | 1u << 12 | 1u << 13 | 1u << 14)
 u32 settings_frame(void)
 {
+	static u32 front_last;
+	static u8 left;
+	const u32 in_frontend = EE_RAM(u32, MAIN_STATE) == 9u;
+	const u32 front = EE_RAM(u32, FRONT_STATE);
+	if (in_frontend && front != front_last && front_last < 15u && (SETTINGS_SCREENS >> front_last & 1u))
+		left = 1;
+	front_last = in_frontend ? front : ~0u;
 	if (settings_card_busy()) {
 		mc_tick();
 		if (!mc_busy()) {
@@ -153,17 +165,23 @@ u32 settings_frame(void)
 		}
 		return 1;
 	}
-	if (EE_RAM(u32, MAIN_STATE) != 9u || mc_busy())
+	if (!in_frontend || mc_busy())
 		return 0;
-	const u32 front = EE_RAM(u32, FRONT_STATE);
-	if (card_state == OPT_COLD && front == 1u) {
-		if (mc_load(OPTIONS_DIR, OPTIONS_FILE, &card_options, sizeof card_options))
+	if (card_state == OPT_COLD) {
+		if (front == 1u && mc_load(OPTIONS_DIR, OPTIONS_FILE, &card_options, sizeof card_options))
 			card_state = OPT_LOAD;
-	} else if (dirty && card_state == OPT_IDLE &&
-	           (front == 2u || front == 9u) && EE_RAM(u32, RETAIL_SAVE) <= 2u) {
-		/* States 6/10 and their submenus are still editing. Wait for the
-		 * mode menu. If stock also queued a write on exit, keep its job
-		 * pending until this write releases the shared card service. */
+		return settings_card_busy();
+	}
+	if (!left)
+		return 0;
+	if (EE_RAM(u32, RETAIL_SAVE) == 1u)
+		EE_RAM(u32, RETAIL_SAVE) = 2u;
+	if (!dirty) {
+		left = 0;
+		return 0;
+	}
+	/* Retail's write (3) finishes first. If retail queued one (2), it waits until this write frees the card service. */
+	if (card_state == OPT_IDLE && EE_RAM(u32, RETAIL_SAVE) <= 2u) {
 		fill_card();
 		if (mc_save_settings(OPTIONS_DIR, OPTIONS_FILE, &card_options, sizeof card_options, options_title, OPTIONS_TITLE_BREAK)) {
 			retail_queued = EE_RAM(u32, RETAIL_SAVE) == 2u;
@@ -171,6 +189,7 @@ u32 settings_frame(void)
 				EE_RAM(u32, RETAIL_SAVE) = 0;
 			card_state = OPT_SAVE;
 			dirty = 0;
+			left = 0;
 		}
 	}
 	return settings_card_busy();
