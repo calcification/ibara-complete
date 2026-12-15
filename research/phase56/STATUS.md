@@ -923,3 +923,13 @@ research/noir/README.md. Shared files touched: tools/mame_rows.lua (set-aware; t
 unchanged, checked by the tests), tools/mame_to_replay.py (a `# set ibarablk` log makes a Noir replay; a replay longer
 than the template's file now grows it on the card), research/phase56/run_pipeline.py (Noir from the log's set line).
 No hook change and no new replay format yet; this branch's formats will be numbered 1001, 1002, ...
+
+## Run 15: the user's r10 plays to its end (format 1027, 2026-12-15)
+
+Run 15 (the user's MAME run "r10", 0.289 `-nodrc`, empty NVRAM, 17,920 frames, NORMAL): player 1 alone, type A,
+Stages 1 and 2, one continue in Stage 2 (frame 14,291), quit in Stage 2. `run_pipeline.py --nodrc --empty-nvram`:
+15,159 updates (128 frames without an update), end OK, 29 checks, 68 loader gates unmatched (as every converted run).
+Every row column (seed, scene, tick, x, y, score, enemy and bullet counts, types, rank, scroll) matches at all 15,158
+compared updates. Pools: players differ only at 12,365 (the continue's update history, as runs 5, 12 and 13), items
+only in the known top-slot stretches (slots 256..319, the +0x34 trace artefact above), everything else the same
+throughout. No change needed.
