@@ -836,7 +836,8 @@ def main() -> int:
         side = 2 if p1start[0] & p2start[0] & 0x80000000 else int(not p1start[0] & 0x80000000
                                                                     and bool(p2start[0] & 0x80000000))
     else:
-        side = 2 if max(r["score"] for r in rows) > 0 and max(r["score2"] for r in rows) > 0 else \
+        game = rows[play:]  # from Stage 1: the boot's first frames hold garbage in the score columns
+        side = 2 if max(r["score"] for r in game) > 0 and max(r["score2"] for r in game) > 0 else \
             int(rows[-1]["score"] == 0 and rows[-1]["score2"] > 0)
     if side and a.arcade_start and p2start is None:
         raise SystemExit("--arcade-start: a side 2 or two-player run needs the '# p2start' line (run mame_rows.lua "
