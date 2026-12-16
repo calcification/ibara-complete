@@ -933,3 +933,11 @@ Every row column (seed, scene, tick, x, y, score, enemy and bullet counts, types
 compared updates. Pools: players differ only at 12,365 (the continue's update history, as runs 5, 12 and 13), items
 only in the known top-slot stretches (slots 256..319, the +0x34 trace artefact above), everything else the same
 throughout. No change needed.
+
+## Runs 19-22 play to their end (format 1027, 2026-12-16)
+
+Four more MAME 0.289 runs (`-nodrc`, empty nvram), Stage 1-2 games: run 19 (side 1, 12,591 updates), runs 20-22
+(side 2; 12,886, 18,210 and 16,564 updates). Each card plays to its end in PCSX2 (end OK, every checkpoint matched)
+and all 11 row columns match the arcade at every update. The only pool difference is the items pool with equal live
+counts, the known top-slot `+0x34` trace artefact. Together with runs 1, 4-7, 11-13 and 15-18 (re-checked at
+format 1027 on 2026-12-15), all 16 fit on one card with about 5 MB free.
