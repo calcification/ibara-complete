@@ -255,7 +255,11 @@ void bl_boss_cancel_frame(void)
 				if ((bc_trig[k][3] & FREE) && bc_live[i] && !alive)
 					continue;
 				if (bc_trig[k][3] & CYCLE) {
-					if (alive && !bc_hp[i] && bc_cyc[i] == 2u && cyc == 0u)
+					/* BL 0C099740 counts +0x98 only while HP is 0 and sets the counter at each wrap past 2; the
+					 * count is what the core left, so the first wrap can come in the first update with HP 0
+					 * (r5 update 6741: +0x98 was 2 at the kill, and BL cleared then; the PS2 waited for a wrap
+					 * after an update seen with HP 0, and never cleared there) */
+					if (alive && bc_cyc[i] == 2u && cyc == 0u)
 						bc_left = 16u; /* this frame, as BL's handler sets the counter before its cancel-all */
 				} else if (bc_hp[i] || (alive && (bc_trig[k][3] & HOLD))) {
 					/* type 48's death handler 0C093370 sets the counter as it is hit (run 1 update 21,505) */
