@@ -203,7 +203,7 @@ BL hit/graze 0C06EF50 [read]:
 - Sound 0x59.
 - **Enemy contact** (0C06ECD0) with the graze box plays sound 0x59 only, **with no points**.
 - Arcade gives a plain +10 graze.
-- The XTC timer 0C071110 is called from 0C076EF0 (not read).
+- The XTC timer runs inside the counter's draw 0C071110. 0C076EF0 calls it only for a player whose +0x00 has 0x40000000, so while the player is out after a death the counter keeps its value and the timer stands. 0C071110 skips the decrement while the byte 0C22E024 is set, and does nothing while the shown value is 0. Noir: done (format 1028, xtc.c). In r5 (update 6278), BL's player 2 died with 0x7D left and kept 31 XTC through its 60 frames out; the PS2 wiped it during the respawn, and a rose built after it paid 15 units fewer. [measured]
 - Bullet boxes: BL reads only each box's offsets from the bullet's list and uses half size 1.0 (the PS2's Arcade path uses the list's sizes, its Arrange path 1.0 at y − 1.0).
 - Player hit box: BL's box lists (0C17E12C by ship, animation and frame) hold one hit box for every ship and frame, half 1.0 × 1.0 at x + 2.0. The PS2's lists (0x00211B60) hold half 2.0 × 1.0 at x + 2.0 for ships 0–3 and x − 2.0 for ships 4–7. The graze box, 14 × 19 at the centre, is the same in both. Noir: `noir_graze` uses BL's hit box (format 1014). Run 1 update 4587: a bullet was 0.95 from the PS2's box and 4.95 from BL's. [measured]
 - A non-graze box touch: 0C0BC240(side, slot, 0), then unless +0x288 is set 0C077190(side) and the pass ends (PS2 0x00121FC0 / +0x27A / 0x00139750).

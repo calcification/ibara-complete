@@ -428,7 +428,11 @@ void xtc_frame(void)
 			xtc_add(s, 1);
 		}
 #endif
-		if (p->left && --p->left == 0) {
+		/* BL runs the timer from the counter's draw (0C071110, called from 0C076EF0 only for a player whose +0x00
+		 * has 0x40000000): while the player is out after a death the counter keeps its value and the timer stands
+		 * (r5 update 6278: BL's player 2 died with 31 shown and 0x7D left; the PS2 wiped it 60 updates early, and a
+		 * rose built after the respawn paid 15 XTC units fewer) */
+		if (p->left && (EE_RAM(u32, rec + PS2_PLAYER_FLAGS) & 0x40000000u) && --p->left == 0) {
 			p->quarters = 0;
 			xtc.wipe[s] = 0; /* BL 0C071510: the timer's wipe clears +0x286 */
 		}
