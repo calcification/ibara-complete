@@ -15,7 +15,8 @@ this project has done so far. Your ISO is only read; no game data is in this fol
 **`--ibara-rom` (required):** your own complete original Ibara arcade ROM set (MAME's `ibara.zip`, or the folder
 holding its ROMs). ARCADE MODE's arcade parity (OPTION → GAME SETTING → GAME LOGIC ARCADE) reads facts from the arcade's
 program that the patch does not carry; today, which cells of the arcade's background cover grid hold leftover program
-bytes from boot (research/phase49, "Update 1118"). Every file of the set is checked by size and CRC:
+bytes from boot (research/phase49, "Update 1118"), and the arcade's art for Teresa Rose's cut-ins (research/phase60).
+Every file of the set is checked by size and CRC:
 
 | ROM | Bytes | CRC |
 | --- | ---: | --- |
@@ -63,6 +64,9 @@ deleted if it doesn't match. Keep it to yourself: it contains the game.
   RANK option before; replays recorded with it still play back as recorded. SLOWDOWN ARCADE slows every mode (Arcade, Noir and Arrange) where the
   original arcade slows: before each update it predicts the arcade board's CPU time from the game's objects and holds a refresh when
   that passes the arcade's 16.57 ms (research/phase51). PS2 keeps the port's behaviour.
+* **OPTION → GAME SETTING → TERESA ROSE:** PS2 (default) or ARCADE. The PS2 port repainted Teresa Rose's figure
+  and the chest and hip panels of her close-up cut-ins; ARCADE draws them as the arcade does, from your `--ibara-rom`
+  (research/phase60). Saved with the other settings; it changes only those two pictures, so replays are unaffected.
 * **RANK gauge:** Arcade defaults to OFF and KURO defaults to ON. Change either setting in its CONFIG menu.
   Attract mode suppresses the gauge. Turning it on in Arcade frees its space by hiding the stage name.
 * **HEALTH BARS.** Each mode has its own CONFIG switch. Arcade and Noir default OFF. Arrange defaults ON.

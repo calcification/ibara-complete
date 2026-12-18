@@ -139,6 +139,21 @@ def main(argv=None) -> int:
             raise ValueError("cover-grid slot not found in the built disc")
         kp.inject_grid(args.output, at, mask)
         print(f"Arcade cover-grid residue written from {args.ibara_rom}")
+        at, pos = None, 0
+        with args.output.open("rb") as f:
+            while at is None:
+                chunk = f.read(1 << 26)
+                if not chunk:
+                    break
+                k = chunk.find(kp.teresa_art.TERESA_TAG)
+                if k >= 0:
+                    at = pos + k
+                pos += len(chunk) - 16
+                f.seek(pos)
+        if at is None:
+            raise ValueError("Teresa art slot not found in the built disc")
+        ids = kp.teresa_art.inject_teresa(args.output, at, kp.teresa_art.read_u2(args.ibara_rom))
+        print(f"Teresa Rose's arcade cut-in art written from {args.ibara_rom} (archive entries {ids[0]}, {ids[1]})")
     print(f"\nCreated {args.output}")
     print(f"Launcher executable CRC {crc:08X}, SHA-256 {sha}")
     if args.no_noir:

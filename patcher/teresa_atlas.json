@@ -1,0 +1,89 @@
+{
+ "_comment": "Teresa Rose's arcade cut-in art (research/phase60): ibara u2 rectangles [blitter x, y, w, h, u2 offset] of the two VRAM pages the arcade's Stage 6 defeat cut-in draws from. Coordinates and offsets only, no pixels.",
+ "figure": {
+  "resource": 849,
+  "vram": [
+   3840,
+   2048
+  ]
+ },
+ "panels": {
+  "resource": 871,
+  "vram": [
+   5888,
+   2560
+  ]
+ },
+ "rects": [
+  [
+   3840,
+   2048,
+   256,
+   15,
+   655490
+  ],
+  [
+   3840,
+   2063,
+   256,
+   15,
+   655490
+  ],
+  [
+   3840,
+   2078,
+   256,
+   2,
+   136
+  ],
+  [
+   3840,
+   2080,
+   256,
+   15,
+   655490
+  ],
+  [
+   3840,
+   2095,
+   256,
+   15,
+   655490
+  ],
+  [
+   3840,
+   2110,
+   256,
+   2,
+   136
+  ],
+  [
+   3840,
+   2112,
+   256,
+   192,
+   111469668
+  ],
+  [
+   5888,
+   2590,
+   256,
+   130,
+   103193464
+  ],
+  [
+   5888,
+   2750,
+   256,
+   66,
+   103275384
+  ],
+  [
+   5888,
+   2560,
+   256,
+   256,
+   114320924
+  ]
+ ]
+}

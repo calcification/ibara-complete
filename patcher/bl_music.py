@@ -140,42 +140,79 @@ def rebuild_tbl(tbl: bytes, shift: int, new_length: int) -> bytes:
     return bytes(out)
 
 
-def inject_bl_music(iso, tag_at: int, stream: bytes) -> int:
-    """Add the stream to the archive of the disc image `iso` (in place) and point the music slot at it. Returns
-    the new archive entry index."""
-    if len(stream) % SECTOR:
-        stream += bytes(SECTOR - len(stream) % SECTOR)
+def _tbl_entries(tbl: bytes):
+    """[(offset, length)] of IBARAR.TBL's entries (offsets relative to IBARAR.PDM)."""
+    if tbl[:4] != b"TBL\x04":
+        raise SystemExit("IBARAR.TBL: unexpected signature")
+    u = lambda o: struct.unpack_from("<I", tbl, o)[0]
+    n = u(8) >> 16
+    out = []
+    for i in range(n):
+        rp = u(20 + 4 * i)
+        out.append((u(u(rp)), u(rp + 4)))
+    return out
+
+
+def read_entry(iso, index: int) -> bytes:
+    """Archive entry `index` of the disc image `iso`."""
+    with open(iso, "rb") as f:
+        recs = _root_records(f)
+        _p, pdm_lba, _s = recs["IBARAR.PDM"]
+        _p, tbl_lba, tbl_size = recs["IBARAR.TBL"]
+        f.seek(tbl_lba * SECTOR)
+        off, length = _tbl_entries(f.read(tbl_size))[index]
+        f.seek(pdm_lba * SECTOR + off)
+        return f.read(length)
+
+
+def inject_entry(iso, data: bytes) -> int:
+    """Add `data` to the archive of the disc image `iso` (in place), without growing the image: it goes into the
+    zero gap just below IBARAR.PDM, which then starts there (every retail entry keeps its sectors; IBARAR.TBL's
+    offsets grow by the same amount and it gets one more entry, offset 0). Returns the new entry's index."""
+    length = len(data)
+    if len(data) % SECTOR:
+        data += bytes(SECTOR - len(data) % SECTOR)
     with open(iso, "r+b") as f:
         recs = _root_records(f)
         pdm_pos, pdm_lba, pdm_size = recs["IBARAR.PDM"]
         tbl_pos, tbl_lba, tbl_size = recs["IBARAR.TBL"]
-        # the top of the largest empty stretch between file extents below the archive (the retail zero gap; the
-        # builder may already keep the moved executable at its bottom)
-        ext = sorted((lba, lba + (size + SECTOR - 1) // SECTOR) for lba, size in _all_extents(f) if lba < pdm_lba)
+        # the top of the largest empty stretch between file extents up to the archive (the retail zero gap below
+        # the IOP files, or below the archive itself once an entry has moved it there; the builder may already keep
+        # the moved executable at its bottom)
+        ext = sorted((lba, lba + (size + SECTOR - 1) // SECTOR) for lba, size in _all_extents(f) if lba <= pdm_lba)
         gaps, end = [], 0
         for lba, e in ext:
             if lba > end:
                 gaps.append((lba - end, lba))
             end = max(end, e)
         top = max(gaps)[1]
-        sectors = len(stream) // SECTOR
-        x = top - sectors
+        x = top - len(data) // SECTOR
         f.seek(x * SECTOR)
-        if any(f.read(len(stream))):
-            raise SystemExit("the free area below the resource archive is not empty; not adding the music")
+        if any(f.read(len(data))):
+            raise SystemExit("the free area below the resource archive is not empty; not adding the entry")
         shift = (pdm_lba - x) * SECTOR
         f.seek(tbl_lba * SECTOR)
         tbl = f.read(tbl_size)
         n = struct.unpack_from("<I", tbl, 8)[0] >> 16
-        new_tbl = rebuild_tbl(tbl, shift, len(stream))
+        new_tbl = rebuild_tbl(tbl, shift, length)
         if (len(new_tbl) + SECTOR - 1) // SECTOR > (tbl_size + SECTOR - 1) // SECTOR:
             raise SystemExit("IBARAR.TBL has no room for one more entry")
         f.seek(x * SECTOR)
-        f.write(stream)
+        f.write(data)
         f.seek(tbl_lba * SECTOR)
         f.write(new_tbl)
         _set_extent(f, pdm_pos, x, pdm_size + shift)
         _set_extent(f, tbl_pos, tbl_lba, len(new_tbl))
+    return n
+
+
+def inject_bl_music(iso, tag_at: int, stream: bytes) -> int:
+    """Add the stream to the archive of the disc image `iso` (in place) and point the music slot at it. Returns
+    the new archive entry index."""
+    if len(stream) % SECTOR:
+        stream += bytes(SECTOR - len(stream) % SECTOR)
+    n = inject_entry(iso, stream)
+    with open(iso, "r+b") as f:
         f.seek(tag_at + 16)
         f.write(struct.pack("<I", n))
     return n
