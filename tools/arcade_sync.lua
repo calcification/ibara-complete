@@ -499,6 +499,13 @@ frame = function()
       -- rapid-fire timers; PS2 0x0013B380, arcade 0x0C062424)
       if cfg.fire0 and not BL then for i = 1, 7 do sp:write_u8(sampled_player + 599 + i, cfg.fire0[i]) end end
       sp:write_u32(sampled_player + 0x10, cfg.xy0[1]); sp:write_u32(sampled_player + 0x14, cfg.xy0[2])
+      if BL then
+        -- Black Label's game start sets every ship's speed from ship word 0 and its select changes only the word; a
+        -- replay recorded on the PS2 carries its own set-up's speed (a live recording before format 1029 its CONFIG
+        -- pick's), and the pods' search cursor, which no game start resets (BL 0x0C17F75E, PS2 0x00338B98)
+        if cfg.speed0 then sp:write_u32(sampled_player + 0x18, cfg.speed0[1]); sp:write_u32(sampled_player + 0x1C, cfg.speed0[2]) end
+        if cfg.cursor0 then sp:write_u16(0x0C17F75E, cfg.cursor0[1]) end
+      end
       if cfg.xyboth and cfg.ship and cfg.ship[3 - start_side] ~= 0 then  -- a two-player start: the other one too
         local o = 3 - start_side
         sp:write_u32(P1 + (o - 1) * STRIDE + 0x10, cfg.xyboth[2 * o - 1])

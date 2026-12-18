@@ -36,6 +36,7 @@ MODES = {0: "arcade", 1: "arrange", 2: "noir"}
 # struct rpl_head (rpl.c): magic, sum, version, head_size, length, updates, mode, stage, end_score, end_seed,
 # end_tick, difficulty, arcade[8], fighter[2], seed0, frames0, ...
 HEAD = struct.Struct("<12I8s2I2I")
+TARGET_CURSOR0 = 1408  # struct rpl_head target_cursor, just before tick0
 PLAYERS0, PLAYER_STRIDE, TICK0, START_SIDE, RANK0 = 96, 0x290, 1412, 2400, 88  # RANK0: stored rank 0x00338EB4  # struct rpl_head offsets: players0, start_side (format 5+)
 
 
@@ -146,7 +147,12 @@ def export_one(name: str, data: bytes, out_dir: Path, check: bool = True):
                  "xyboth " + " ".join(str(v) for p in range(2)
                                       for v in struct.unpack_from("<2I", data, PLAYERS0 + p * PLAYER_STRIDE + 0x10)),
                  "ship " + " ".join(str(struct.unpack_from("<I", data, PLAYERS0 + p * PLAYER_STRIDE + 4)[0])
-                                    for p in range(2))]
+                                    for p in range(2)),
+                 # the side that started: its speed words (+0x18, +0x1C) from the player set-up
+                 "speed0 " + " ".join(str(v) for v in struct.unpack_from("<2I", data, me + 0x18)),
+                 # the pods' round-robin enemy search cursor (0x00338B98; Black Label 0x0C17F75E), which no game
+                 # start resets: the session before the game left it
+                 f"cursor0 {struct.unpack_from('<I', data, TARGET_CURSOR0)[0] if version >= 4 else 0}"]
         lines += [f"check {c['update']} {c['score']}" for c in checks]
         # continue screens (tools/arcade_sync.lua feeds them frame by frame): "G entry frames P1word P2word" per run
         lines += [f"G {e} {n} {a} {b}" for e, g in sorted(gaps.items()) for n, a, b in g]
