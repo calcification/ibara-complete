@@ -235,6 +235,27 @@ A replay made from a Black Label run uses that run's rows instead (`START_ROWS=a
     `RPL_TEST_ALSO_FORMAT=1024u` (`rpl.c`, test builds) plays the 1024 card under the 1025 rules and gives it BL's
     first extend. MAME's debugger, driven from the autoboot Lua (`manager.machine.debugger:command`, `-debug
     -debugger none`, numbers in hex), found the emitter and the counter's writer.
+- **Live card 3** (`BISLPM-66301RN2612172222`, a live Noir game on format 1028, fighter 7, 84,048 updates, to Stage 6,
+  1,121,569 points). The splits, in order (format 1029):
+  - update 3 (y): the first spawn's speed. BL's game start (0C06A7B4) sets the ship word to 0 and its spawn reads
+    the speed table by the word, so every game starts at 2.75; the select changes only the word, and the picked
+    ship's speed comes with the next respawn. The PS2's set-up read the table by the CONFIG pick (2.5 for fighter
+    7). `bl_player.c` `noir_first_speed` at the spawn's speed load (0x0012D674) takes 0x2C000 while the spawn count
+    +0x27C is 0. A replay restores its recorded player record, so a 1028 card keeps its old speed: the lockstep
+    tool writes the card's start speed into BL (`speed0`).
+  - update 2177 (pod shots): the pods' round-robin target cursor (PS2 0x00338B98, BL 0x0C17F75E) is session
+    residue; the replay carries it (header +1408) and the lockstep tool now writes it into BL (`cursor0`).
+  - update 23,408 (items; score and rank from the pickup at 25,622): BL's explosion routine 0C094740 (arcade
+    0C083E80) drops its third kind-2 item (0C07DE60, at x - 16) only for a part with a parent (0C0A8BF0 >= 0). The
+    PS2's copy took the spawn only when the parent search failed (0x0018263C `bltz`; the other 48 parent searches
+    skip their spawn on a failure). KURO makes it `bgez`.
+  - update 25,748 (enemies): a test artefact. Played under the 1029 rules, the PS2 follows BL from the pickup at
+    25,620 on, and the card's recorded loader answers (recorded on the old timeline) no longer line up ("gates
+    unmatched 8"): the type-44 pair spawner (BL 0C098680, PS2 0x001867B0) found type 50's textures ready two updates
+    early. The card's own 1028 playback spawned the pair on BL's update. A 1028 card cannot be checked past here.
+  - Finding a write in BL: `wpset`/`bpset` set at load time from the autoboot Lua and the debugger's `consolelog`
+    read in a frame notifier (printf output goes there, not to stdout). BL's item pool is at 0x0C3BC7CC (0x60
+    bytes); a `install_write_tap` saw no game writes.
 
 ## Other settings: Noir's CONFIG as Black Label's test menu (2026-12-14, format 1026)
 
