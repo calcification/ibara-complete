@@ -188,6 +188,25 @@ void noir_held_clear(void)
 	noir_held_s[0] = noir_held_s[1] = noir_slow_s[0] = noir_slow_s[1] = 0;
 }
 
+/* A player's first spawn of the game flies at Black Label's speed for ship word 0. BL's game start (0C06A7B4) sets
+ * each record's ship word to 0 (player 2's to 8, the same entry under BL's mask of 7), its spawn (0C06D230) reads the
+ * speed table by that word, and the select screen changes only the word afterwards; the speed follows the ship from the
+ * next respawn on. The PS2's set-up reads the table by the CONFIG pick (the user's live card 3, fighter 7: 2.5 where
+ * BL moved 2.75 from update 3). The spawn 0x0012D520 (ra saved): `move v1,zero` at 0x0012D674 -> jal here, with the
+ * speed load `lw a1,0(a3)` in its delay slot; v0 is the record, whose spawn count +0x27C is 0 at its first spawn. */
+__asm__(
+	".set push\n.set noreorder\n.set noat\n"
+	".globl noir_first_speed\n"
+	"noir_first_speed:\n"
+	"	lbu	$1, 0x27C($2)\n"
+	"	bnez	$1, 1f\n"
+	"	move	$3, $0\n"
+	"	lui	$5, 0x0002\n"
+	"	ori	$5, $5, 0xC000\n"
+	"1:	jr	$31\n"
+	"	nop\n"
+	".set pop\n");
+
 /* 0x0012D55C (`sw a1,0(v0)` in the player spawn) -> jal here: the store, then BL's respawn clear of the held-frame and
  * slow-down counters (BL 0C06D170 zeroes +0x270..+0x272; the PS2's $gp-28068 and $gp-28064). Touches only $at. */
 __asm__(

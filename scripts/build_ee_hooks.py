@@ -281,6 +281,15 @@ BL_SYM_PATCHES.append((0x0012E5F4, 0x0C0495A8, "jal", "bl_bullet_pass"))
 # slowed after its respawn (run 1 update 21,266: 2.0 where BL moved 2.5). The spawn 0x0012D520 (ra saved):
 # `sw a1,0(v0)` -> jal bl_respawn_clear (ps2/hooks/bl_player.c), which makes that store and clears both.
 BL_SYM_PATCHES.append((0x0012D55C, 0xAC450000, "jal", "bl_respawn_clear"))
+# A player's first spawn of the game takes BL's speed for ship word 0, 2.75 (BL's game start sets the word to 0 and its
+# select changes only the word; bl_player.c noir_first_speed; the user's live card 3: fighter 7 moved 2.5 on the PS2).
+BL_SYM_PATCHES.append((0x0012D674, 0x0000182D, "jal", "noir_first_speed"))
+# BL's enemy explosion routine 0C094740 (arcade 0C083E80) drops its third kind-2 item (0C07DE60, at x - 16) only when
+# the dying part has a parent (0C0A8BF0 >= 0: `cmp/pz; bf` past the spawn at 0C094C48). The PS2's copy (0x0018262C)
+# takes the spawn only when the parent search fails (`bltz a1,0x00182948`; the other 48 parent searches skip their
+# spawn on a failure): the user's live card 3 update 23,408, an enemy-5 part's item that BL dropped and the PS2 did not;
+# its pickup at 25,622 paid 500 and moved rank. 0x0018263C `bltz a1` -> `bgez a1` (delay slot nop).
+BL_SYM_PATCHES.append((0x0018263C, 0x04A000C2, "raw", 0x04A100C2))
 # BL keeps the held-frame and slow-down counters per player (+0x270 / +0x271); the PS2's pair is for both sides (t4
 # update 67: player 2 not holding shot kept player 1 from auto-firing). The player update's move call swaps the
 # side's pair in (bl_player.c noir_held_move), and the game and stage starts clear both sides' (noir_held_clear, in
