@@ -941,3 +941,6 @@ Four more MAME 0.289 runs (`-nodrc`, empty nvram), Stage 1-2 games: run 19 (side
 and all 11 row columns match the arcade at every update. The only pool difference is the items pool with equal live
 counts, the known top-slot `+0x34` trace artefact. Together with runs 1, 4-7, 11-13 and 15-18 (re-checked at
 format 1027 on 2026-12-15), all 16 fit on one card with about 5 MB free.
+
+Run 23 (2026-12-17, side 2, 17,964 updates): plays to its end, all 11 row columns match; items pool only (equal live
+counts, the known top-slot artefact). 17 replays on one card, 4.8 MB free.

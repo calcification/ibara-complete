@@ -1,4 +1,4 @@
-/* OPTION > GAME SETTING: GAME LOGIC and SLOWDOWN, each PS2 (default) or ARCADE, for every mode.
+/* OPTION > GAME SETTING: GAME LOGIC, SLOWDOWN and TERESA ROSE, each PS2 (default) or ARCADE, for every mode.
  *
  * The OPTION screen (frontend state 13, 0x001CD188) lists SCREEN SETTING, SOUND SETTING, LOAD/SAVE and EXIT from the
  * label table 0x002A9070 and the help table 0x002A9440; neither has a spare slot, so both move here with GAME SETTING
@@ -16,7 +16,8 @@
  * before; arcade rules with the port's rank, or the reverse, match neither machine. SLOWDOWN ARCADE holds updates in
  * every mode where the original arcade's CPU would run late (arcade_slowdown.c). Replays record both (rpl.c, format 12:
  * the rank bit is GAME LOGIC's) and reach the game through rpl_game_opts (a playback follows its recording, so an
- * older one with RNG and RANK apart still plays as recorded).
+ * older one with RNG and RANK apart still plays as recorded). TERESA ROSE ARCADE shows the Stage 6 boss's defeat
+ * cut-in with the arcade's art (teresa_apply; research/phase60): only the pictures change, so replays are unaffected.
  * Leaf code: temporaries only (built with the s-registers fixed). */
 #include "ibara_ps2.h"
 
@@ -46,7 +47,48 @@
 #define EXIT_LABEL  ((const char *)0x00301C50u)
 
 u32 opt_rng_arcade, opt_slowdown_arcade; /* GAME LOGIC, SLOWDOWN: 0 PS2 (default), 1 ARCADE; settings.c bits 19, 21 */
+u32 opt_teresa_arcade; /* TERESA ROSE: 0 PS2 (default), 1 ARCADE; settings.c bit 23 */
 u8 gs_open; /* GAME SETTING is open (read by gs_state_entry) */
+
+/* TERESA ROSE (research/phase60): the PS2 repainted the Stage 6 boss's full figure (archive entry 849) and the
+ * cut-in's close-up panels (871) to cover her. The patcher (patcher/teresa_art.py) adds copies with the arcade's
+ * pixels, from the user's own ibara u2, as two new archive entries and writes their indices here; without them
+ * (0xFFFFFFFF) the option changes nothing. The game cannot draw a texture by a new index (tested: the cut-in drew
+ * as a dark shape), so 849 and 871 keep their indices and their disc positions are swapped instead: the archive
+ * table the game keeps in RAM (IBARAR.TBL, pointer at 0x004FCA10) gives each entry a record (offset slot, length)
+ * and the slot holds the entry's disc position. Loads read it when queued, so this applies from the next load. */
+struct teresa_slot {
+	char tag[16];
+	u32 figure, panels;
+};
+struct teresa_slot teresa_art = {"TERESA-ART-01", 0xFFFFFFFFu, 0xFFFFFFFFu};
+#define ARCHIVE_TABLE 0x004FCA10u
+static u32 teresa_pos[2][2]; /* [figure, panels][PS2, ARCADE] disc positions, read once */
+
+static volatile u32 *teresa_slot_of(u32 tbl, u32 index)
+{
+	const u32 rec = EE_RAM(u32, tbl + 20u + 4u * index);
+	return (volatile u32 *)(tbl + EE_RAM(u32, tbl + rec));
+}
+
+void teresa_apply(void)
+{
+	const u32 tbl = EE_RAM(u32, ARCHIVE_TABLE);
+	const u32 ids[2][2] = {{849u, teresa_art.figure}, {871u, teresa_art.panels}};
+	u32 k;
+	if (teresa_art.figure >= 0x8000u || teresa_art.panels >= 0x8000u || tbl < 0x00100000u || tbl >= 0x02000000u ||
+	    (tbl & 3u) || EE_RAM(u32, tbl) != 0x044C4254u || (EE_RAM(u32, tbl + 8u) >> 16) <= teresa_art.panels)
+		return;
+	if (!teresa_pos[0][0])
+		for (k = 0; k < 2u; k++) {
+			teresa_pos[k][0] = *teresa_slot_of(tbl, ids[k][0]);
+			teresa_pos[k][1] = *teresa_slot_of(tbl, ids[k][1]);
+		}
+	for (k = 0; k < 2u; k++) {
+		*teresa_slot_of(tbl, ids[k][0]) = teresa_pos[k][opt_teresa_arcade ? 1 : 0];
+		*teresa_slot_of(tbl, ids[k][1]) = teresa_pos[k][opt_teresa_arcade ? 0 : 1];
+	}
+}
 void settings_changed(void);
 
 static const char game_setting[] = "GAME SETTING";
@@ -60,16 +102,18 @@ const char *const opt_help[10] = {
 	game_help, SETTINGS_OK, (const char *)0x00301E00u, BLANK,
 };
 
-#define GS_ROWS 2u /* settings; EXIT is row GS_ROWS */
-static const char *const gs_labels[GS_ROWS + 1u] = {"GAME LOGIC", "SLOWDOWN", EXIT_LABEL};
+#define GS_ROWS 3u /* settings; EXIT is row GS_ROWS */
+static const char *const gs_labels[GS_ROWS + 1u] = {"GAME LOGIC", "SLOWDOWN", "TERESA ROSE", EXIT_LABEL};
 static const char *const gs_values[2] = {"PS2", "ARCADE"};
 static const char gs_rng[] = "\x83\x51\x81\x5B\x83\x80\x83\x8D\x83\x57\x83\x62\x83\x4E\x82\xCC\x93\xAE\x8D\xEC\x82\xF0"; /* ゲームロジックの動作を */
 static const char gs_slow[] = "\x8F\x88\x97\x9D\x97\x8E\x82\xBF\x82\xCC\x93\xAE\x8D\xEC\x82\xF0"; /* 処理落ちの動作を */
-static const char *const gs_help[(GS_ROWS + 1u) * 2u] = {gs_rng, SET_FOR, gs_slow, SET_FOR, BACK_TO_OPT, BLANK};
+static const char gs_teresa[] = "\x83\x65\x83\x8C\x83\x54\x81\x45\x83\x8D\x81\x5B\x83\x59\x82\xCC\x8A\x47\x82\xF0"; /* テレサ・ローズの絵を */
+static const char *const gs_help[(GS_ROWS + 1u) * 2u] = {gs_rng, SET_FOR, gs_slow, SET_FOR, gs_teresa, SET_FOR,
+							 BACK_TO_OPT, BLANK};
 
 static u32 *gs_setting(u32 row)
 {
-	return row == 0u ? &opt_rng_arcade : &opt_slowdown_arcade;
+	return row == 0u ? &opt_rng_arcade : row == 1u ? &opt_slowdown_arcade : &opt_teresa_arcade;
 }
 
 /* OPTION row 3 confirmed (opt_accept_entry): open GAME SETTING as SCREEN SETTING's state does (0x001CD398) */
@@ -105,6 +149,7 @@ void gs_frame(u32 pressed, u32 repeat)
 			u32 *s = gs_setting((u32)edit);
 			if (*s != EE_RAM(u32, EDIT_VALUE)) {
 				*s = EE_RAM(u32, EDIT_VALUE);
+				teresa_apply();
 				settings_changed();
 			}
 			GAME_SOUND(95, 36);

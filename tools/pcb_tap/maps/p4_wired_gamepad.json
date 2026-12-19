@@ -1,0 +1,18 @@
+{
+  "_comment": "usb_tap report map for the user's dual-output stick (USB 'P4 Wired Gamepad V1.6', 0c12:0c30, PS4-style 64-byte report 0x01; stick on the left analog axes). From map.tap, each input pressed alone. Byte numbers count the report id as byte 0.",
+  "device": {"name": "P4 Wired Gamepad V1.6", "vendor": "0c12", "product": "0c30", "report_id": 1},
+  "axes": {
+    "up":    {"byte": 2, "value": "0x00"},
+    "down":  {"byte": 2, "value": "0xff"},
+    "left":  {"byte": 1, "value": "0x00"},
+    "right": {"byte": 1, "value": "0xff"},
+    "neutral": "0x80"
+  },
+  "buttons": {
+    "button1": {"byte": 5, "mask": "0x10"},
+    "button2": {"byte": 5, "mask": "0x80"},
+    "start":   {"byte": 6, "mask": "0x20"},
+    "coin":    {"byte": 6, "mask": "0x10"}
+  },
+  "notes": "Byte 5's low nibble is the hat (8 = centred). Reports arrive 1 ms apart (1000 Hz polling); down chattered once (pressed, released 1 ms later, pressed again)."
+}

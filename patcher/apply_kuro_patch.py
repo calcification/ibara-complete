@@ -29,6 +29,7 @@ import zlib
 from pathlib import Path
 
 import bl_music  # noqa: E402 (patcher/ is on sys.path when run as a script)
+import teresa_art  # noqa: E402
 import bl_hud  # noqa: E402
 import bl_rank  # noqa: E402
 
@@ -422,7 +423,7 @@ def main(argv):
         raise SystemExit("This is not the retail Japanese 'Ibara (Japan).iso' (SLPM-66301, MD5 " + src_md5 + ").")
     print("2/3 writing the new ISO ...")
     shutil.copyfile(source, output)
-    art_at = sel_at = mus_at = grid_at = title_at = rank_at = hud_at = None
+    art_at = sel_at = mus_at = grid_at = title_at = rank_at = hud_at = teresa_at = None
     other_grid = False
     with source.open("rb") as src, output.open("r+b") as out:
         out.truncate(dst_size)
@@ -456,6 +457,9 @@ def main(argv):
             k = buf.find(bl_music.MUSIC_TAG)
             if k >= 0:
                 mus_at = at + k
+            k = buf.find(teresa_art.TERESA_TAG)
+            if k >= 0:
+                teresa_at = at + k
             k = buf.find(GRID_TAG)
             if k >= 0:
                 grid_at = at + k
@@ -501,6 +505,9 @@ def main(argv):
             print("No ship-select theme: your ROM set has no sound ROMs (u23 / u24).")
     elif art:
         print("Note: this patch has no place for the RANK bar artwork; it was not added.")
+    if teresa_at is not None:
+        figure, panels = teresa_art.inject_teresa(output, teresa_at, teresa_art.read_u2(ibara))
+        print(f"Teresa Rose's arcade cut-in art copied from your Ibara ROM (archive entries {figure}, {panels}).")
     print(f"Done: {output}")
     if not rom:
         print("No NOIR MODE: it needs your own Ibara Kuro Black Label ROM set (--bl-rom ibarablk.zip).")
