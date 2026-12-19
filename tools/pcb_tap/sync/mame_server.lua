@@ -7,6 +7,8 @@
 --   G <path>     write the screen (raw 32-bit pixels) to path, answers "G w h"
 --   B <name> / R <name>  save / restore an in-memory state at once (R answers with a P line)
 --   M <hex> <n>  read n bytes of memory, answers "M <hex>"
+--   W <hex> <hexbytes>  write bytes to memory (experiments only)
+--   X <command>  run a MAME debugger command (MAME started with -debug -debugger none)
 --   Q            quit
 local machine = manager.machine
 local ram = machine.devices[":maincpu"].spaces.program
@@ -56,6 +58,9 @@ local function serve(pc)
       local t = {}
       for k = 0, cnt - 1 do t[#t + 1] = string.format("%02x", ram:read_u8(ad + k)) end
       rout:write("M " .. table.concat(t) .. "\n"); rout:flush()
+    elseif c == "W" then  -- W <hexaddr> <hexbytes>: write bytes to memory (for experiments), no answer
+      local ad, hx = arg:match("^(%x+) (%x+)$"); ad = tonumber(ad, 16)
+      for k = 0, #hx / 2 - 1 do ram:write_u8(ad + k, tonumber(hx:sub(2 * k + 1, 2 * k + 2), 16)) end
     elseif c == "Q" then machine:exit(); return
     end
   end
@@ -65,7 +70,7 @@ emu.register_frame_done(function()
   if pending_load then
     -- the frame after the load was scheduled: the machine is back at the saved point
     local s = saved[pending_load]; pending_load = nil
-    last = pc; refresh = s.refresh
+    last = pc; if s then refresh = s.refresh end  -- a state saved by another run keeps this run's refresh count
     serve(pc); refresh = refresh + 1; return
   end
   if refresh == START then active = true; serve(pc)

@@ -52,6 +52,10 @@ class Mame:
         assert l[0] == 'M', l
         return bytes.fromhex(l[1])
 
+    def poke(self, addr, data): self.send(f'W {addr:x} {bytes(data).hex()}')
+
+    def dbg(self, cmd): self.send(f'X {cmd}')
+
     def quit(self):
         try: self.send('Q')
         except BrokenPipeError: pass

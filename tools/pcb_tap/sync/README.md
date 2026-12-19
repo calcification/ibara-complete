@@ -181,3 +181,48 @@ Neither the clock nor the EEPROM (rtc9701) explains the midboss.
 
 So no stored value the board could hold, other than those on its DIP screen, changes the game.
 `MAME_ARGS="-nvram_save"` and an `nv/ibara/eeprom` in the work dir reproduce these runs.
+
+### The midboss follows the RNG, and the board's RNG is one call ahead from 2196
+
+The game's RNG is C `rand()` at 0x0C0AFE40: seed (0x0C1F6178) = seed × 0x41C64E6D + 0x3039, returning bits 16-30.
+`srand` is at 0x0C0AFE90, and `random(n) = (rand() × n) >> 15` is at 0x0C050D70. The code runs from RAM, so the
+offsets in the ROM image are the addresses minus 0x0C000000.
+
+- **The arm aims at random.** Every 30 passes (counter at +0x98) each part of the crane arm (enemies 22 and 31)
+  resets its aim at +0x88 to base +0x8A plus `random(256) − 128` (code at 0x0C077BB0). So the arm's pointing
+  follows the RNG, not the ship.
+- **Explosion styles are random too.** At pass 2363 the board draws a large segmented ring where MAME draws a
+  small smoke burst. Poking random seeds into MAME at 2350 gives the ring for 2 of 7 seeds.
+- **Explosions date the split.** For each kill, the explosion is replayed from a buffer state (`B`/`R`) with the
+  real seed and with three random seeds, and each is compared with the video (60 px window, best K of −4…−2).
+  Up to the kill at 2191 the real seed wins clearly (about 0.85 against 0.45). From 2219 on it does no better
+  than chance.
+- **One call fixes it for a while.** Stepping MAME's seed by one call before pass 2197, 2198 or 2199 (not before
+  2196 or 2200) does three things:
+  - the ring at 2363 appears (0.14 → 0.77);
+  - explosions from 2261 to 2339 match at 0.81-0.92;
+  - the score matches the video to **2545** instead of 2402, so the missing 10-point hit is gone.
+
+  The lower arm (part 31) then points as on the board at 2550. The upper arm (22) still does not, so the board
+  makes more extra calls later.
+- **Not the inputs, not the CPU core.** Moving the three input changes in 2202-2215 by ±3 passes only makes the
+  matches worse. From the same saved state, the interpreter (`-nodrc`) and the DRC core give identical seeds, scores
+  and positions for 209 passes.
+
+In MAME, passes 2196-2199 make these RNG calls (from a breakpoint trace, DRC with `-debug`):
+- 2196: `random(256)` for the arm;
+- 2197: `random(7)` from 0x0C07A594, for enemy 38;
+- 2199: 32 calls, mostly from the effect routine at 0x0C0AB958 and the debris code at 0x0C0AB1A6/1B6/1D4.
+
+The effect routine spawns a child effect, and calls `rand()`, only for effects inside the screen bounds and only
+when the effect list has a free slot. So the board's extra call most likely comes from an effect or debris count
+that differs, not from a gameplay object.
+
+Tools: `W <addr> <hexbytes>` writes memory, and `X <command>` runs a MAME debugger command (start MAME with
+`MAME_ARGS="-debug -debugger none -log"`). A breakpoint such as
+`bpset c0afe40,1,{logerror "R %08x\n",pr; g}` logs every `rand()` caller to `error.log` without slowing a DRC run
+much. Memory write taps don't work for main RAM under DRC.
+
+The file states (`S`/`L`) are applied at the next frame boundary. A run continued after `L` is not the run that made
+the save. Use the buffer states (`B`/`R`), which are exact. `L` of a state saved by another run now keeps that run's
+refresh count.
