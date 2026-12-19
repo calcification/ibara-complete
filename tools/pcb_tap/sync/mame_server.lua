@@ -6,6 +6,7 @@
 --   S <name>     save state     L <name>  load state (reports P again when the loaded frame is reached)
 --   G <path>     write the screen (raw 32-bit pixels) to path, answers "G w h"
 --   B <name> / R <name>  save / restore an in-memory state at once (R answers with a P line)
+--   M <hex> <n>  read n bytes of memory, answers "M <hex>"
 --   Q            quit
 local machine = manager.machine
 local ram = machine.devices[":maincpu"].spaces.program
@@ -50,6 +51,11 @@ local function serve(pc)
       pc = ram:read_u32(0x0C286298)
       rout:write(string.format("P %d %d %d %d %d %d %d\n", pc, ram:read_u32(0x0C21F880), refresh,
         ram:read_i32(0x0C2837A4), ram:read_i32(0x0C2837A8), ram:read_u32(0x0C283794 + 0x270), ram:read_u32(0x0C3929E0))); rout:flush()
+    elseif c == "M" then  -- M <hexaddr> <count>: count bytes of memory as hex, answers "M <hex>"
+      local ad, cnt = arg:match("^(%x+) (%d+)$"); ad = tonumber(ad, 16); cnt = tonumber(cnt)
+      local t = {}
+      for k = 0, cnt - 1 do t[#t + 1] = string.format("%02x", ram:read_u8(ad + k)) end
+      rout:write("M " .. table.concat(t) .. "\n"); rout:flush()
     elseif c == "Q" then machine:exit(); return
     end
   end

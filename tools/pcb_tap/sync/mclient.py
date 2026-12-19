@@ -47,6 +47,11 @@ class Mame:
         g = 0.114 * a[:, :, 0] + 0.587 * a[:, :, 1] + 0.299 * a[:, :, 2]  # BGRA
         return g
 
+    def mem(self, addr, n):
+        self.send(f'M {addr:x} {n}'); l = self.r.readline().split()
+        assert l[0] == 'M', l
+        return bytes.fromhex(l[1])
+
     def quit(self):
         try: self.send('Q')
         except BrokenPipeError: pass

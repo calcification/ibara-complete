@@ -11,6 +11,7 @@ offset stays nearer the reference (the median offset of the REF passes before) i
 the same way. Margins are logged.
 
 usage: posresolve.py OUT.txt WORKDIR START.txt --t0 T0 --pb PB_MS [--w 4] [--n 24] [--first 900] [--last 4000]
+       [--v2x V2X.gray --margin 0.15]
 Needs PCBSYNC (ext/mame/cv1k, ibara_rom/, pcbm/timeline.txt, pcbm/v70.gray) and TAP (the session's tap log).
 START.txt: a passes file; its lines before --first are used as they are, and the events after are placed afresh.
 """
@@ -26,6 +27,10 @@ ap.add_argument('out'); ap.add_argument('work'); ap.add_argument('start')
 ap.add_argument('--t0', type=float, required=True); ap.add_argument('--pb', type=float, required=True)
 ap.add_argument('--w', type=float, default=4.0); ap.add_argument('--n', type=int, default=24)
 ap.add_argument('--ref', type=int, default=30)
+ap.add_argument('--v2x', help='the capture at twice the game resolution (640x480 gray, from the same crop): sub-pixel offsets')
+ap.add_argument('--margin', type=float, default=0.3)
+ap.add_argument('--group', type=int, default=12, help='changes within this many passes are placed together')
+ap.add_argument('--maxgroup', type=int, default=7)
 ap.add_argument('--first', type=int, default=900); ap.add_argument('--last', type=int, default=4000)
 a = ap.parse_args()
 PC0 = 1728
@@ -69,6 +74,14 @@ cur_inp = build(ev); cur_inp[:a.first] = st[:a.first]
 
 V = np.memmap(f'{S}/pcbm/v70.gray', np.uint8, 'r').reshape(-1, 240, 320)
 H, R, PAD = 14, 14, 30
+V2 = np.memmap(a.v2x, np.uint8, 'r').reshape(-1, 480, 640) if a.v2x else None
+def subpix(res, loc):
+    x, y = loc; dx = dy = 0.0
+    if 0 < x < res.shape[1] - 1:
+        p, q, r_ = res[y, x - 1], res[y, x], res[y, x + 1]; d = p - 2 * q + r_; dx = 0.5 * (p - r_) / d if d else 0.0
+    if 0 < y < res.shape[0] - 1:
+        p, q, r_ = res[y - 1, x], res[y, x], res[y + 1, x]; d = p - 2 * q + r_; dy = 0.5 * (p - r_) / d if d else 0.0
+    return x + dx, y + dy
 def offset(p):
     """(dx, dy, ncc) of MAME's ship patch in the capture after pass p, or None"""
     x, y, cam = m.state[3] / 65536, m.state[4] / 65536, m.state[6] / 65536
@@ -77,6 +90,16 @@ def offset(p):
     if not (H + R <= c < g.shape[1] - H - R and H + R <= r < g.shape[0] - H - R): return None
     tpl = g[r - H:r + H, c - H:c + H]
     best = None
+    if V2 is not None:
+        tpl = cv2.resize(tpl, (4 * H, 4 * H), interpolation=cv2.INTER_LINEAR); R2 = 8
+        for K in (-4, -3, -2):
+            if not 0 <= vf[p] + K < len(V2): continue
+            vv = np.pad(V2[vf[p] + K].astype(np.float32), 2 * PAD, mode='edge')
+            win = vv[2 * (r - H - R2):2 * (r + H + R2), 2 * (c - H - R2):2 * (c + H + R2)]
+            res = cv2.matchTemplate(win, tpl, cv2.TM_CCOEFF_NORMED); _, mx, _, loc = cv2.minMaxLoc(res)
+            if best is None or mx > best[2]:
+                sx, sy = subpix(res, loc); best = ((sx - 2 * R2) / 2, (sy - 2 * R2) / 2, mx)
+        return best
     for K in (-3, -2, -1):
         if not 0 <= vf[p] + K < len(V): continue
         v = np.pad(V[vf[p] + K].astype(np.float32), PAD, mode='edge')[r - H - R:r + H + R, c - H - R:c + H + R]
@@ -107,32 +130,41 @@ def ref_at(p):
 
 log = open(a.out + '.log', 'w')
 t_start = time.time()
-for k, (q, e, sgn, d) in enumerate(amb):
-    lo = q - 1 if sgn < 0 else q
+# changes close together are placed jointly: every combination of placements in a group is played
+groups = []
+for x in amb:
+    if groups and x[0] - groups[-1][-1][0] <= a.group and len(groups[-1]) < a.maxgroup: groups[-1].append(x)
+    else: groups.append([x])
+import itertools
+for gi, grp in enumerate(groups):
+    lo = min(q - 1 if sgn < 0 else q for q, e, sgn, d in grp)
+    hi = max(q for q, e, sgn, d in grp) + a.n
     while idx() < lo: step_keep()
     ref = ref_at(lo) or (0.5, 0.0)
     m.bsave('d')
-    j = ev.index(e)
-    alt_ev = [list(x) for x in ev]
-    alt_ev[j][0] = samp[q] + 1e-6 if sgn > 0 else samp[q - 1] - 1e-6
-    alt = build(alt_ev); alt[:a.first] = cur_inp[:a.first]; alt[:lo] = cur_inp[:lo]
-    errs = []
-    for opt, seq in enumerate((cur_inp, alt)):
-        if opt: m.bload('d')
-        es = []
-        for h in range(a.n):
+    js = [ev.index(e) for q, e, sgn, d in grp]
+    alts = [samp[q] + 1e-6 if sgn > 0 else samp[q - 1] - 1e-6 for q, e, sgn, d in grp]
+    olds = [ev[j][0] for j in js]
+    results = []
+    for combo in itertools.product((0, 1), repeat=len(grp)):
+        for j, c, o_, n_ in zip(js, combo, olds, alts): ev[j][0] = n_ if c else o_
+        seq = build(ev); seq[:lo] = cur_inp[:lo]
+        m.bload('d'); es = []
+        while idx() < hi:
             p = idx(); m.step(int(seq[p])); o = offset(p)
-            if o and o[2] > 0.5: es.append(min(8.0, abs(o[0] - ref[0]) + abs(o[1] - ref[1])))
-        errs.append(float(np.mean(es)) if len(es) >= a.n // 3 else 99.0)
+            if o and o[2] > 0.5: es.append(min(4.0, abs(o[0] - ref[0]) + abs(o[1] - ref[1])))
+        results.append((float(np.mean(es)) if len(es) >= (hi - lo) // 3 else 99.0, combo, seq))
     m.bload('d')
-    take = errs[1] + 0.3 < errs[0]
-    if take:
-        ev[j][0] = alt_ev[j][0]; cur_inp = alt
-    log.write(f"{q} bit{e[1]}{'+' if e[2] else '-'} d{d:.2f} sgn{sgn:+d} ref{ref[0]:.1f},{ref[1]:.1f} "
-              f"keep{errs[0]:.2f} alt{errs[1]:.2f} {'MOVED' if take else ''}\n")
+    keep = results[0]
+    best = min(results, key=lambda r: r[0])
+    choice = best if best[0] + a.margin < keep[0] else keep
+    for j, c, o_, n_ in zip(js, choice[1], olds, alts): ev[j][0] = n_ if c else o_
+    cur_inp = choice[2]
+    desc = ' '.join(f"{q}:b{e[1]}{'+' if e[2] else '-'}{'@' if c else ''}{sgn * d:+.2f}" for (q, e, sgn, d), c in zip(grp, choice[1]))
+    log.write(f"G{gi} ref{ref[0]:.2f},{ref[1]:.2f} keep{keep[0]:.3f} best{best[0]:.3f} chose{choice[0]:.3f} {desc}\n")
     log.flush()
-    if (k + 1) % 20 == 0:
-        print(f'{k + 1}/{len(amb)} pass {q} {time.time() - t_start:.0f}s', flush=True)
+    if (gi + 1) % 10 == 0:
+        print(f'group {gi + 1}/{len(groups)} pass {lo} {time.time() - t_start:.0f}s', flush=True)
         with open(a.out, 'w') as f:
             for v, x in zip(vf, cur_inp): f.write(f"{v} {x:x}\n")
 with open(a.out, 'w') as f:
