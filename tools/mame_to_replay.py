@@ -422,7 +422,7 @@ def read_gates(path: Path, frames: int):
 
 def convert(rows, template: bytes, limit=None, gate_calls=None, textures=None, p2pos=None, frames0=None, players=None,
             p1start=None, camera0=None, residue=None, noir=False, game_opts=None, side=0, p2start=None, states=None,
-            bl_settings=(3, 1, 2, 1)):
+            bl_settings=(3, 1, 2, 1), rank_step=None):
     """side 0 or 1: a one-player run on that side; 2: both players (each pad and input word its own)."""
     sides = (0, 1) if side == 2 else (side,)
     # a two-player Noir run without tools/mame_players.lua's log: the score-drop rule finds a continue in play
@@ -547,6 +547,10 @@ def convert(rows, template: bytes, limit=None, gate_calls=None, textures=None, p
     if noir:  # BL's rank cap is 0xFFFFFF with no creep (0C06D6E0); the template's are the PS2 Arcade's (run 1 update 1574)
         struct.pack_into("<I", h, H_RANK0, 0xFFFFFF)
         struct.pack_into("<I", h, H_RANK0 + 4, 0)
+    elif rank_step is not None:  # the arcade's time-creep step (0x0C393068, mame_rows.lua '# rankstep'): 16 at the
+        # default difficulty; a template recorded without RANK ARCADE carries the PS2's 16 + rand(2), and a free-rank
+        # trace then creeps one more each update (the PCB pass feed's run: 0x11 from update 1)
+        struct.pack_into("<I", h, H_RANK0 + 12, rank_step)
     struct.pack_into("<I", h, H_TICK0, start["tick"])
     struct.pack_into("<I", h, H_END_SCORE2, end["score2"])
     # Arcade: GAME LOGIC, RANK and SLOWDOWN ARCADE. Noir: GAME LOGIC (format 1001) and SLOWDOWN ARCADE; RANK ARCADE is
@@ -805,7 +809,7 @@ def main() -> int:
         full, sz, pcl = reps[-1]  # the newest (the folder name ends in its date)
         players = pc.read(pcl, sz)[H_PLAYERS0:H_PLAYERS0 + 2 * 0x290]
         print(f"player records from {full} (fighter type {struct.unpack_from('<I', players, 4)[0]})")
-    p1start = p2start = camera0 = residue = None
+    p1start = p2start = camera0 = residue = rank_step = None
     if a.arcade_start:
         line = next((l for l in open(a.arcade_start) if l.startswith("# p1start ")), None)
         if line is None:
@@ -819,6 +823,8 @@ def main() -> int:
             print("--arcade-start: no '# camera0' line; the template's camera stays")
         else:
             print(f"camera starts at {camera0 / 65536:.2f} (arcade)")
+        line = next((l for l in open(a.arcade_start) if l.startswith("# rankstep ")), None)
+        rank_step = int(line.split()[2], 16) if line and not noir else None
         line = next((l for l in open(a.arcade_start) if l.startswith("# residue ")), None)
         residue = bytes.fromhex(line.split()[2]) if line else None
         if residue is None:
@@ -852,7 +858,7 @@ def main() -> int:
     print("both players" if side == 2 else f"side {side + 1}")
     data, info = convert(rows, c.read(cl, size), a.updates, gate_calls, textures, p2pos, a.frames0, players, p1start,
                          camera0, residue, noir, a.game_opts, side, p2start, states,
-                         tuple(int(x) for x in a.bl_settings.split(",")))
+                         tuple(int(x) for x in a.bl_settings.split(",")), rank_step)
     write_file(card, c, target[1], target[2], "REPLAY.DAT", data)
     icon = files.get(target[0] + "/icon.sys")
     if icon:  # the browser title: the template's would name its own run

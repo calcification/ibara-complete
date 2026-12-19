@@ -12,7 +12,8 @@
 -- The header's "# p1start" line is player 1's record (0x280 bytes, words) at the start of the first update: the
 -- position and its history that tools/mame_to_replay.py --arcade-start writes into the replay's start state; "# p2start"
 -- player 2's (a side 2 run starts from it; the rows' x, y, score and lives follow player 2 when only player 2 is in at
--- the start). "# camera0"
+-- the start). "# rankstep" (Ibara only) is the time creep's step 0x0C393068 (the PS2's 0x00338EB8, the start state's
+-- rank0[3]). "# camera0"
 -- is the camera then; "# residue" the slot bytes no spawn clears (bullets +0x51, list-B shots +0x30, enemies +0x98,
 -- P2's position, enemies +0x86 and +0x8A, the 0x50 shots' +0x4C and +0x4E as halfwords; hex, in apply_kuro_patch.py grid_residue's order), which a coin after the
 -- attract demo has from the demo, not the boot (run 4).
@@ -167,6 +168,7 @@ emu.register_frame_done(function()
       out:write(string.format("# start refresh %d tick %d%s\n", refresh - 1, base, at_end and " rows at end" or ""))
       if p1_prev then out:write("# p1start ", p1_prev, "\n") end
       if p2_prev then out:write("# p2start ", p2_prev, "\n") end
+      if not BL then out:write(string.format("# rankstep %08x\n", sp:read_u32(0x0C393068))) end
       if camera_prev then out:write(string.format("# camera0 %08x\n", camera_prev)) end
       if residue_prev then out:write("# residue ", residue_prev, "\n") end
       last = tick
