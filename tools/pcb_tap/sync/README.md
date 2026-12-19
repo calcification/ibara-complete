@@ -226,3 +226,25 @@ much. Memory write taps don't work for main RAM under DRC.
 The file states (`S`/`L`) are applied at the next frame boundary. A run continued after `L` is not the run that made
 the save. Use the buffer states (`B`/`R`), which are exact. `L` of a state saved by another run now keeps that run's
 refresh count.
+
+### The board runs `ibarao`, the original 2005 program
+
+MAME has two Ibara programs. They differ only in the U4 program ROM; the graphics and sound chips are the same.
+- `ibara`: "2005/03/22 MASTER VER.., '06. 3. 7 ver.", the 2006 update;
+- `ibarao`: "2005/03/22 MASTER VER..", the original.
+
+Everything above was run on `ibara`. The same inputs (`pr4.txt`) on `ibarao`:
+- match the board's score to **pass 3109** (`ibara` parted at 2402);
+- give 25,720 at pass 2700 and 41,790 at 3000, both exactly the board's;
+- kill the crane-arm midboss as the board does.
+
+The two programs' RNG first differs at pass 2213. That is the "extra call" the seed probe found: it was the
+program, not the board.
+
+`ibarao`'s game data sits 0x30 bytes above `ibara`'s, for example the seed at 0x0C1F61A8 and the pass counter at
+0x0C2862C8. The server takes `RAM_SHIFT`, and `mclient.py` sets it from `MAME_SYSTEM`, which now defaults to
+`ibarao`. Addresses given elsewhere in this file are `ibara`'s. Add 0x30 for `ibarao`, and use
+`mclient.Mame.ram_shift` in scripts that read memory directly.
+
+The passes file was resolved against `ibara` after about 2400. Resolving again on `ibarao` should carry the sync
+past 3109.

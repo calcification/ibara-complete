@@ -18,6 +18,8 @@ local NAMES = {{":PORT_D", "P1 Up"}, {":PORT_D", "P1 Down"}, {":PORT_D", "P1 Lef
   {":PORT_C", "1 Player Start"}, {":PORT_C", "Coin 1"}}
 local fields = {}
 for i, pn in ipairs(NAMES) do fields[i] = assert(ports[pn[1]] and ports[pn[1]].fields[pn[2]], pn[2]) end
+-- RAM_SHIFT: added to every game RAM address (0x30 for ibarao, whose data sits 0x30 bytes higher than ibara's)
+local SH = tonumber(os.getenv("RAM_SHIFT") or "0")
 local START = tonumber(os.getenv("START") or "2300")
 local cin = assert(io.open(assert(os.getenv("CMD")), "r"))
 local rout = assert(io.open(assert(os.getenv("RES")), "w"))
@@ -32,8 +34,8 @@ local saved = {}
 local bufs, bufpc = {}, {}
 local pending_load = nil
 local function serve(pc)
-  rout:write(string.format("P %d %d %d %d %d %d %d\n", pc, ram:read_u32(0x0C21F880), refresh,
-    ram:read_i32(0x0C2837A4), ram:read_i32(0x0C2837A8), ram:read_u32(0x0C283794 + 0x270), ram:read_u32(0x0C3929E0)))
+  rout:write(string.format("P %d %d %d %d %d %d %d\n", pc, ram:read_u32(SH + 0x0C21F880), refresh,
+    ram:read_i32(SH + 0x0C2837A4), ram:read_i32(SH + 0x0C2837A8), ram:read_u32(SH + 0x0C283794 + 0x270), ram:read_u32(SH + 0x0C3929E0)))
   rout:flush()
   while true do
     local line = cin:read("l")
@@ -50,9 +52,9 @@ local function serve(pc)
     elseif c == "B" then bufs[arg] = machine:buffer_save(); bufpc[arg] = {pc = pc, refresh = refresh}
     elseif c == "R" then
       machine:buffer_load(bufs[arg]); local s = bufpc[arg]; last = s.pc; refresh = s.refresh
-      pc = ram:read_u32(0x0C286298)
-      rout:write(string.format("P %d %d %d %d %d %d %d\n", pc, ram:read_u32(0x0C21F880), refresh,
-        ram:read_i32(0x0C2837A4), ram:read_i32(0x0C2837A8), ram:read_u32(0x0C283794 + 0x270), ram:read_u32(0x0C3929E0))); rout:flush()
+      pc = ram:read_u32(SH + 0x0C286298)
+      rout:write(string.format("P %d %d %d %d %d %d %d\n", pc, ram:read_u32(SH + 0x0C21F880), refresh,
+        ram:read_i32(SH + 0x0C2837A4), ram:read_i32(SH + 0x0C2837A8), ram:read_u32(SH + 0x0C283794 + 0x270), ram:read_u32(SH + 0x0C3929E0))); rout:flush()
     elseif c == "M" then  -- M <hexaddr> <count>: count bytes of memory as hex, answers "M <hex>"
       local ad, cnt = arg:match("^(%x+) (%d+)$"); ad = tonumber(ad, 16); cnt = tonumber(cnt)
       local t = {}
@@ -66,7 +68,7 @@ local function serve(pc)
   end
 end
 emu.register_frame_done(function()
-  local pc = ram:read_u32(0x0C286298)
+  local pc = ram:read_u32(SH + 0x0C286298)
   if pending_load then
     -- the frame after the load was scheduled: the machine is back at the saved point
     local s = saved[pending_load]; pending_load = nil

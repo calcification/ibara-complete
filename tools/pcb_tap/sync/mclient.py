@@ -2,6 +2,9 @@
 import os, subprocess, tempfile, numpy as np
 S = os.environ['PCBSYNC']  # work dir holding ext/mame/cv1k, ibara_rom/, pcbcap/cap.mp4
 
+# ibarao keeps its game data 0x30 bytes above ibara's (seed 0x0C1F61A8, pass counter 0x0C2862C8, ...)
+RAM_SHIFT = {'ibarao': 0x30}
+
 class Mame:
     def __init__(self, workdir, start=2300):
         workdir = os.path.abspath(workdir)
@@ -11,8 +14,11 @@ class Mame:
         for p in (self.cmd, self.res):
             if os.path.exists(p): os.unlink(p)
             os.mkfifo(p)
+        system = os.environ.get('MAME_SYSTEM', 'ibarao')  # the board in session 1 runs ibarao (the 2005 program)
         env = dict(os.environ, CMD=self.cmd, RES=self.res, START=str(start))
-        self.p = subprocess.Popen([f'{S}/ext/mame/cv1k', 'ibara', '-rompath', f'{S}/ibara_rom', '-nothrottle',
+        env.setdefault('RAM_SHIFT', str(RAM_SHIFT.get(system, 0)))
+        self.ram_shift = int(env['RAM_SHIFT'])
+        self.p = subprocess.Popen([f'{S}/ext/mame/cv1k', system, '-rompath', f'{S}/ibara_rom', '-nothrottle',
             '-video', 'none', '-sound', 'none', '-skip_gameinfo', '-noreadconfig', '-cfg_directory', 'cfg',
             '-nvram_directory', 'nv', '-nonvram_save', '-state_directory', 'sta', '-snapshot_directory', 'snap',
             '-autoboot_delay', '0'] + os.environ.get('MAME_ARGS', '').split() + ['-autoboot_script', os.path.join(os.path.dirname(os.path.abspath(__file__)), 'mame_server.lua')],
