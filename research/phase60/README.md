@@ -76,3 +76,14 @@ applies from the next stage load. The Stage 5 boss also loads 871; its panels in
 * OPTION → GAME SETTING shows the TERESA ROSE row with ARCADE / PS2 like the rows above it.
 * `release.sh`: both patch paths give the same disc; the new entries are 1131 and 1132 with the theme (1130 and 1131
   without NOIR MODE's theme).
+
+## Resource 855 (the Stage 6 boss entrance banner): not altered
+
+The Stage 6 group's 855 is the entrance banner: the "Rose Garden" strip, the purple panel with the rose, Teresa's
+portrait (head and shoulders) and her name. It was checked against the user's own u2 the same way, with no MAME run:
+rows of the page (turned to the arcade's layout) were searched in u2 within a colour tolerance. They are one
+256-pixel-wide page there, row after row 0x200 bytes apart; the strip, panel, portrait and name match it at the
+CLUT's rounding (mean RGB error 7-15 per band, the worst 8 x 8 block 26, against 56 and 85 for 871's repainted
+panels). The leaf at the page's left edge has the same pixels per colour as u2's, in other colours (green on the PS2,
+purple in u2): a colour change of the whole leaf, not a repaint. So 855 needs no arcade copy and the TERESA ROSE
+option keeps to 849 and 871.
