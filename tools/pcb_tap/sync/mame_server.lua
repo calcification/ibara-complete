@@ -1,0 +1,68 @@
+-- MAME driven one game pass at a time by an outside program over two FIFOs (CMD in, RES out).
+-- At START and at every refresh where the game pass counter 0x0C286298 advances, it writes
+--   "P <passctr> <tick> <refresh> <x> <y>\n"
+-- and reads commands until "C":
+--   I <hexbits>  set inputs (U D L R B1 B2 B3 Start Coin as bits 0..8)
+--   S <name>     save state     L <name>  load state (reports P again when the loaded frame is reached)
+--   G <path>     write the screen (raw 32-bit pixels) to path, answers "G w h"
+--   B <name> / R <name>  save / restore an in-memory state at once (R answers with a P line)
+--   Q            quit
+local machine = manager.machine
+local ram = machine.devices[":maincpu"].spaces.program
+local ports = machine.ioport.ports
+local NAMES = {{":PORT_D", "P1 Up"}, {":PORT_D", "P1 Down"}, {":PORT_D", "P1 Left"}, {":PORT_D", "P1 Right"},
+  {":PORT_D", "P1 Button 1"}, {":PORT_D", "P1 Button 2"}, {":PORT_D", "P1 Button 3"},
+  {":PORT_C", "1 Player Start"}, {":PORT_C", "Coin 1"}}
+local fields = {}
+for i, pn in ipairs(NAMES) do fields[i] = assert(ports[pn[1]] and ports[pn[1]].fields[pn[2]], pn[2]) end
+local START = tonumber(os.getenv("START") or "2300")
+local cin = assert(io.open(assert(os.getenv("CMD")), "r"))
+local rout = assert(io.open(assert(os.getenv("RES")), "w"))
+local screen = machine.screens[":screen"]
+local function apply(bits)
+  for i, f in ipairs(fields) do
+    if (bits >> (i - 1)) & 1 == 1 then f:set_value(1) else f:clear_value() end
+  end
+end
+local refresh, last, active = 0, nil, false
+local saved = {}
+local bufs, bufpc = {}, {}
+local pending_load = nil
+local function serve(pc)
+  rout:write(string.format("P %d %d %d %d %d\n", pc, ram:read_u32(0x0C21F880), refresh,
+    ram:read_i32(0x0C2837A4), ram:read_i32(0x0C2837A8)))
+  rout:flush()
+  while true do
+    local line = cin:read("l")
+    if not line then machine:exit(); return end
+    local c, arg = line:match("^(%a) ?(.*)$")
+    if c == "C" then return
+    elseif c == "I" then apply(tonumber(arg, 16))
+    elseif c == "S" then machine:save(arg); saved[arg] = {pc = pc, refresh = refresh}
+    elseif c == "L" then machine:load(arg); pending_load = arg; return
+    elseif c == "G" then
+      local px, w, h = screen:pixels()
+      local f = assert(io.open(arg, "wb")); f:write(px); f:close()
+      rout:write(string.format("G %d %d\n", w, h)); rout:flush()
+    elseif c == "B" then bufs[arg] = machine:buffer_save(); bufpc[arg] = {pc = pc, refresh = refresh}
+    elseif c == "R" then
+      machine:buffer_load(bufs[arg]); local s = bufpc[arg]; last = s.pc; refresh = s.refresh
+      pc = ram:read_u32(0x0C286298)
+      rout:write(string.format("P %d %d %d %d %d\n", pc, ram:read_u32(0x0C21F880), refresh,
+        ram:read_i32(0x0C2837A4), ram:read_i32(0x0C2837A8))); rout:flush()
+    elseif c == "Q" then machine:exit(); return
+    end
+  end
+end
+emu.register_frame_done(function()
+  local pc = ram:read_u32(0x0C286298)
+  if pending_load then
+    -- the frame after the load was scheduled: the machine is back at the saved point
+    local s = saved[pending_load]; pending_load = nil
+    last = pc; refresh = s.refresh
+    serve(pc); refresh = refresh + 1; return
+  end
+  if refresh == START then active = true; serve(pc)
+  elseif active and last ~= nil and pc ~= last then serve(pc) end
+  last = pc; refresh = refresh + 1
+end)
