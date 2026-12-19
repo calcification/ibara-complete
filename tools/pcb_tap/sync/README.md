@@ -136,3 +136,25 @@ enemy that MAME does not).
 The shot timing matters a great deal. B1 is pressed once, at pass 906, and held. Moving that press one pass either
 way parts the scores at pass 939. So the shots' phase is set by the press. What parts the scores at 1847 is still
 open. There the ship is within a pixel, and none of the single moves within 4 ms that `scoresolve.py` tried helps.
+
+### Sub-pixel ship check and joint placement
+
+`posresolve.py --v2x` matches the ship in the capture at twice the game resolution (`crop=1375:1080:270:0`,
+640x480 gray), with a parabolic peak fit. The offset in sync is steady to about 0.1 px. A stick change in the wrong
+pass that changes the ship's path by only a diagonal's 0.6 px now shows. Changes within 12 passes of each other are
+placed together: every combination is played, and the one with the smallest mean offset is kept. One wrong choice
+can otherwise make the next one look wrong.
+
+From `res.txt`'s start (passes 900-2500, margin 0.1) the score is exactly the board's up to **pass 2402**, and within
+10 points to 2545. The 1847 parting came from an Up press at 1707 that the tap logs 0.89 ms after the clock's sample
+for pass 1706, yet the board took it in 1706. It was found together with the Down presses at 1698-1701 (the tap's
+own placement, which a one-at-a-time choice had rejected).
+
+The presses that had to be moved sit up to ~3 ms on either side of the clock's sample (−3.1 … +2.9 ms). That is a
+varying delay between the USB log and the board, not a fixed offset. A wider window (W) and the video are what place
+them.
+
+At passes 2580-2680 a midboss (the long crane arm) moves differently on the board, though the ship is within 0.2 px.
+MAME kills it at 2679 (+1010) and the board around 3011. No single move within 6 ms between 2250 and 2450 fixes it. The
+cause is open: a small earlier difference (one 10-point hit missing at 2402), a board setting, or an emulation
+difference.

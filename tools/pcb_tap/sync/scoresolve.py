@@ -27,6 +27,7 @@ ap.add_argument('--maxd', type=float, default=6.0); ap.add_argument('--win', typ
 ap.add_argument('--ahead', type=int, default=300); ap.add_argument('--run', type=int, default=10)
 ap.add_argument('--first', type=int, default=900); ap.add_argument('--last', type=int, default=4000)
 ap.add_argument('--minabs', type=int, default=10, help='score differences below this are ignored')
+ap.add_argument('--count', action='store_true', help='judge a move by the passes whose score differs up to D + AHEAD, not by D')
 ap.add_argument('--lag', type=int, default=0, help='capture frame offset of the score (frame vf + LAG shows pass)')
 a = ap.parse_args()
 PC0 = 1728
@@ -100,6 +101,17 @@ def play_until(seq, end, from_idx):
         if run >= a.run and i >= from_idx: return i - a.run + 1
     return end
 
+def play_count(seq, end):
+    """play from the current state to pass END; return (first divergence, passes whose score differs)"""
+    run, cnt, first = 0, 0, end
+    while idx() < end:
+        i = idx(); m.step(int(seq[i]))
+        w = vscore[i]
+        bad = w >= 0 and abs(m.state[5] - w) >= a.minabs
+        cnt += bad; run = run + 1 if bad else 0
+        if run >= a.run and first == end: first = i - a.run + 1
+    return first, cnt
+
 log = open(a.out + '.log', 'w')
 def save():
     with open(a.out, 'w') as f:
@@ -125,7 +137,12 @@ while D < a.last:
     m.bload('boot')
     while idx() < lo - 2: m.step(int(cur_inp[idx()]))
     m.bsave('w')
-    best = (D, None)
+    if a.count:
+        m.bload('w'); base_cnt = play_count(cur_inp, min(a.last, D + a.ahead))[1]
+        best = (-base_cnt, None)
+        log.write(f"D{D} base mismatches {base_cnt}\n")
+    else:
+        best = (D, None)
     for d, j, nt, q0 in cand:
         key = (j, round(nt, 6))
         if key in tried: continue
@@ -133,6 +150,11 @@ while D < a.last:
         alt_ev = [list(x) for x in ev]; alt_ev[j][0] = nt
         alt = build(alt_ev); alt[:a.first] = cur_inp[:a.first]
         m.bload('w')
+        if a.count:
+            Dn, cnt = play_count(alt, min(a.last, D + a.ahead))
+            log.write(f"D{D} try ev{j} bit{ev[j][1]}{'+' if ev[j][2] else '-'} pass{q0} d{d:.2f} -> D{Dn} mismatches {cnt}\n"); log.flush()
+            if -cnt > best[0] + 4: best = (-cnt, (j, nt, alt))
+            continue
         Dn = play_until(alt, min(a.last, D + a.ahead), D - a.win)
         log.write(f"D{D} try ev{j} bit{ev[j][1]}{'+' if ev[j][2] else '-'} pass{q0} d{d:.2f} -> {Dn}\n"); log.flush()
         if Dn > best[0]: best = (Dn, (j, nt, alt))

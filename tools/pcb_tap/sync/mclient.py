@@ -15,7 +15,7 @@ class Mame:
         self.p = subprocess.Popen([f'{S}/ext/mame/cv1k', 'ibara', '-rompath', f'{S}/ibara_rom', '-nothrottle',
             '-video', 'none', '-sound', 'none', '-skip_gameinfo', '-noreadconfig', '-cfg_directory', 'cfg',
             '-nvram_directory', 'nv', '-nonvram_save', '-state_directory', 'sta', '-snapshot_directory', 'snap',
-            '-autoboot_delay', '0', '-autoboot_script', os.path.join(os.path.dirname(os.path.abspath(__file__)), 'mame_server.lua')],
+            '-autoboot_delay', '0'] + os.environ.get('MAME_ARGS', '').split() + ['-autoboot_script', os.path.join(os.path.dirname(os.path.abspath(__file__)), 'mame_server.lua')],
             cwd=workdir, env=env, stdout=open(f'{workdir}/mame.log', 'w'), stderr=subprocess.STDOUT)
         self.w = open(self.cmd, 'w'); self.r = open(self.res, 'r')
         self.grabpath = f'{workdir}/grab.raw'
