@@ -248,3 +248,28 @@ program, not the board.
 
 The passes file was resolved against `ibara` after about 2400. Resolving again on `ibarao` should carry the sync
 past 3109.
+
+### Refit on `ibarao`
+
+Results, by where the score first parts from the board's:
+
+| Passes file | Exact to | Notes |
+|---|---|---|
+| pr4 on `ibarao` | 3109 | |
+| `posresolve` from pr3 (first 2200, ±4 ms, sub-pixel) | 3109 | |
+| + Left release at 3067 one pass later | 3115 | The tap logs it 5.55 ms before the clock's sample. The ship stays within 0.4 px through 3100 instead of drifting 1.9 px. |
+| + Up press at 3101 one pass later | 3345 | Logged 5.19 ms before the sample. Found by playing every ±1 combination of the changes in 3101-3115 against the score. |
+| `posresolve` from 3116 (clock 5 ms earlier, ±5 ms) | 3355 | Within about 500 points of the board to about 4450. |
+
+**The clock drifts.** At 1706 the board took a press logged 0.89 ms after the clock's sample. At 3067 and 3101 it
+sampled more than 5 ms before the clock's prediction. So by pass 3100 the T0/Pb clock is about 5-6 ms late
+against the board, more than the ±3-4 ms window used so far. The clock should be refitted, piecewise or with a drift
+term, from placements the score has confirmed.
+
+**Where position stops helping.**
+- At 3126 the log shows Right pressed, released and pressed again within 3 ms. From there the image match is off by
+  about (0.4, −0.8) px. No ±1 placement of the changes in 3126-3137 removes it. A one-pass shift moves the ship
+  2.9-3.5 px, so this is probably a sprite difference (banking), not position.
+- At 3355 no ±1 combination of the changes in 3317-3356 helps, B1 at 3317 included. As at 3109, the board kills a
+  200-point enemy a few passes sooner, so the cause is probably an earlier sub-pass difference in where the ship
+  sits.
