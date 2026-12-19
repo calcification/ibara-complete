@@ -1,6 +1,6 @@
 -- MAME driven one game pass at a time by an outside program over two FIFOs (CMD in, RES out).
 -- At START and at every refresh where the game pass counter 0x0C286298 advances, it writes
---   "P <passctr> <tick> <refresh> <x> <y>\n"
+--   "P <passctr> <tick> <refresh> <x> <y> <score> <camera>\n"
 -- and reads commands until "C":
 --   I <hexbits>  set inputs (U D L R B1 B2 B3 Start Coin as bits 0..8)
 --   S <name>     save state     L <name>  load state (reports P again when the loaded frame is reached)
@@ -29,8 +29,8 @@ local saved = {}
 local bufs, bufpc = {}, {}
 local pending_load = nil
 local function serve(pc)
-  rout:write(string.format("P %d %d %d %d %d\n", pc, ram:read_u32(0x0C21F880), refresh,
-    ram:read_i32(0x0C2837A4), ram:read_i32(0x0C2837A8)))
+  rout:write(string.format("P %d %d %d %d %d %d %d\n", pc, ram:read_u32(0x0C21F880), refresh,
+    ram:read_i32(0x0C2837A4), ram:read_i32(0x0C2837A8), ram:read_u32(0x0C283794 + 0x270), ram:read_u32(0x0C3929E0)))
   rout:flush()
   while true do
     local line = cin:read("l")
@@ -48,8 +48,8 @@ local function serve(pc)
     elseif c == "R" then
       machine:buffer_load(bufs[arg]); local s = bufpc[arg]; last = s.pc; refresh = s.refresh
       pc = ram:read_u32(0x0C286298)
-      rout:write(string.format("P %d %d %d %d %d\n", pc, ram:read_u32(0x0C21F880), refresh,
-        ram:read_i32(0x0C2837A4), ram:read_i32(0x0C2837A8))); rout:flush()
+      rout:write(string.format("P %d %d %d %d %d %d %d\n", pc, ram:read_u32(0x0C21F880), refresh,
+        ram:read_i32(0x0C2837A4), ram:read_i32(0x0C2837A8), ram:read_u32(0x0C283794 + 0x270), ram:read_u32(0x0C3929E0))); rout:flush()
     elseif c == "Q" then machine:exit(); return
     end
   end

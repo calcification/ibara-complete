@@ -97,3 +97,42 @@ So, from this recording, a few presses per hundred sit inside a window of about 
 board clock can resolve. The capture then has to decide them, and a whole-screen comparison is too weak to decide them
 all. The cause of the ±3 ms is not known. It may be the USB encoder's own scan or debounce per switch, or the DA-15 and
 USB paths seeing the lever at different moments.
+
+## Score and ship checks (third pass)
+
+Two checks are sharper than the whole-screen match.
+
+* **The score, read at full resolution.** `scoreocr.py crop` cuts the score out of every frame of the 1080p capture
+  (4.3 capture pixels per game pixel, against 1 in `v70.gray`). `scoreocr.py read` learns digit templates from the
+  capture where MAME's score is known to agree, then reads all 81,724 frames. In sync the capture's score at frame vf
+  equals MAME's after the pass shown at vf, pass for pass. `mame_server.lua` now also reports the score and the
+  camera (0x0C3929E0) after each pass.
+* **The ship's place.** RAM gives the ship's place in MAME's frame: column = x + 3, row = y − camera + 3. Up raises
+  x, Right raises y, and a pass of straight movement is 3.5 px (2.9 diagonally). The 28 px patch around it is found in
+  the capture within ±14 px. In sync the offset holds at 0 or 1 px. One misplaced stick change shifts it by about 3 px,
+  and the shift stays.
+
+Tools:
+
+* `posresolve.py` places each ambiguous change (within 4 ms of a sample) by the ship's offset over the next 24
+  passes. The two placements usually differ clearly (an error of 0-0.5 px against 2-4 px). From `res.txt`'s start
+  it moved 15 of 121 changes. It found 1022 and 1166 again, plus 1423, 1676, 1698, 1847, 1869, 1985, 2011, 2039,
+  2085, 2120, 2366, 2368 and 2823.
+* `scoresolve.py` finds the first pass where the scores part for RUN passes. It then tries moving each change in the
+  window before that pass across its sample boundary, and keeps the move that pushes the parting furthest.
+
+Results (score exactly equal, 10 passes in a row):
+
+| Input | Score matches the PCB up to |
+|---|---|
+| resolve.py, K −2 (`res.txt`) | pass 1641 (and a kill 36 passes late at 1675) |
+| scoresolve.py from res.txt | pass 1863 (a 20-point gap; within 100 points to 2027) |
+| posresolve.py from res.txt's start | pass 1847 (10-30 points apart; within 100 points to 1927) |
+
+With posresolve.py's inputs, the ship stays within ±1 px of the board's to about pass 2285. Then it is 2-3 px off,
+and lost from 2385: the scores have already parted, and the enemies differ by then (the capture shows a ring-shaped
+enemy that MAME does not).
+
+The shot timing matters a great deal. B1 is pressed once, at pass 906, and held. Moving that press one pass either
+way parts the scores at pass 939. So the shots' phase is set by the press. What parts the scores at 1847 is still
+open. There the ship is within a pixel, and none of the single moves within 4 ms that `scoresolve.py` tried helps.

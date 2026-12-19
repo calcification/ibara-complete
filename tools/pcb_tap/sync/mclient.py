@@ -24,7 +24,7 @@ class Mame:
     def _read(self):
         l = self.r.readline().split()
         assert l and l[0] == 'P', l
-        return tuple(int(x) for x in l[1:])  # pc tick refresh x y
+        return tuple(int(x) for x in l[1:])  # pc tick refresh x y score camera
 
     def send(self, s): self.w.write(s + '\n'); self.w.flush()
 
