@@ -4,6 +4,7 @@ S = os.environ['PCBSYNC']  # work dir holding ext/mame/cv1k, ibara_rom/, pcbcap/
 
 class Mame:
     def __init__(self, workdir, start=2300):
+        workdir = os.path.abspath(workdir)
         os.makedirs(workdir, exist_ok=True)
         for d in ('nv', 'cfg', 'sta', 'snap'): os.makedirs(f'{workdir}/{d}', exist_ok=True)
         self.cmd, self.res = f'{workdir}/cmd.fifo', f'{workdir}/res.fifo'

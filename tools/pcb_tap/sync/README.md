@@ -71,3 +71,29 @@ Open problems:
 4. **Other recording methods.** Anything that gives the board's real sampling moment would remove problem 1. For
    example, the tap could also log vertical sync: a vsync line from the PCB into the stick's microcontroller, or
    any spare input the tap can see.
+
+## Clock analysis (second pass, on the same session)
+
+Reproduced: `resolve.py` from `passes2.py`'s inputs (C 23.500, L −1, `KFIX=1`, K −2) gives the same run. `bestk.py`
+on its snapshots holds a screen match of 0.5-0.6 to about pass 2240, then drops (0.3 at 2300, 0.1 by 2540).
+
+* **One board clock fits.** `clockfit.py` fits sample time = T0 + Pb × board frame to `resolve.py`'s decisions that
+  won by a margin of 0.04 or more (49 of them, passes 800-1650). All but one fit, with 0.2 ms to spare, for Pb
+  16.664-16.668 ms (about 60.004 Hz). The tap's timestamps sit on the USB's 1 ms frames (gaps are whole
+  milliseconds, ±0.05 ms). So the tap is precise, and the board samples at one point of its frame.
+* **The read is at a fixed point.** `readtime.lua` puts the game's input routine (0x0C05AF10) at beam lines 242-244
+  in play, just after vblank, with about 0.15 ms of spread (MAME, `-nodrc`).
+* **`passes2.py`'s clock runs fast.** Against that clock it is 0.04 % fast (60.028 Hz): 7 ms per 1000 passes. This
+  is why its changes drift, and why `resolve.py` moves more of them from about pass 1660.
+* **The clock alone is not enough.** `clockpasses.py` (inputs from the fitted clock, with an optional per-input
+  latency `LAT`) plays worse than `resolve.py`'s inputs from pass ~1220. Two low-margin resolver choices are needed:
+  passes 1021 and 1165, both Down pressed while Left is held. Reverting either one drops the match from 0.6 to
+  about 0.45. Both changes reach the tap about 3 ms after the clock's sample for their pass, yet the board took them
+  in that pass. Others contradict a fixed 3 ms Down latency: 1105 (Down added to Right, also +3.2 ms, not taken)
+  and 1495. A per-input latency fit (`jfit` in the session notes) is under-determined. Running `resolve.py` from the
+  clock's inputs did worse than from `passes2.py`'s.
+
+So, from this recording, a few presses per hundred sit inside a window of about ±3 ms that neither the tap nor the
+board clock can resolve. The capture then has to decide them, and a whole-screen comparison is too weak to decide them
+all. The cause of the ±3 ms is not known. It may be the USB encoder's own scan or debounce per switch, or the DA-15 and
+USB paths seeing the lever at different moments.
