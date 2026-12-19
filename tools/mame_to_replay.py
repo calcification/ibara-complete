@@ -591,6 +591,11 @@ def convert(rows, template: bytes, limit=None, gate_calls=None, textures=None, p
         # with 20, run 4 with none); a PS2 recording's set-up always added 20 (format 54)
         if not noir:
             h[base + 0x25B:base + 0x25F] = st[0x254 // 4].to_bytes(4, "big")
+            # the fire timer (arcade +0x258..+0x25E, the PS2's +0x25F..+0x265; research/phase55): a template recorded
+            # with fire held carries a running timer, and its ship fired a volley at update 8 of a run that did not
+            # fire before update 328 (the PCB pass feed)
+            rec = b"".join(w.to_bytes(4, "big") for w in st)
+            h[base + 0x25F:base + 0x266] = rec[0x258:0x25F]
         else:  # Black Label keeps them at the PS2's own offsets (+0x25B shot, +0x25D bombs, +0x25E pieces): a game
             # starts with one bomb and no pieces (format 1009; the template's 20 pieces made run 1's first bomb 31, not 40)
             rec = b"".join(w.to_bytes(4, "big") for w in st)
