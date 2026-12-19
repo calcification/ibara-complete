@@ -158,3 +158,26 @@ At passes 2580-2680 a midboss (the long crane arm) moves differently on the boar
 MAME kills it at 2679 (+1010) and the board around 3011. No single move within 6 ms between 2250 and 2450 fixes it. The
 cause is open: a small earlier difference (one 10-point hit missing at 2402), a board setting, or an emulation
 difference.
+
+### RTC and EEPROM ruled out
+
+Neither the clock nor the EEPROM (rtc9701) explains the midboss.
+
+- **Clock.** MAME sets the RTC from host time. A preload shim that shifts `CLOCK_REALTIME` by −40,000,000 s and
+  +23,456,789 s does reach the game (ADJUST TIME shows the shifted date). Seed, score and ship to pass 2700 are
+  identical to the unshifted run.
+- **Boot path.** With no EEPROM file the game writes its defaults at boot. With a saved EEPROM it boots the other
+  way: the pass counter reads 2151 at refresh 2300 (not 1728), and the attract demo has 13 extra slowdown frames.
+  The game reseeds at start, though. With `PC0=2151` the seed, score and ship from pass 500 to 2700 are identical to
+  the blank-EEPROM run. The capture's frame timing matches the blank-EEPROM boot (no extra slowdown frames).
+- **A played game writes nothing.** With ranking save off, the EEPROM (and the NAND) after an 80,000-pass run are
+  byte-identical to the ones written at boot.
+- **Each settings byte.** Flipping each of bytes 0x00-0x1F, with `PC0=2151`:
+  - 0x10-0x1F change nothing.
+  - 0x01, 0x03, 0x06, 0x09 and 0x0E change the run. All of them are on the DIP SWITCH SETTING screen (coin,
+    starting coin, demo sound, difficulty1, ranking save). The board's screen matches MAME's for all of them.
+  - Flipping 0x00, 0x05 or 0x07 makes the game discard the EEPROM and write defaults, so they are validity markers,
+    not settings.
+
+So no stored value the board could hold, other than those on its DIP screen, changes the game.
+`MAME_ARGS="-nvram_save"` and an `nv/ibara/eeprom` in the work dir reproduce these runs.
