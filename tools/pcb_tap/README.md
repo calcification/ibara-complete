@@ -118,6 +118,33 @@ python3 tools/pcb_tap/compare.py run1.updates run1.mame --window 300
 * **Replay on the board:** `tap.py play --port ... --log run1.tap`, then switch the PCB on. Replay the same log
   twice and compare the two captures; that shows whether the board itself is repeatable.
 
+## A PCB session as a PS2 replay
+
+`pcb_record.lua` runs `pcb_passes.lua`'s feed under `tools/mame_record.lua` in one MAME 0.289 run with `-record`, so
+the session becomes an arcade run for `research/phase56/run_pipeline.py` (a PS2 Arcade replay, played in PCSX2 and
+compared with the arcade's playback):
+
+```
+PASSES=passes.txt START=2300 LAST=1150 OUT=passes_out.txt IBARA_REC=run.txt \
+    mame ibara -rompath ROMS -record run.inp -input_directory INP -nvram_directory EMPTY_NV -cfg_directory EMPTY_CFG \
+    -noreadconfig -noplugins -nodrc -nothrottle -video none -sound none -skip_gameinfo -autoboot_delay 0 \
+    -autoboot_script tools/pcb_tap/pcb_record.lua
+python3 research/phase56/run_pipeline.py WORK --run run.txt --inp INP/run.inp --mame mame --ibara-rom ibara.zip \
+    --bl-rom ibarablk.zip --iso "Ibara (Japan).iso" --template ARCADE_P1.card --nodrc --empty-nvram
+```
+
+Checked with a 1,150-pass session (coin at pass 146, Stage 1 from refresh 2878, 572 gameplay updates; no holds in
+MAME): the `-record` playback repeats the feed exactly (seed, tick, score and rank at the last frame), and the PS2
+replay matches the arcade at all 571 common updates, on every row column and all seven pools. That needed two
+converter fixes: the start state now takes the arcade's time-creep step (`mame_rows.lua` `# rankstep`, 0x10; the
+template's was the PS2's 0x11) and its fire timer (arcade +0x258..+0x25E; the template's was running, and its ship
+fired at update 8).
+
+MAME master (a build after 0.289) plays the same feed identically during play (scene, tick, seed, score, rank,
+position) but its pass counter 0x0C286298 runs one lower from boot (1769 against 0.289's 1770 at refresh 2300;
+2347 against 2348 at Stage 1), and the title/attract states before the game are one pass apart. A replay carries
+the counter (frames0; a boss fires on its parity), so a replay made from each would differ there.
+
 ## Files
 
 | File | |
@@ -127,6 +154,7 @@ python3 tools/pcb_tap/compare.py run1.updates run1.mame --window 300
 | `held_frames.py` | held (repeated) frames in a capture |
 | `to_updates.py` | per-refresh inputs + held frames → per-update inputs |
 | `mame_replay.lua` | replays per-update inputs in MAME and logs MAME's own holds |
+| `pcb_record.lua` | `pcb_passes.lua` under `tools/mame_record.lua`, for `-record` (a PCB session as an arcade run) |
 | `compare.py` | PCB vs MAME holds per window of updates; matched hold events |
 
 Update counters: base Ibara `0x0C21F880` (phase 22). Black Label `0x0C2380B0` is incremented next to BL's main
