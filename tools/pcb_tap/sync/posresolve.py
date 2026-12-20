@@ -32,6 +32,7 @@ ap.add_argument('--margin', type=float, default=0.3)
 ap.add_argument('--group', type=int, default=12, help='changes within this many passes are placed together')
 ap.add_argument('--maxgroup', type=int, default=7)
 ap.add_argument('--first', type=int, default=900); ap.add_argument('--last', type=int, default=4000)
+ap.add_argument('--release-ms', type=float, default=0.0, help='the board takes stick and button releases this much later than the log shows (contact chatter)')
 a = ap.parse_args()
 PC0 = 1728
 
@@ -57,6 +58,8 @@ for t, h in rows[1:]:
     for b in range(9):
         if (cur ^ prev) >> b & 1: ev.append([(int(t) - t0) / 1e9, b, cur >> b & 1])
     prev = cur
+for e in ev:
+    if e[2] == 0 and e[1] <= 5: e[0] += a.release_ms / 1000
 ev.sort()
 state0 = bits(rows[0][1])
 

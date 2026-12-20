@@ -26,6 +26,7 @@ ap.add_argument('--t0', type=float, required=True); ap.add_argument('--pb', type
 ap.add_argument('--maxd', type=float, default=6.0); ap.add_argument('--win', type=int, default=90)
 ap.add_argument('--ahead', type=int, default=300); ap.add_argument('--run', type=int, default=10)
 ap.add_argument('--first', type=int, default=900); ap.add_argument('--last', type=int, default=4000)
+ap.add_argument('--release-ms', type=float, default=0.0, help='the board takes stick and button releases this much later than the log shows (contact chatter)')
 ap.add_argument('--minabs', type=int, default=10, help='score differences below this are ignored')
 ap.add_argument('--count', action='store_true', help='judge a move by the passes whose score differs up to D + AHEAD, not by D')
 ap.add_argument('--lag', type=int, default=0, help='capture frame offset of the score (frame vf + LAG shows pass)')
@@ -54,6 +55,8 @@ for t, h in rows[1:]:
     for b in range(9):
         if (cur ^ prev) >> b & 1: ev.append([(int(t) - t0) / 1e9, b, cur >> b & 1])
     prev = cur
+for e in ev:
+    if e[2] == 0 and e[1] <= 5: e[0] += a.release_ms / 1000
 ev.sort()
 state0 = bits(rows[0][1])
 

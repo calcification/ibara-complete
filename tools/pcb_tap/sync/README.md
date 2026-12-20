@@ -273,3 +273,33 @@ term, from placements the score has confirmed.
 - At 3355 no ±1 combination of the changes in 3317-3356 helps, B1 at 3317 included. As at 3109, the board kills a
   200-point enemy a few passes sooner, so the cause is probably an earlier sub-pass difference in where the ship
   sits.
+
+### Clock refit with drift, and press/release timing
+
+Placements that the score confirmed (237 constraints, each "the board sampled this change before or after pass N")
+fit an old-clock error of c = 0.7 − 0.0037 × (pass − 900) ms, with no violations, if the USB delay is up to 3.25 ms.
+The effective clock with the drift folded in, including a mean 1.6 ms delay, is **T0 = 23.51914 s, Pb = 16.6623
+ms**. Rebuilding from the tap log with it, with ±2 ms left ambiguous, gives the same sync as the hand fixes did.
+
+**The board takes releases later than presses.** If presses and releases are fitted separately (new clock,
+constraints to 3770):
+- presses need an offset in about [+0.13, +1.58] ms, centre about +0.7;
+- releases need about −1.7 … −3.7 ms, centre −1.85, spread about ±1.9.
+
+So the board registers a release about 2.5 ms later than a press, relative to the tap's logged time. That is
+probably switch contact bounce on release. `posresolve.py` and `scoresolve.py` take `--release-ms` to shift
+release events (stick and B1/B2) later by this amount before placing them.
+
+A flat shift doesn't place every release. The spread is as wide as the offset itself, and some releases bounce
+across a whole pass. For example, Up released at 3115 had to go to 3116. `scoresolve.py` also rebuilds each pass
+from the events, so it loses inserted taps. To go on from a hand-fixed or autofixed passes file, use a fixer that
+edits the passes file directly.
+
+| Passes file | Exact to | Notes |
+|---|---|---|
+| new clock, `posresolve` ±2 ms | 3115 | |
+| + `scoresolve` (±2.2 ms) | 3345 | |
+| + Up release 3115 → 3116 | 3516 | |
+| + position autofix (3492 +1, 3812 +1) | 3674 | |
+| + Right press 3614 → 3613, Right release 3625 → 3626 | 3772 | |
+| + Left release 3653 → 3654 | 3894 | Four of the five fixes since 3345 are releases moved later. |
