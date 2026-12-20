@@ -303,3 +303,19 @@ edits the passes file directly.
 | + position autofix (3492 +1, 3812 +1) | 3674 | |
 | + Right press 3614 → 3613, Right release 3625 → 3626 | 3772 | |
 | + Left release 3653 → 3654 | 3894 | Four of the five fixes since 3345 are releases moved later. |
+
+### Past 3894: deaths, and where the score stops being a fair test
+
+The player record's word at +0x08 (`ibarao` 0x0C2837CC) holds the ship's bank (low nibble, 1-9) and its state in
+bits 4-5: 1 for 91 passes after a hit, 2 for 60 passes of invulnerability after that, then 0. With af5, MAME's ship
+is hit at 3127 (the board's is too), at 4054 and at 5618. Its game ends at 5769, while the board plays on to 9000.
+
+- **4054.** The board's ship lives. Many one-pass edits near 4054 avoid the hit. Of these, a one-pass Down tap at
+  4042 that the log missed (lever bounce again) keeps MAME within 300 points of the board, at a lag of up to 8
+  passes, to 5042. With that tap the next hit is at 5620.
+- **3894.** The exact score parts here by 10 points. The board takes a 10-point hit at 3893, MAME at 3906, and after
+  that the exact match holds in only about 10% of passes. The frames look the same, so the difference is below a
+  pixel. No single placement within the log's ambiguity fixes it. A greedy exact-score search over the passes file
+  only creeps forward, 3894 → 3958 → 3963 → 3968, and the moves it picks are up to three passes from the logged
+  time, so it is overfitting. To go on from here needs a better check than the score. One option is the ship's
+  sub-pixel position from RAM against a finer capture match, or the enemies' hit points.
