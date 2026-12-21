@@ -159,8 +159,18 @@ local function residue()
   for i = 0, 191 do b[#b + 1] = string.format("%04x", sp:read_u16(ENEMIES + i * 0xB4 + 0x3E)) end
   return table.concat(b)
 end
+local ended = false
 emu.register_frame_done(function()
   local scene, tick = sp:read_u8(SCENE), sp:read_u32(LOGIC)
+  if ended then return end
+  if base and scene < 2 then
+    -- the play has ended (mame_to_replay.py stops there too): a log kept running past game over goes back to the
+    -- attract, whose demo counts the same ticks again and would overwrite the game's rows
+    ended = true
+    if pending then put(pending) end
+    pending = nil
+    return
+  end
   if not base then
     -- the replay starts at the first update that begins in Stage 1 (rpl.c game_start): the previous frame's state
     if prev_scene == 2 and scene == 2 and tick ~= prev_tick then

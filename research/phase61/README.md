@@ -14,7 +14,7 @@ what differs?
 With each run's `.inp` renamed to ibarao and played back on 0.289 with `-nodrc`, every run leaves its ibara log
 in Stage 1:
 
-| Run | Seed split (frame) | ibarao game over (frame) |
+| Run | Seed split (frame) | ibarao back to the attract (frame) |
 |---|---|---|
 | 1 | 3637 | 11681 |
 | 4 | 2418 | 8259 |
@@ -34,7 +34,8 @@ in Stage 1:
 | 22 | 4239 | 9371 |
 | 23 | 4013 | 7099 |
 
-After the split the inputs no longer fit the game, and the player dies to game over.
+After the split the inputs no longer fit the game, and the player dies to game over. The last column is where the
+continue screen has run out and the attract starts.
 
 ## Two differences explain all 17
 
@@ -88,3 +89,23 @@ Noir is Black Label's program (2006 table) and ignores bit 4.
   0x0C057B34.
 - `research/phase56/run_pipeline.py` plays a run on the set its log names.
 - `tools/mame_to_replay.py` makes an '05 replay (game_opts 31) from an ibarao log.
+
+## PS2 check: run 15 recorded on ibarao
+
+Run 15's inputs were played on ibarao (0.289, `-nodrc`, empty NVRAM) and recorded with tools/mame_record.lua: 3545
+updates from Stage 1 to the game over. The run went through research/phase56/run_pipeline.py: the MAME passes on
+ibarao, mame_to_replay.py (an ARCADE '05 replay, game_opts 31), a trace disc and PCSX2. The PS2 playback matches
+ibarao on every lockstep column (seed, scene, tick, position, score, enemies, bullets, types, rank, scroll) for all
+3545 updates, and ends OK. The pool fingerprints match too, except the items pool from update 827 on. That difference
+also shows in the ibara run-15 check (from 3086) and does not change play.
+
+The first try split at update 2223, and that exposed a bug. `grid_residue05` was `const`, and its initializer left
+`tag[15]` at 0, so the compiler folded the "filled" test to false. '05 then used ibara's cover-grid bits. At 2223
+enemy slot 17 (kind 12, handler 0x0C06FF30, PS2 0x0018D3B0) stood in row 15 of the cover grid. That cell is covered in
+ibarao's boot copy, so ibarao held its fire, and the PS2 fired and re-picked its target with a draw. The flag is now
+read as volatile.
+
+Two tool fixes came from this run, which ends in a game over:
+- mame_to_replay.py now finds the sides in play only up to the play's end. The attract demo after a game over puts
+  both players in play.
+- mame_rows.lua now stops at the play's end. The demo counts the same ticks again and overwrote the game's rows.

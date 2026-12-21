@@ -849,8 +849,10 @@ def main() -> int:
     play = next(k for k, r in enumerate(rows) if r["scene"] == 2)
     if a.side:
         side = a.side - 1
-    elif states is not None:  # the sides in play at any frame from Stage 1 on
-        seen = [any(st[p] & 0x80000000 for st in states[play:len(rows)]) for p in (0, 1)]
+    elif states is not None:  # the sides in play at any frame from Stage 1 on, to the play's end (a log kept
+        # running past game over goes back to the attract, whose demo puts both players in play; see build)
+        end = next((k for k in range(play, len(rows)) if rows[k]["scene"] < 2), len(rows))
+        seen = [any(st[p] & 0x80000000 for st in states[play:end]) for p in (0, 1)]
         side = 2 if all(seen) else int(seen[1] and not seen[0])
     elif p2start is not None:
         side = 2 if p1start[0] & p2start[0] & 0x80000000 else int(not p1start[0] & 0x80000000

@@ -368,7 +368,9 @@ u32 arcade05_active(void)
 /* the boot residue for '05 when the patcher filled it */
 const u8 *rng_arcade_boot05(void)
 {
-	return arcade05_active() && grid_residue05.tag[15] == 1 ? grid_residue05.bits : 0;
+	/* a volatile read: the patcher writes the flag after the build, and the compiler would fold the const
+	 * initializer's 0 */
+	return arcade05_active() && *(const volatile char *)&grid_residue05.tag[15] == 1 ? grid_residue05.bits : 0;
 }
 
 /* At each game's start: the two things ibarao plays differently from ibara (research/phase61). The shot volley table
