@@ -30,19 +30,20 @@
 -- fields). Its '# residue' line holds the same fields from Black Label's own slots (the same records and offsets; P2's
 -- position at its 0x2A0 stride), which a Noir replay carries (format 1008).
 local BL = emu.romname() == "ibarablk"
-assert(BL or emu.romname() == "ibara", "run the original Ibara arcade set (ibara) or Black Label (ibarablk)")
+assert(BL or emu.romname() == "ibara" or emu.romname() == "ibarao", "run the Ibara arcade set (ibara or ibarao) or Black Label (ibarablk)")
+local SH = emu.romname() == "ibarao" and 0x30 or 0 -- ibarao (2005): data from 0x0C160000 on lies 0x30 later (research/phase61)
 local sp = manager.machine.devices[":maincpu"].spaces["program"]
-local SEED, SCENE, LOGIC, RANK = 0x0C1F6178, 0x0C392B08, 0x0C21F880, 0x0C27DFF8
-local SCRIPT, CLOCK = 0x0C2859A0, 0x0C283CA4
-local P1, SCORE, LIVES = 0x0C283794, 0x270, 0x26C
-local ENEMIES, BULLETS = 0x0C26CD40, 0x0C27E0FC
-local SHOTSB, SHOTSC, ITEMS, EFFECTS, CAMERA, PSTRIDE = 0x0C21F8A0, 0x0C217A04, 0x0C38C064, 0x0C275E1C, 0x0C3929E0, 0x280
+local SEED, SCENE, LOGIC, RANK = (0x0C1F6178 + SH), (0x0C392B08 + SH), (0x0C21F880 + SH), (0x0C27DFF8 + SH)
+local SCRIPT, CLOCK = (0x0C2859A0 + SH), (0x0C283CA4 + SH)
+local P1, SCORE, LIVES = (0x0C283794 + SH), 0x270, 0x26C
+local ENEMIES, BULLETS = (0x0C26CD40 + SH), (0x0C27E0FC + SH)
+local SHOTSB, SHOTSC, ITEMS, EFFECTS, CAMERA, PSTRIDE = (0x0C21F8A0 + SH), (0x0C217A04 + SH), (0x0C38C064 + SH), (0x0C275E1C + SH), (0x0C3929E0 + SH), 0x280
 if BL then
-  SEED, SCENE, LOGIC, RANK = 0x0C207578, 0x0C3C4170, 0x0C2380B0, 0x0C297A3C
-  SCRIPT, CLOCK = 0x0C2ABAA4, 0x0C29D728
-  P1, SCORE, LIVES = 0x0C29D1D8, 0x290, 0x25A
-  ENEMIES, BULLETS = 0x0C286578, 0x0C297B40
-  SHOTSB, SHOTSC, ITEMS, EFFECTS, CAMERA, PSTRIDE = 0x0C2380D0, 0x0C229004, 0x0C3BC7CC, 0x0C28F65C, 0x0C3C4048, 0x2A0
+  SEED, SCENE, LOGIC, RANK = (0x0C207578 + SH), (0x0C3C4170 + SH), (0x0C2380B0 + SH), (0x0C297A3C + SH)
+  SCRIPT, CLOCK = (0x0C2ABAA4 + SH), (0x0C29D728 + SH)
+  P1, SCORE, LIVES = (0x0C29D1D8 + SH), 0x290, 0x25A
+  ENEMIES, BULLETS = (0x0C286578 + SH), (0x0C297B40 + SH)
+  SHOTSB, SHOTSC, ITEMS, EFFECTS, CAMERA, PSTRIDE = (0x0C2380D0 + SH), (0x0C229004 + SH), (0x0C3BC7CC + SH), (0x0C28F65C + SH), (0x0C3C4048 + SH), 0x2A0
 end
 local out = assert(io.open(assert(os.getenv("ROWS"), "set ROWS to the output file"), "w"))
 local pools_out = os.getenv("POOLS") and assert(io.open(os.getenv("POOLS"), "w"))
@@ -62,13 +63,13 @@ end
 -- tools/pool_state.py POOLS and FIELDS: base, stride, records, then the arcade offset | layout << 12 (0: the word;
 -- 1: bytes swapped against the PS2's; 2: halves swapped; 3: the first half's bytes swapped; the arcade side reads the word)
 local POOL_DEF = {
-  {"players", 0x0C283794, 0x280, 2, {0x008, 0x010, 0x014, 0x22C, 0x3260, 0x1264, 0x270}},
-  {"shotsb", 0x0C21F8A0, 0x34, 96, {0x000, 0x004, 0x008, 0x00C, 0x010, 0x014, 0x018, 0x01C, 0x020, 0x202C}},
-  {"enemies", 0x0C26CD40, 0xB4, 192, {0x004, 0x008, 0x024, 0x028, 0x1098, 0x109C}},
-  {"bullets", 0x0C27E0FC, 0x54, 256, {0x000, 0x004, 0x008, 0x010, 0x028, 0x02C, 0x030, 0x034}},
-  {"items", 0x0C38C064, 0x54, 320, {0x000, 0x004, 0x008, 0x00C, 0x028, 0x02C, 0x030, 0x034, 0x038, 0x03C, 0x040}},
-  {"effects", 0x0C275E1C, 0x38, 576, {0x000, 0x004, 0x008, 0x00C, 0x010, 0x014}},
-  {"shotsc", 0x0C217A04, 0x50, 256, {0x000}},
+  {"players", (0x0C283794 + SH), 0x280, 2, {0x008, 0x010, 0x014, 0x22C, 0x3260, 0x1264, 0x270}},
+  {"shotsb", (0x0C21F8A0 + SH), 0x34, 96, {0x000, 0x004, 0x008, 0x00C, 0x010, 0x014, 0x018, 0x01C, 0x020, 0x202C}},
+  {"enemies", (0x0C26CD40 + SH), 0xB4, 192, {0x004, 0x008, 0x024, 0x028, 0x1098, 0x109C}},
+  {"bullets", (0x0C27E0FC + SH), 0x54, 256, {0x000, 0x004, 0x008, 0x010, 0x028, 0x02C, 0x030, 0x034}},
+  {"items", (0x0C38C064 + SH), 0x54, 320, {0x000, 0x004, 0x008, 0x00C, 0x028, 0x02C, 0x030, 0x034, 0x038, 0x03C, 0x040}},
+  {"effects", (0x0C275E1C + SH), 0x38, 576, {0x000, 0x004, 0x008, 0x00C, 0x010, 0x014}},
+  {"shotsc", (0x0C217A04 + SH), 0x50, 256, {0x000}},
 }
 if BL then  -- Black Label's bases (research/noir); the player record is 0x2A0 bytes, its score at +0x290
   local bases = {P1, SHOTSB, ENEMIES, BULLETS, ITEMS, EFFECTS, SHOTSC}
@@ -168,7 +169,7 @@ emu.register_frame_done(function()
       out:write(string.format("# start refresh %d tick %d%s\n", refresh - 1, base, at_end and " rows at end" or ""))
       if p1_prev then out:write("# p1start ", p1_prev, "\n") end
       if p2_prev then out:write("# p2start ", p2_prev, "\n") end
-      if not BL then out:write(string.format("# rankstep %08x\n", sp:read_u32(0x0C393068))) end
+      if not BL then out:write(string.format("# rankstep %08x\n", sp:read_u32((0x0C393068 + SH)))) end
       if camera_prev then out:write(string.format("# camera0 %08x\n", camera_prev)) end
       if residue_prev then out:write("# residue ", residue_prev, "\n") end
       last = tick

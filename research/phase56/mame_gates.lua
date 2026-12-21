@@ -9,6 +9,8 @@ local sp = manager.machine.devices[":maincpu"].spaces["program"]
 local out = assert(io.open(assert(os.getenv("GATES"), "set GATES to the output file"), "w"))
 local blk = manager.machine.system.name == "ibarablk"
 local A = blk and {entry = "0c069510", exit = "0c069594", scene = 0x0C3C4170, tick = 0x0C2380B0, seed = 0x0C207578}
+  or manager.machine.system.name == "ibarao" and {entry = "0c057ab0", exit = "0c057b34", scene = 0x0C392B38,
+    tick = 0x0C21F8B0, seed = 0x0C1F61A8} -- ibarao: the check's code 0x60 later, its data 0x30 (research/phase61)
   or {entry = "0c057a50", exit = "0c057ad4", scene = 0x0C392B08, tick = 0x0C21F880, seed = 0x0C1F6178}
 dbg:command('bpset ' .. A.entry .. ',1,{printf "E %d",r4&ffff;g}')
 dbg:command('bpset ' .. A.exit .. ',1,{printf "X %d",r0;g}')

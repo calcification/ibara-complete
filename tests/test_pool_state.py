@@ -34,7 +34,7 @@ class PoolStateTables(unittest.TestCase):
     def test_mame_rows_table(self):
         src = (ROOT / "tools/mame_rows.lua").read_text()
         for name, _, _, base, stride, n in pool_state.POOLS:
-            m = re.search(r'\{"%s", 0x([0-9A-F]+), 0x([0-9A-F]+), (\d+), \{([^}]*)\}\}' % name, src)
+            m = re.search(r'\{"%s", \(?0x([0-9A-F]+)(?: \+ SH\))?, 0x([0-9A-F]+), (\d+), \{([^}]*)\}\}' % name, src)
             self.assertIsNotNone(m, name)
             self.assertEqual((int(m.group(1), 16), int(m.group(2), 16), int(m.group(3))), (base, stride, n), name)
             words = [int(x, 16) for x in re.findall(r"0x([0-9A-Fa-f]+)", m.group(4))]

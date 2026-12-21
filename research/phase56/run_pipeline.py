@@ -53,10 +53,17 @@ def is_noir(a) -> bool:
     return any(l.startswith("# set ibarablk") for l in a.run.read_text().splitlines()[:8])
 
 
+def system(a) -> str:
+    """The MAME set to play the run on: the one its log names (ibarao: the 2005 program, an ARCADE '05 replay)."""
+    if a.noir:
+        return "ibarablk"
+    return "ibarao" if any(l.startswith("# set ibarao") for l in a.run.read_text().splitlines()[:8]) else "ibara"
+
+
 def mame_base(a, nv):
     rom = a.bl_rom if a.noir else a.ibara_rom
     rompath = rom if rom.is_dir() else rom.parent
-    return [a.mame, "ibarablk" if a.noir else "ibara", "-rompath", rompath, "-nvram_directory", nv, "-cfg_directory", a.work / "cfg",
+    return [a.mame, system(a), "-rompath", rompath, "-nvram_directory", nv, "-cfg_directory", a.work / "cfg",
             "-input_directory", a.inp.parent, "-playback", a.inp.name, "-exit_after_playback", "-noreadconfig",
             "-noplugins", "-video", "none", "-sound", "none", "-nothrottle", "-skip_gameinfo", "-autoboot_delay", "0",
             "-snapshot_directory", a.work / "snap"] + (["-nodrc"] if a.nodrc else [])
@@ -77,7 +84,7 @@ def stage_arcade(a):
         nv0.mkdir()
         rom = a.bl_rom if a.noir else a.ibara_rom
         rompath = rom if rom.is_dir() else rom.parent
-        run([a.mame, "ibarablk" if a.noir else "ibara", "-rompath", rompath, "-nvram_directory", nv0, "-cfg_directory", w / "cfg", "-noreadconfig",
+        run([a.mame, system(a), "-rompath", rompath, "-nvram_directory", nv0, "-cfg_directory", w / "cfg", "-noreadconfig",
              "-noplugins", "-video", "none", "-sound", "none", "-nothrottle", "-skip_gameinfo", "-seconds_to_run", "60",
              "-snapshot_directory", w / "snap"], log=w / "nv0.log", cwd=w)  # -seconds_to_run saves a snapshot
     jobs = []

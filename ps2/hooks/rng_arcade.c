@@ -351,6 +351,37 @@ struct grid_slot {
 	u8 shotc4c[1024]; /* the 0x50 shots' +0x4C and +0x4E, a pod's second and third angles (big-endian halfwords; format 61) */
 };
 const struct grid_slot grid_residue __attribute__((aligned(16))) = {"IBARA-GRID-08", {0}, {0}, {0}, {0}, {0}, {0}, {0}, {0}};
+/* GAME LOGIC ARCADE '05: the same boot copy from ibarao_u4, the 2005 program (research/phase61). Its data lies 0x30
+ * later, so every slot holds the bytes 0x30 on in the other program. The patcher writes it after this tag from the
+ * user's ibarao_u4 (apply_kuro_patch.py GRID05_TAG) and sets tag[15] to 1; without it '05 uses grid_residue. */
+const struct grid_slot grid_residue05 __attribute__((aligned(16))) = {"IBARA-GRIDO-01", {0}, {0}, {0}, {0}, {0}, {0}, {0}, {0}};
+/* the cover cell's residue bits (cover_cell below), set at each game's start by rng_arcade_logic05 */
+const u8 *grid_bits = grid_residue.bits;
+
+/* ARCADE '05 as the current game uses it: GAME LOGIC ARCADE in Arcade mode with the replay header's bit 4 (Noir is
+ * Black Label's program, which has the 2006 table) */
+u32 arcade05_active(void)
+{
+	return !kuro_on && arcade_rules() && (rpl_game_opts() & 0x10u);
+}
+
+/* the boot residue for '05 when the patcher filled it */
+const u8 *rng_arcade_boot05(void)
+{
+	return arcade05_active() && grid_residue05.tag[15] == 1 ? grid_residue05.bits : 0;
+}
+
+/* At each game's start: the two things ibarao plays differently from ibara (research/phase61). The shot volley table
+ * (PS2 0x0013ACC0, arcade 0x0C0627D0 / ibarao 0x0C062830) gives ship types 5 and 6 at shot level 2 a list of 3 shots
+ * on ibara and 4 on ibarao: the count is the halfword at the entry (PS2 0x002128F0, arcade 0x0C16CB0A, ibarao
+ * 0x0C16CB3A), and the 4th record is the 24 bytes after the third, which the PS2 holds as the arcade does. And the
+ * cover grid's residue bits come from ibarao's copy. */
+void rng_arcade_logic05(void)
+{
+	const u8 *b = rng_arcade_boot05();
+	EE_RAM(u16, 0x002128F0u) = arcade05_active() ? 4u : 3u;
+	grid_bits = b ? b : grid_residue.bits;
+}
 _Static_assert(sizeof(struct grid_slot) - __builtin_offsetof(struct grid_slot, bullet51) == 2344u &&
 	       __builtin_offsetof(struct grid_slot, bullet51) == 16u + 256u, "rpl.c residue0, rpl_residue");
 /* rpl.c: the start residue from bullet51 on: an arcade replay's own (format 53: a coin after the attract demo), else
@@ -502,9 +533,10 @@ __asm__(
 	"	addiu	$14, $14, -10\n"      /* its row - 10 */
 	"	bltz	$14, 1f\n"
 	"	srl	$12, $12, 4\n"         /* grid * 128 + layer * 16 + column */
-	"	lui	$15, %hi(grid_residue + 16)\n"
+	"	lui	$15, %hi(grid_bits)\n"
+	"	lw	$15, %lo(grid_bits)($15)\n"
 	"	addu	$15, $15, $12\n"
-	"	lbu	$15, %lo(grid_residue + 16)($15)\n"
+	"	lbu	$15, 0($15)\n"
 	"	srlv	$15, $15, $14\n"
 	"	andi	$13, $15, 1\n"
 	"1:	jr	$31\n"

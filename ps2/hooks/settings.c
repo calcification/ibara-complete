@@ -27,7 +27,7 @@ u32 mc_loaded(void);
 void mc_tick(void);
 
 extern u32 opt_auto_bomb_bits, opt_health_bars;
-extern u32 opt_rng_arcade, opt_slowdown_arcade; /* game_options.c: OPTION > GAME SETTING */
+extern u32 opt_rng_arcade, opt_slowdown_arcade, opt_arcade05; /* game_options.c: OPTION > GAME SETTING */
 extern u32 vid_480i; /* video.c: SCREEN SETTING > VIDEO OUTPUT 480i (bit 22) */
 extern u32 opt_teresa_arcade; /* game_options.c: GAME SETTING > TERESA ROSE (bit 23) */
 void teresa_apply(void);
@@ -65,7 +65,7 @@ static u32 current_options(void)
 	       (u32)arr_stock << 9 | (u32)arr_bomb << 12 |
 	       (u32)arr_extend << 15 | (u32)arr_continue << 18 |
 	       opt_rng_arcade << 19 | opt_rng_arcade << 20 | opt_slowdown_arcade << 21 | /* bit 20 (RANK) follows GAME LOGIC */
-	       vid_480i << 22 | opt_teresa_arcade << 23;
+	       vid_480i << 22 | opt_teresa_arcade << 23 | (opt_rng_arcade & opt_arcade05) << 24; /* 24: ARCADE '05 */
 }
 
 static void apply_options(void)
@@ -77,7 +77,7 @@ static void apply_options(void)
 	}
 	const u32 stock = bits >> 9 & 7u;
 	const u32 bomb = bits >> 12 & 7u;
-	if (card_options.magic != OPTIONS_MAGIC || (bits >> 24) || stock > 5u || bomb > 5u)
+	if (card_options.magic != OPTIONS_MAGIC || (bits >> 25) || stock > 5u || bomb > 5u)
 		return;
 
 	opt_auto_bomb_bits = bits & 7u;
@@ -88,6 +88,7 @@ static void apply_options(void)
 	arr_extend = (u8)(bits >> 15 & 7u);
 	arr_continue = (u8)(bits >> 18 & 1u);
 	opt_rng_arcade = bits >> 19 & 1u;
+	opt_arcade05 = opt_rng_arcade & bits >> 24;
 	/* bit 20 was RANK, now part of GAME LOGIC (bit 19): ignored */
 	opt_slowdown_arcade = bits >> 21 & 1u;
 	vid_480i = bits >> 22 & 1u;

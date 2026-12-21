@@ -20,12 +20,13 @@
 -- The header lists MAME's version, the set, and every input port's value at the first frame (the DIP switches). Nothing
 -- is written into the game. Use fresh settings (an empty nvram and cfg folder, the default DIP switches) unless the
 -- run is meant to use others; the header records them either way.
-assert(emu.romname() == "ibara", "run the original Ibara arcade set (ibara)")
+assert(emu.romname() == "ibara" or emu.romname() == "ibarao", "run the Ibara arcade set (ibara, or ibarao: the 2005 program)")
+local SH = emu.romname() == "ibarao" and 0x30 or 0 -- ibarao (2005): data from 0x0C160000 on lies 0x30 later (research/phase61)
 local machine = manager.machine
 local sp = machine.devices[":maincpu"].spaces["program"]
 local ports = machine.ioport.ports
-local SEED, SCENE, TICK, RANK, FRAMES = 0x0C1F6178, 0x0C392B08, 0x0C21F880, 0x0C27DFF8, 0x0C286298
-local P1, STRIDE, SCORE, INPUT = 0x0C283794, 0x280, 0x270, 0x24C
+local SEED, SCENE, TICK, RANK, FRAMES = (0x0C1F6178 + SH), (0x0C392B08 + SH), (0x0C21F880 + SH), (0x0C27DFF8 + SH), (0x0C286298 + SH)
+local P1, STRIDE, SCORE, INPUT = (0x0C283794 + SH), 0x280, 0x270, 0x24C
 
 local path = os.getenv("IBARA_REC") or os.date("ibara_run_%Y%m%d_%H%M%S.txt")
 local out = assert(io.open(path, "w"))

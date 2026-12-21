@@ -42,7 +42,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from mc_read import Card, ecc  # noqa: E402
 from replay_check import MAGIC, adler  # noqa: E402
 
-FORMAT = 1029  # one sequence for both lines from here (research/phase56/MERGE_PREP.md); the header layout is format 61's
+FORMAT = 1030  # one sequence for both lines from here (research/phase56/MERGE_PREP.md); the header layout is format 61's
 FIELDS = 19
 CHECK_EVERY = 512
 # struct rpl_head offsets
@@ -758,7 +758,7 @@ def main() -> int:
     ap.add_argument("--ibara-rom", type=Path, help="the ibara set: the start state takes P2's position from the boot "
                     "copy (a run coined before the attract's first demo; format 43)")
     ap.add_argument("--game-opts", type=int, help="the replay's GAME SETTING bits (1 GAME LOGIC, 2 RANK, 4 SLOWDOWN "
-                    "ARCADE, 8 the arcade's load timing; default 15, Noir 13)")
+                    "ARCADE, 8 the arcade's load timing, 16 ARCADE '05; default 15, an ibarao run 31, Noir 13)")
     ap.add_argument("--side", type=int, choices=(1, 2, 3), help="the side the run was played on, 3 for both players "
                     "(default: from --players, else --arcade-start's start records, else 2 when only player 2 scored, "
                     "3 when both did)")
@@ -769,6 +769,11 @@ def main() -> int:
                     "DISABLE, 1 FREE); default BL's factory settings 3,1,2,1")
     a = ap.parse_args()
     noir = run_set(a.run) == "ibarablk"
+    ibarao = run_set(a.run) == "ibarao"  # the 2005 program: a GAME LOGIC ARCADE '05 replay (game_opts bit 4, format 1030)
+    if ibarao:
+        print("an ibarao run (the 2005 program): an ARCADE '05 replay")
+        if a.game_opts is None:
+            a.game_opts = 31
     if noir:
         print("a Black Label run (tools/mame_record_bl.lua): a Noir replay")
         if a.ibara_rom or a.textures:
@@ -799,9 +804,13 @@ def main() -> int:
     p2pos = None
     if a.ibara_rom:
         sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "patcher"))
-        from apply_kuro_patch import P2_POS_FLASH, read_ibara_program  # noqa: E402
-        prog = read_ibara_program(a.ibara_rom)
-        raw = bytes(prog[(P2_POS_FLASH + i) ^ 1] for i in range(8))  # ibara_u4 swaps each halfword's bytes
+        from apply_kuro_patch import (P2_POS_FLASH, IBARAO_SHIFT, read_ibara_program,  # noqa: E402
+                                      read_ibarao_program)
+        prog = read_ibarao_program(a.ibara_rom) if ibarao else read_ibara_program(a.ibara_rom)
+        if prog is None:
+            raise SystemExit("--ibara-rom: an ibarao run needs ibarao_u4 (ibarao.zip, or a merged ibara.zip)")
+        at = P2_POS_FLASH + (IBARAO_SHIFT if ibarao else 0)
+        raw = bytes(prog[(at + i) ^ 1] for i in range(8))  # ibara_u4 swaps each halfword's bytes
         p2pos = struct.unpack(">2I", raw)
     players = None
     if a.players_from:

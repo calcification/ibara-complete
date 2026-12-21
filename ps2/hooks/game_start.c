@@ -121,6 +121,10 @@ void game_start_reset(void)
 	clear_pool(PS2_SHOTS_BASE, PS2_SHOT_STRIDE, 256u, 1u);
 	clear_pool(PS2_BULLETS_BASE, PS2_BULLET_STRIDE, PS2_BULLET_COUNT, 1u);
 #ifndef REPLAY_BUILD
+	{ /* ARCADE '05 (ibarao) or '06: the shot volley table's count and the cover grid's boot residue, every game */
+		void rng_arcade_logic05(void);
+		rng_arcade_logic05();
+	}
 	{ /* RNG ARCADE: the arcade clears no bullet, and its emitter counters (+0x51) hold its boot copy */
 		u32 rpl_game_opts(void);
 		void rng_arcade_bullet_residue(void);

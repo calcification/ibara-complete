@@ -1,4 +1,5 @@
-/* OPTION > GAME SETTING: GAME LOGIC, SLOWDOWN and TERESA ROSE, each PS2 (default) or ARCADE, for every mode.
+/* OPTION > GAME SETTING: GAME LOGIC (PS2, ARCADE '05 or ARCADE '06), SLOWDOWN and TERESA ROSE (PS2 or ARCADE), for
+ * every mode; PS2 is the default.
  *
  * The OPTION screen (frontend state 13, 0x001CD188) lists SCREEN SETTING, SOUND SETTING, LOAD/SAVE and EXIT from the
  * label table 0x002A9070 and the help table 0x002A9440; neither has a spare slot, so both move here with GAME SETTING
@@ -13,7 +14,10 @@
  *
  * Effects: GAME LOGIC ARCADE plays ARCADE MODE by the original arcade's game rules: its seed and draws
  * (game_start.c game_seed_reset, rng_arcade.c) and its rank (rank_arcade.c), which were two options (RNG and RANK)
- * before; arcade rules with the port's rank, or the reverse, match neither machine. SLOWDOWN ARCADE holds updates in
+ * before; arcade rules with the port's rank, or the reverse, match neither machine. There are two arcade programs:
+ * '06 is MAME's ibara ("06. 3. 7 ver.", the 2006 update, what ARCADE was before format 1030) and '05 is ibarao, the
+ * original 2005 program (research/phase61). They play alike but for two things: the slot bytes their boot copy
+ * leaves (rng_arcade.c grid_residue05, from the user's ibarao_u4) and one shot pattern (rpl.c arcade05_apply). SLOWDOWN ARCADE holds updates in
  * every mode where the original arcade's CPU would run late (arcade_slowdown.c). Replays record both (rpl.c, format 12:
  * the rank bit is GAME LOGIC's) and reach the game through rpl_game_opts (a playback follows its recording, so an
  * older one with RNG and RANK apart still plays as recorded). TERESA ROSE ARCADE shows the Stage 6 boss's defeat
@@ -47,6 +51,7 @@
 #define EXIT_LABEL  ((const char *)0x00301C50u)
 
 u32 opt_rng_arcade, opt_slowdown_arcade; /* GAME LOGIC, SLOWDOWN: 0 PS2 (default), 1 ARCADE; settings.c bits 19, 21 */
+u32 opt_arcade05; /* with opt_rng_arcade: 1 ARCADE '05 (ibarao), 0 ARCADE '06 (ibara); settings.c bit 24 */
 u32 opt_teresa_arcade; /* TERESA ROSE: 0 PS2 (default), 1 ARCADE; settings.c bit 23 */
 u8 gs_open; /* GAME SETTING is open (read by gs_state_entry) */
 
@@ -105,6 +110,7 @@ const char *const opt_help[10] = {
 #define GS_ROWS 3u /* settings; EXIT is row GS_ROWS */
 static const char *const gs_labels[GS_ROWS + 1u] = {"GAME LOGIC", "SLOWDOWN", "TERESA ROSE", EXIT_LABEL};
 static const char *const gs_values[2] = {"PS2", "ARCADE"};
+static const char *const gs_logic[3] = {"PS2", "ARCADE '05", "ARCADE '06"};
 static const char gs_rng[] = "\x83\x51\x81\x5B\x83\x80\x83\x8D\x83\x57\x83\x62\x83\x4E\x82\xCC\x93\xAE\x8D\xEC\x82\xF0"; /* ゲームロジックの動作を */
 static const char gs_slow[] = "\x8F\x88\x97\x9D\x97\x8E\x82\xBF\x82\xCC\x93\xAE\x8D\xEC\x82\xF0"; /* 処理落ちの動作を */
 static const char gs_teresa[] = "\x83\x65\x83\x8C\x83\x54\x81\x45\x83\x8D\x81\x5B\x83\x59\x82\xCC\x8A\x47\x82\xF0"; /* テレサ・ローズの絵を */
@@ -113,8 +119,29 @@ static const char *const gs_help[(GS_ROWS + 1u) * 2u] = {gs_rng, SET_FOR, gs_slo
 
 static u32 *gs_setting(u32 row)
 {
-	return row == 0u ? &opt_rng_arcade : row == 1u ? &opt_slowdown_arcade : &opt_teresa_arcade;
+	return row == 1u ? &opt_slowdown_arcade : &opt_teresa_arcade;
 }
+
+/* a row's value: GAME LOGIC 0 PS2, 1 ARCADE '05, 2 ARCADE '06; the others 0 PS2, 1 ARCADE */
+static u32 gs_get(u32 row)
+{
+	if (row == 0u)
+		return opt_rng_arcade ? (opt_arcade05 ? 1u : 2u) : 0u;
+	return *gs_setting(row) & 1u;
+}
+
+static void gs_set(u32 row, u32 v)
+{
+	if (row == 0u) {
+		opt_rng_arcade = v != 0u;
+		opt_arcade05 = v == 1u;
+	} else
+		*gs_setting(row) = v;
+}
+
+static u32 gs_count(u32 row) { return row == 0u ? 3u : 2u; }
+
+static const char *gs_value_text(u32 row, u32 v) { return row == 0u ? gs_logic[v] : gs_values[v]; }
 
 /* OPTION row 3 confirmed (opt_accept_entry): open GAME SETTING as SCREEN SETTING's state does (0x001CD398) */
 void gs_enter(void)
@@ -139,16 +166,20 @@ void gs_frame(u32 pressed, u32 repeat)
 {
 	const s32 edit = EE_RAM(s32, EDIT_ROW);
 	u32 row = EE_RAM(u32, CURSOR), i;
-	if (edit >= 0) { /* the drop-down: PS2 / ARCADE */
+	if (edit >= 0) { /* the drop-down: PS2 / ARCADE, or PS2 / ARCADE '05 / ARCADE '06 */
+		const u32 n = gs_count((u32)edit);
 		u32 v = EE_RAM(u32, EDIT_VALUE);
+		if (repeat & 1u)
+			v = v ? v - 1u : n - 1u;
+		else if (repeat & 2u)
+			v = v + 1u < n ? v + 1u : 0u;
 		if (repeat & 3u) {
-			EE_RAM(u32, EDIT_VALUE) = v ^ 1u; /* two values: up and down both move to the other one */
+			EE_RAM(u32, EDIT_VALUE) = v;
 			GAME_SOUND(99, 28);
 		}
 		if (pressed & 0x10u) {
-			u32 *s = gs_setting((u32)edit);
-			if (*s != EE_RAM(u32, EDIT_VALUE)) {
-				*s = EE_RAM(u32, EDIT_VALUE);
+			if (gs_get((u32)edit) != EE_RAM(u32, EDIT_VALUE)) {
+				gs_set((u32)edit, EE_RAM(u32, EDIT_VALUE));
 				teresa_apply();
 				settings_changed();
 			}
@@ -170,8 +201,8 @@ void gs_frame(u32 pressed, u32 repeat)
 		if ((pressed & 0x10u) && row < GS_ROWS) {
 			EE_RAM(u32, EDIT_ROW) = row;
 			EE_RAM(u32, EDIT_ID) = row + 1u;
-			EE_RAM(u32, EDIT_LINES) = 1u;
-			EE_RAM(u32, EDIT_VALUE) = *gs_setting(row);
+			EE_RAM(u32, EDIT_LINES) = gs_count(row) - 1u;
+			EE_RAM(u32, EDIT_VALUE) = gs_get(row);
 			GAME_SOUND(95, 36);
 		} else if (pressed & 0x30u) { /* EXIT or cancel: back to OPTION on this row */
 			gs_open = 0;
@@ -188,9 +219,11 @@ void gs_frame(u32 pressed, u32 repeat)
 		const u32 open = EE_RAM(u32, EDIT_OPEN), id = EE_RAM(u32, EDIT_ID);
 		s32 shift = 0;
 		if (now >= 0) {
-			const u32 n = open < 1u ? open + 1u : 2u;
+			const u32 c = gs_count((u32)now);
+			const u32 n = open + 1u < c ? open + 1u : c;
 			for (i = 0; i < n; i++)
-				TEXT(gs_values[i], 31 - (s32)i - 2 * now, 16u, i == EE_RAM(u32, EDIT_VALUE) ? SELECTED : NORMAL);
+				TEXT(gs_value_text((u32)now, i), 31 - (s32)i - 2 * now, 16u,
+				     i == EE_RAM(u32, EDIT_VALUE) ? SELECTED : NORMAL);
 		}
 		TITLE(game_setting);
 		for (i = 0; i <= GS_ROWS; i++) {
@@ -203,7 +236,7 @@ void gs_frame(u32 pressed, u32 repeat)
 			}
 			TEXT(gs_labels[i], 31 - 2 * (s32)i - shift, 2u, colour);
 			if (i < GS_ROWS && (s32)i != now)
-				TEXT(gs_values[*gs_setting(i) & 1u], 31 - 2 * (s32)i - shift, 16u, colour);
+				TEXT(gs_value_text(i, gs_get(i)), 31 - 2 * (s32)i - shift, 16u, colour);
 		}
 		HELP(gs_help[row * 2u], 4u);
 		HELP(gs_help[row * 2u + 1u], 2u);

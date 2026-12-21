@@ -8,6 +8,10 @@ ARCADE MODE's arcade parity (OPTION > GAME SETTING > GAME LOGIC ARCADE) reads fa
 not carry, and every file of the set is checked.
 --rom FILE: either set; which one is told from its contents (the .bat passes every dropped .zip this way).
 
+--ibarao-rom (optional): MAME's ibarao.zip, the 2005 program (ibarao_u4), for GAME LOGIC ARCADE '05. Not needed when
+ibara.zip holds it (a merged set) or ibarao.zip lies next to ibara.zip. Without it ARCADE '05 starts each game with
+ibara's boot residue.
+
 --bl-rom: your own complete Ibara Kuro Black Label arcade ROM set (MAME's ibarablk.zip, or the folder holding its
 ROMs). NOIR MODE, the Black Label mode, is built only with it: its ship select, RANK bar and select theme come from
 those ROMs, and every file of the set is checked. Without it the new ISO has Arcade and Arrange with this project's
@@ -191,6 +195,7 @@ def check_bl_set(path):
 
 # MAME's ibara set (the original Ibara, 2005/03/22 master): every file must be present and intact.
 IBARA_U4_SIZE, IBARA_U4_CRC = 0x200000, 0xD5FB6657
+IBARAO_U4_CRC = 0x8E6C155D  # MAME ibarao: the 2005 program (GAME LOGIC ARCADE '05, research/phase61)
 IBARA_SET = (("ibara_u4", IBARA_U4_SIZE, IBARA_U4_CRC),  # program
              ("u2", 0x8400000, 0x55840976),               # graphics (NAND)
              ("u23", 0x400000, 0xEE5E585D),               # sound
@@ -218,6 +223,10 @@ SHOTB_FLASH, SHOTB_STRIDE, SHOTB_COUNT = 0x01F8A0, 0x34, 96
 ENEMY_FLASH, ENEMY_STRIDE, ENEMY_COUNT, ENEMY_BOOT_USED = 0x06CD40, 0xB4, 192, 4
 P2_POS_FLASH = 0x083794 + 0x280 + 0x10
 SHOTC_FLASH, SHOTC_STRIDE, SHOTC_COUNT = 0x017A04, 0x50, 256
+# ARCADE '05: the same bytes from ibarao_u4, whose data lies 0x30 later (every slot 0x30 on), after GRID05_TAG; the
+# patcher sets the tag's last byte to 1 when it writes them (ps2/hooks/rng_arcade.c grid_residue05)
+GRID05_TAG = b"IBARA-GRIDO-01\0\0"
+IBARAO_SHIFT = 0x30
 GRID_SIZE = 512 + SHOTB_COUNT + ENEMY_COUNT + 8 + 4 * ENEMY_COUNT + 4 * SHOTC_COUNT
 
 
@@ -268,35 +277,72 @@ def read_ibara_program(path):
     return _rom_file(path, IBARA_U4_SIZE, IBARA_U4_CRC)
 
 
-def grid_residue(program):
+def read_ibarao_program(*paths):
+    """ibarao_u4 from the first of the given sets (or folders) that holds it, else from an ibarao.zip next to one of
+    them; None when none has it."""
+    tries = []
+    for path in paths:
+        if path:
+            path = Path(path)
+            tries += [path, (path if path.is_dir() else path.parent) / "ibarao.zip"]
+    for path in tries:
+        if path.exists() and (IBARA_U4_SIZE, IBARAO_U4_CRC) in _rom_files(path, {IBARA_U4_SIZE}):
+            return _rom_file(path, IBARA_U4_SIZE, IBARAO_U4_CRC)
+    return None
+
+
+def inject_grid05(iso, at, program05):
+    """ARCADE '05's residue from ibarao_u4 after GRID05_TAG, and the tag's last byte set to 1."""
+    with open(iso, "r+b") as f:
+        f.seek(at + len(GRID05_TAG) - 1)
+        f.write(b"\x01" + grid_residue(program05, IBARAO_SHIFT))
+
+
+def find_tag(iso, tag):
+    """The offset of tag in the image file, or None."""
+    at, pos = None, 0
+    with open(iso, "rb") as f:
+        while at is None:
+            chunk = f.read(1 << 26)
+            if not chunk:
+                break
+            k = chunk.find(tag)
+            if k >= 0:
+                at = pos + k
+            pos += len(chunk) - 16
+            f.seek(pos)
+    return at
+
+
+def grid_residue(program, shift=0):
     """GRID_TAG's GRID_SIZE bytes from ibara_u4: the 256-byte nonzero mask of the two grids' rows 10-15, the 256
     bullets' +0x51, the 96 list-B shots' +0x30, the 192 enemies' +0x98, P2's position, the enemies' +0x86 and their +0x8A, the 0x50 shots' +0x4C and +0x4E (ibara_u4 swaps the bytes of each
-    halfword)."""
+    halfword). shift: IBARAO_SHIFT for ibarao_u4."""
     out = bytearray(GRID_SIZE)
     for g, base in enumerate(GRID_FLASH):
         for lc in range(128):
             for r in range(6):
-                a = base + 4 * (lc * 16 + 10 + r)
+                a = base + shift + 4 * (lc * 16 + 10 + r)
                 if any(program[a:a + 4]):
                     out[g * 128 + lc] |= 1 << r
     for i in range(256):
-        out[256 + i] = program[(BULLET_FLASH + i * BULLET_STRIDE + 0x51) ^ 1]
+        out[256 + i] = program[(BULLET_FLASH + shift + i * BULLET_STRIDE + 0x51) ^ 1]
     for i in range(SHOTB_COUNT):
-        out[512 + i] = program[(SHOTB_FLASH + i * SHOTB_STRIDE + 0x30) ^ 1]
+        out[512 + i] = program[(SHOTB_FLASH + shift + i * SHOTB_STRIDE + 0x30) ^ 1]
     k = 512 + SHOTB_COUNT
     for i in range(ENEMY_BOOT_USED, ENEMY_COUNT):
-        out[k + i] = program[(ENEMY_FLASH + i * ENEMY_STRIDE + 0x98) ^ 1]
+        out[k + i] = program[(ENEMY_FLASH + shift + i * ENEMY_STRIDE + 0x98) ^ 1]
     for i in range(8):
-        out[k + ENEMY_COUNT + i] = program[(P2_POS_FLASH + i) ^ 1]
+        out[k + ENEMY_COUNT + i] = program[(P2_POS_FLASH + shift + i) ^ 1]
     k += ENEMY_COUNT + 8
     for i in range(ENEMY_BOOT_USED, ENEMY_COUNT):
         for b in range(2):
-            out[k + 2 * i + b] = program[(ENEMY_FLASH + i * ENEMY_STRIDE + 0x86 + b) ^ 1]
-            out[k + 2 * ENEMY_COUNT + 2 * i + b] = program[(ENEMY_FLASH + i * ENEMY_STRIDE + 0x8A + b) ^ 1]
+            out[k + 2 * i + b] = program[(ENEMY_FLASH + shift + i * ENEMY_STRIDE + 0x86 + b) ^ 1]
+            out[k + 2 * ENEMY_COUNT + 2 * i + b] = program[(ENEMY_FLASH + shift + i * ENEMY_STRIDE + 0x8A + b) ^ 1]
     k += 4 * ENEMY_COUNT
     for i in range(SHOTC_COUNT):
         for b in range(4):
-            out[k + 4 * i + b] = program[(SHOTC_FLASH + i * SHOTC_STRIDE + 0x4C + b) ^ 1]
+            out[k + 4 * i + b] = program[(SHOTC_FLASH + shift + i * SHOTC_STRIDE + 0x4C + b) ^ 1]
     return bytes(out)
 
 
@@ -311,6 +357,8 @@ def rom_kind(path):
     found = _rom_files(path, {IBARA_U4_SIZE})
     if (IBARA_U4_SIZE, IBARA_U4_CRC) in found:
         return "ibara"
+    if (IBARA_U4_SIZE, IBARAO_U4_CRC) in found:
+        return "ibarao"
     if (BL_SET[0][1], BL_SET[0][2]) in found:
         return "blk"
     return None
@@ -376,11 +424,11 @@ def digest(path, algo, label):
 
 
 def main(argv):
-    rom = ibara = None
+    rom = ibara = ibarao = None
     rest = []
     k = 0
     while k < len(argv):
-        if argv[k] in ("--bl-rom", "--ibara-rom", "--rom"):
+        if argv[k] in ("--bl-rom", "--ibara-rom", "--ibarao-rom", "--rom"):
             if k + 1 >= len(argv):
                 print(__doc__)
                 return 2
@@ -390,9 +438,11 @@ def main(argv):
                 if kind is None:
                     raise SystemExit(f"{value}: neither the Ibara (ibara.zip) nor the Black Label (ibarablk.zip) "
                                      "arcade ROM set")
-                flag = "--ibara-rom" if kind == "ibara" else "--bl-rom"
+                flag = {"ibara": "--ibara-rom", "ibarao": "--ibarao-rom"}.get(kind, "--bl-rom")
             if flag == "--ibara-rom":
                 ibara = value
+            elif flag == "--ibarao-rom":
+                ibarao = value
             else:
                 rom = value
             k += 2
@@ -407,6 +457,9 @@ def main(argv):
         raise SystemExit("Needs your own Ibara arcade ROM set: add --ibara-rom ibara.zip (MAME's ibara set). "
                          "ARCADE MODE's arcade parity reads it.")
     program = read_ibara_program(ibara)  # stops unless the whole ibara set is there
+    program05 = read_ibarao_program(ibarao, ibara)
+    if ibarao and program05 is None:
+        raise SystemExit(f"{ibarao}: no ibarao_u4 (CRC {IBARAO_U4_CRC:08x}) in it")
     source = Path(argv[0])
     output = Path(argv[1])
     patch = Path(argv[2]) if len(argv) == 3 else HERE / ("ibara_kuro.patch" if rom else "ibara_base.patch")
@@ -423,7 +476,7 @@ def main(argv):
         raise SystemExit("This is not the retail Japanese 'Ibara (Japan).iso' (SLPM-66301, MD5 " + src_md5 + ").")
     print("2/3 writing the new ISO ...")
     shutil.copyfile(source, output)
-    art_at = sel_at = mus_at = grid_at = title_at = rank_at = hud_at = teresa_at = None
+    art_at = sel_at = mus_at = grid_at = grid05_at = title_at = rank_at = hud_at = teresa_at = None
     other_grid = False
     with source.open("rb") as src, output.open("r+b") as out:
         out.truncate(dst_size)
@@ -460,6 +513,9 @@ def main(argv):
             k = buf.find(teresa_art.TERESA_TAG)
             if k >= 0:
                 teresa_at = at + k
+            k = buf.find(GRID05_TAG)
+            if k >= 0:
+                grid05_at = at + k
             k = buf.find(GRID_TAG)
             if k >= 0:
                 grid_at = at + k
@@ -477,6 +533,12 @@ def main(argv):
         raise SystemExit("This patch has no place for the arcade's cover grid; the output was deleted.")
     inject_grid(output, grid_at, grid_residue(program))
     print("Arcade parity data read from your Ibara ROM set.")
+    if grid05_at is not None and program05 is not None:
+        inject_grid05(output, grid05_at, program05)
+        print("GAME LOGIC ARCADE '05 data read from your ibarao program ROM.")
+    elif grid05_at is not None:
+        print("Note: no ibarao program ROM (ibarao.zip); GAME LOGIC ARCADE '05 starts each game with ibara's boot "
+              "residue. Add --ibarao-rom ibarao.zip for the 2005 board's.")
     if art and art_at is not None:
         inject_bl_art(output, art_at, art)
         print("Black Label RANK bar artwork copied from your ROM.")

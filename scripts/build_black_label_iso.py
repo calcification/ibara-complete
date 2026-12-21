@@ -139,6 +139,11 @@ def main(argv=None) -> int:
             raise ValueError("cover-grid slot not found in the built disc")
         kp.inject_grid(args.output, at, mask)
         print(f"Arcade cover-grid residue written from {args.ibara_rom}")
+        program05 = kp.read_ibarao_program(args.ibara_rom)
+        at05 = kp.find_tag(args.output, kp.GRID05_TAG)
+        if program05 is not None and at05 is not None:
+            kp.inject_grid05(args.output, at05, program05)
+            print(f"ARCADE '05 residue written from the ibarao program beside {args.ibara_rom}")
         at, pos = None, 0
         with args.output.open("rb") as f:
             while at is None:

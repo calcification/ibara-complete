@@ -12,6 +12,11 @@ this project has done so far. Your ISO is only read; no game data is in this fol
   `python3 apply_kuro_patch.py "Ibara (Japan).iso" "Ibara KURO.iso" --ibara-rom ibara.zip --bl-rom ibarablk.zip`
   (`--rom FILE` takes either set and tells which it is from its contents.)
 
+**`--ibarao-rom` (optional):** MAME's `ibarao.zip` (`ibarao_u4`, CRC `8e6c155d`, the 2005 program) for GAME LOGIC
+ARCADE '05. It is found without the flag when `ibara.zip` holds it (a merged set), when `ibarao.zip` lies next to
+`ibara.zip`, or when it is dropped on the .bat. Without it ARCADE '05 starts each game from ibara's boot leftovers
+(research/phase61).
+
 **`--ibara-rom` (required):** your own complete original Ibara arcade ROM set (MAME's `ibara.zip`, or the folder
 holding its ROMs). ARCADE MODE's arcade parity (OPTION → GAME SETTING → GAME LOGIC ARCADE) reads facts from the arcade's
 program that the patch does not carry; today, which cells of the arcade's background cover grid hold leftover program
@@ -55,7 +60,8 @@ deleted if it doesn't match. Keep it to yourself: it contains the game.
   SCREEN SETTING → VIDEO OUTPUT (temporary, for recording) picks 240p (the above, default) or 480i: the retail
   game's output in every orientation (interlaced Tate, the retail picture size and texture filtering). The choice is
   saved with the added settings, which load at Mode Select: the boot screens before it keep filtering off.
-* **OPTION → GAME SETTING:** GAME LOGIC and SLOWDOWN, each PS2 (default) or ARCADE, saved with the other settings and recorded in
+* **OPTION → GAME SETTING:** GAME LOGIC (PS2, ARCADE '05 or ARCADE '06; '05 is the 2005 program `ibarao`, '06 the
+  2006 update `ibara`; research/phase61) and SLOWDOWN (PS2 or ARCADE), PS2 by default, saved with the other settings and recorded in
   replays. GAME LOGIC ARCADE (called RNG ARCADE in the code) starts each game from the arcade's random seed (the original Ibara's in Arcade and Arrange,
   Black Label's in Noir), so the same play gives the same random choices. In ARCADE MODE it also draws every random number
   during the stages from that one seed, as the arcade does (the PS2 port used a second generator for some), follows the
