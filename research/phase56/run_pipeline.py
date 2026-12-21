@@ -5,8 +5,9 @@
         --mame MAME --ibara-rom DIR_OR_ZIP --bl-rom IBARABLK.zip --iso "Ibara (Japan).iso" --template N1.card \\
         [--frames0 N] [--stage arcade,card,disc,ps2,compare] [--pools-dump "n0 n1, n2 n3"]
 
-RUN.txt is tools/mame_record.lua's log, RUN.inp the same run's MAME input file. Each stage writes into WORK and is
-skipped when its outputs are already there (delete them to redo a stage):
+RUN.txt is tools/mame_record.lua's log, RUN.inp the same run's MAME input file. RUN.inp's header names the set it
+was recorded on (ibarao: an ARCADE '05 replay, ibara: ARCADE '06); the log must come from the same set. Each stage
+writes into WORK and is skipped when its outputs are already there (delete them to redo a stage):
 
   arcade   four MAME playbacks of RUN.inp, in parallel (only those whose output is missing): tools/mame_rows.lua
            with ROWS_AT_END=1 (arc_rows.txt, arc_pools.txt, sampled as the PS2's rows; with --pools-dump also
@@ -39,6 +40,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 PY = sys.executable
+sys.path.insert(0, str(ROOT / "tools"))
+from mame_to_replay import inp_set  # noqa: E402
 
 
 def run(cmd, log=None, env=None, cwd=None):
@@ -120,7 +123,7 @@ def stage_card(a):
     if out.exists():
         print("card: done already")
         return
-    cmd = [PY, ROOT / "tools/mame_to_replay.py", a.run, a.template, out]
+    cmd = [PY, ROOT / "tools/mame_to_replay.py", a.run, a.template, out, "--inp", a.inp]
     cmd += ["--gates", a.work / "gates.txt"]
     if not a.noir:  # Black Label: no texture or residue data yet (research/noir)
         cmd += ["--textures", a.work / "textures.txt", "--ibara-rom", a.ibara_rom]
@@ -228,6 +231,11 @@ def main():
     a.work = a.work.resolve()
     a.work.mkdir(parents=True, exist_ok=True)
     a.inp = a.inp.resolve()
+    rec = inp_set(a.inp)  # the set the .inp was recorded on decides '05 or '06; the log must come from the same set
+    if rec != system(a):
+        raise SystemExit(f"{a.inp.name} was recorded on {rec}, but the log was made on {system(a)}: record the log "
+                         f"again on {rec} (tools/mame_record.lua)")
+    print(f"recorded on {rec}: " + {"ibarao": "ARCADE '05", "ibara": "ARCADE '06", "ibarablk": "Noir"}.get(rec, rec))
     for s in a.stage.split(","):
         need = {"arcade": ["mame"] + (["bl_rom"] if a.noir else []), "card": ["template"],
                 "disc": ["bl_rom", "iso"]}.get(s, [])

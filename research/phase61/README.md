@@ -89,6 +89,10 @@ Noir is Black Label's program (2006 table) and ignores bit 4.
   0x0C057B34.
 - `research/phase56/run_pipeline.py` plays a run on the set its log names.
 - `tools/mame_to_replay.py` makes an '05 replay (game_opts 31) from an ibarao log.
+- The set a run was recorded on decides '05 or '06. A MAME `.inp` names its set in its header (bytes 0x14-0x1F).
+  run_pipeline.py reads it, stops if the log was made on another set, and passes `--inp` to mame_to_replay.py. The
+  converter makes an ibarao run an ARCADE '05 replay and an ibara run an ARCADE '06 one. It refuses a `--game-opts`
+  that says otherwise.
 
 ## PS2 check: run 15 recorded on ibarao
 

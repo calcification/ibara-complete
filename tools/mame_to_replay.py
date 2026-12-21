@@ -89,6 +89,24 @@ def run_set(path: Path) -> str:
     return "ibara"
 
 
+def inp_set(path: Path) -> str:
+    """The set a MAME input file was recorded on: the system name in its header (bytes 0x14-0x1F after "MAMEINP")."""
+    head = path.read_bytes()[:0x20]
+    if head[:8] != b"MAMEINP\0":
+        raise SystemExit(f"{path}: not a MAME input file")
+    return head[0x14:0x20].split(b"\0")[0].decode("ascii", "replace")
+
+
+def check_sets(run: Path, inp: Path | None) -> str:
+    """The run's set, from its log; with the .inp, the two must agree: ibarao is ARCADE '05, ibara ARCADE '06, and a
+    run played back on the other set is a different game (research/phase61)."""
+    log = run_set(run)
+    if inp is not None and inp_set(inp) != log:
+        raise SystemExit(f"{inp} was recorded on {inp_set(inp)}, but {run} was logged on {log}: record the log again "
+                         f"on {inp_set(inp)}")
+    return log
+
+
 def read_run(path: Path):
     rows = []
     for line in path.read_text().splitlines():
@@ -783,13 +801,21 @@ def main() -> int:
     ap.add_argument("--bl-settings", default="3,1,2,1", help="a Black Label run's test-menu settings: difficulty "
                     "(0-7, 0C234C04), extend code (0-18, 0C234BA8), player count - 1 (0-5, 0C239483), continue (0 "
                     "DISABLE, 1 FREE); default BL's factory settings 3,1,2,1")
+    ap.add_argument("--inp", type=Path, help="the run's MAME input file: its header names the set it was recorded "
+                    "on, which must be the log's")
     a = ap.parse_args()
-    noir = run_set(a.run) == "ibarablk"
-    ibarao = run_set(a.run) == "ibarao"  # the 2005 program: a GAME LOGIC ARCADE '05 replay (game_opts bit 4, format 1030)
+    rset = check_sets(a.run, a.inp)
+    noir = rset == "ibarablk"
+    ibarao = rset == "ibarao"  # the 2005 program: a GAME LOGIC ARCADE '05 replay (game_opts bit 4, format 1030)
     if ibarao:
         print("an ibarao run (the 2005 program): an ARCADE '05 replay")
         if a.game_opts is None:
             a.game_opts = 31
+    elif not noir:
+        print("an ibara run (the 2006 program): an ARCADE '06 replay")
+    if not noir and a.game_opts is not None and bool(a.game_opts & 16) != ibarao:
+        raise SystemExit(f"--game-opts {a.game_opts}: bit 16 (ARCADE '05) must be {'set' if ibarao else 'clear'} "
+                         f"for an {rset} run")
     if noir:
         print("a Black Label run (tools/mame_record_bl.lua): a Noir replay")
         if a.ibara_rom or a.textures:
