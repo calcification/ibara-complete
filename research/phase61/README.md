@@ -109,3 +109,35 @@ Two tool fixes came from this run, which ends in a game over:
 - mame_to_replay.py now finds the sides in play only up to the play's end. The attract demo after a game over puts
   both players in play.
 - mame_rows.lua now stops at the play's end. The demo counts the same ticks again and overwrote the game's rows.
+
+## PS2 check: all 17 runs
+
+Every run was played on ibarao (0.289, `-nodrc`, empty NVRAM), converted to an ARCADE '05 replay and played in PCSX2
+on one trace disc. Each one matches ibarao on all 11 lockstep columns to its game over and ends OK. Every run ends in
+Stage 1. The items pool differs in places; the ibara checks show the same harmless difference.
+
+| Run | Updates | Score | Note |
+|---|---|---|---|
+| 1 | 2123 | 21020 | the first game only; later inputs start new credits from frame 17,434 |
+| 4 | 5225 | 99110 | |
+| 5 | 4792 | 140480 | |
+| 6 | 5687 | 166410 | the name entry (most likely) follows the game over |
+| 7 | 3784 | 76080 | |
+| 11 | 5183 | 93970 | EXTENDED |
+| 12 | 3782 | 52830 | |
+| 13 | 4691 | 75360 | |
+| 15 | 3545 | 50070 | |
+| 16 | 5998 | 129670 | |
+| 17 | 4342 | 74020 | |
+| 18 | 5911 | 121240 | |
+| 19 | 3781 | 44590 | |
+| 20 | 5618 | 106230 | |
+| 21 | 5336 | 101540 | |
+| 22 | 5250 | 89700 | |
+| 23 | 3204 | 55800 | |
+
+Run 6 is the only score in the set high enough for the ranking. After its game over, ibarao holds the stage tick at
+6,007 for 1,603 frames. It then sets the tick to 1,200 and counts it down in scene 2 until the attract starts. That
+countdown is most likely the name entry's timer (not checked on screen). It is not play, so the PS2 replay ends at the
+game over before it. mame_to_replay.py now ends the play where a held screen gives way to a lower tick
+(`entry_start`). The first conversion counted 76 more updates, and that replay stopped "incomplete" at 5687 of 5763.

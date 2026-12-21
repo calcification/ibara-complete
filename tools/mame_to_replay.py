@@ -179,6 +179,21 @@ def start_kept(rows, side=0, both=False):
     return out
 
 
+def entry_start(rows, first, stop):
+    """The frame after a held screen that GAME OVER ends with the tick set back, still in scene 2: the ranking's name
+    entry (ibarao run 6, 166,410: the tick held at 6,007 for 1,603 frames, then 1,200 counting down to the attract).
+    Its timer is not play: the PS2's replay ends at the GAME OVER before it. Returns stop if there is none."""
+    i = first
+    while i < stop:
+        j = i
+        while j + 1 < stop and rows[j + 1]["tick"] == rows[i]["tick"]:
+            j += 1
+        if j - i + 1 >= CONTINUE_FRAMES and j + 1 < stop and rows[j + 1]["tick"] < rows[i]["tick"]:
+            return j + 1
+        i = j + 1
+    return stop
+
+
 START_PORT = (0x10, 0x20)  # PORT_C's Start bits (active low), players 1 and 2
 
 
@@ -438,6 +453,7 @@ def convert(rows, template: bytes, limit=None, gate_calls=None, textures=None, p
     start = rows[first - 1]  # the state at the start of the first Stage 1 update
     # the play ends where the game goes back to the attract (scene 0 or 1): a log kept running past game over
     stop = next((i for i in range(first, len(rows)) if rows[i]["scene"] < 2), len(rows))
+    stop = min(stop, entry_start(rows, first, stop))
     updates = [i for i in range(first, stop) if rows[i]["tick"] != rows[i - 1]["tick"]]
     nxt = updates[1:] + [stop]  # before the limit: a cut run's last update owns only its own frames
     if limit:
