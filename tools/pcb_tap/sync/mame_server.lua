@@ -16,6 +16,13 @@ local ports = machine.ioport.ports
 local NAMES = {{":PORT_D", "P1 Up"}, {":PORT_D", "P1 Down"}, {":PORT_D", "P1 Left"}, {":PORT_D", "P1 Right"},
   {":PORT_D", "P1 Button 1"}, {":PORT_D", "P1 Button 2"}, {":PORT_D", "P1 Button 3"},
   {":PORT_C", "1 Player Start"}, {":PORT_C", "Coin 1"}}
+-- PLAYER=2: the same bits drive player 2's stick, buttons and start (a stick on the supergun's second port); the
+-- coin stays Coin 1
+if os.getenv("PLAYER") == "2" then
+  NAMES = {{":PORT_L", "P2 Up"}, {":PORT_L", "P2 Down"}, {":PORT_L", "P2 Left"}, {":PORT_L", "P2 Right"},
+    {":PORT_L", "P2 Button 1"}, {":PORT_L", "P2 Button 2"}, {":PORT_L", "P2 Button 3"},
+    {":PORT_C", "2 Players Start"}, {":PORT_C", "Coin 1"}}
+end
 local fields = {}
 for i, pn in ipairs(NAMES) do fields[i] = assert(ports[pn[1]] and ports[pn[1]].fields[pn[2]], pn[2]) end
 -- RAM_SHIFT: added to every game RAM address (0x30 for ibarao, whose data sits 0x30 bytes higher than ibara's)
@@ -65,6 +72,7 @@ local function serve(pc)
     elseif c == "W" then  -- W <hexaddr> <hexbytes>: write bytes to memory (for experiments), no answer
       local ad, hx = arg:match("^(%x+) (%x+)$"); ad = tonumber(ad, 16)
       for k = 0, #hx / 2 - 1 do ram:write_u8(ad + k, tonumber(hx:sub(2 * k + 1, 2 * k + 2), 16)) end
+    elseif c == "X" then machine.debugger:command(arg)
     elseif c == "Q" then machine:exit(); return
     end
   end

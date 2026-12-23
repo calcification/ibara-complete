@@ -338,3 +338,18 @@ wired.
   shows its first picture at refresh 577. The video's attract demo, which takes no input, fixes the offset.
 - The first recording stopped after 3 min 10 s, probably because the analyzer and the capture shared the Mac's
   USB. Record the video to the LGP2's card, or use 500 kHz.
+
+### Session 2 sync results so far
+
+- **Player 2.** The stick was on the supergun's second port: the score is on the 2P side, and the 2P ship differs
+  from 1P's. `mame_server.lua` takes `PLAYER=2` (P2 stick, buttons and start; the coin stays Coin 1). Player 2's
+  record is player 1's + 0x280: position 0x0C283A54/58, state word 0x0C283A4C.
+- **Boot offset.** MAME refresh r plays analyzer frame r − 518, with the coin at refresh 1548. The video then
+  matches MAME frame for frame (correlation 0.99, video = refresh + 301) through the attract demo, coin, start and
+  stage intro. The LGP2 records at exactly 60 fps, so it drops one board frame about every 80 s; the first is at
+  video 3596.
+- **Read time.** The game reads the P2 port (0x04000134) once a frame, on line 241-243. Every 7th frame it reads on
+  line 251-252, 0.7 ms later. Against the analyzer, the board's read point for a line-241 read is between −774 and
+  −730 µs from the vsync falling edge. Within that window the ship matches the video to the pixel to refresh 2896
+  (about 18 s of play). There the board's ship is a frame of movement ahead. The reason isn't settled; MAME's
+  slowdown not matching the board's for one frame is one possibility.
