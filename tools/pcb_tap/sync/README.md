@@ -319,3 +319,22 @@ is hit at 3127 (the board's is too), at 4054 and at 5618. Its game ends at 5769,
   only creeps forward, 3894 → 3958 → 3963 → 3968, and the moves it picks are up to three passes from the logged
   time, so it is overfitting. To go on from here needs a better check than the score. One option is the ship's
   sub-pixel position from RAM against a finer capture match, or the enemies' hit points.
+
+## Session 2: logic analyzer with vertical sync
+
+A cheap 8-channel USB logic analyzer (fx2lafw, sigrok-cli, 1 MHz) records the stick, shot, bomb and start lines
+(D0-D6), and the board's vertical sync from the supergun's VGA plug (D7), from before power-on. The coin isn't
+wired.
+
+- **Vsync:** a 254 µs low pulse at 60.0124 Hz (16,663.2 µs), regular to ±0.6 µs, with no dropped samples. It
+  starts 5.68 s after the inputs come alive, which is when the supergun powers on.
+- **Bounce:** stick presses chatter for 2.4-2.8 ms; releases are clean. Buttons settle in under 0.05 ms.
+- `la_frames.py REC.sr OUT.txt --phase US` writes one input word per board frame: the state PHASE µs after each
+  vsync falling edge. `mame_server.lua` with `EVERY=1` stops at every refresh, so MAME can be fed one word per
+  frame from reset.
+- **Boot alignment matters to the frame.** At Start the game reseeds (seed 0x3039, tick 0), but the global pass
+  counter runs on from boot. Starting the same inputs 2, 4 or 8 frames later, relative to boot, moves one RNG
+  call by a frame at tick 598-599. So the offset between MAME's refresh and the board's frame must be exact. MAME
+  shows its first picture at refresh 577. The video's attract demo, which takes no input, fixes the offset.
+- The first recording stopped after 3 min 10 s, probably because the analyzer and the capture shared the Mac's
+  USB. Record the video to the LGP2's card, or use 500 kHz.

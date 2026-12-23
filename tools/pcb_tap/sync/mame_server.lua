@@ -1,5 +1,5 @@
 -- MAME driven one game pass at a time by an outside program over two FIFOs (CMD in, RES out).
--- At START and at every refresh where the game pass counter 0x0C286298 advances, it writes
+-- At START and at every refresh where the game pass counter 0x0C286298 advances (every refresh with EVERY=1), it writes
 --   "P <passctr> <tick> <refresh> <x> <y> <score> <camera>\n"
 -- and reads commands until "C":
 --   I <hexbits>  set inputs (U D L R B1 B2 B3 Start Coin as bits 0..8)
@@ -21,6 +21,8 @@ for i, pn in ipairs(NAMES) do fields[i] = assert(ports[pn[1]] and ports[pn[1]].f
 -- RAM_SHIFT: added to every game RAM address (0x30 for ibarao, whose data sits 0x30 bytes higher than ibara's)
 local SH = tonumber(os.getenv("RAM_SHIFT") or "0")
 local START = tonumber(os.getenv("START") or "2300")
+-- EVERY=1: stop at every refresh from START, not only where the pass counter advances (for per-frame input logs)
+local EVERY = os.getenv("EVERY") == "1"
 local cin = assert(io.open(assert(os.getenv("CMD")), "r"))
 local rout = assert(io.open(assert(os.getenv("RES")), "w"))
 local screen = machine.screens[":screen"]
@@ -76,6 +78,6 @@ emu.register_frame_done(function()
     serve(pc); refresh = refresh + 1; return
   end
   if refresh == START then active = true; serve(pc)
-  elseif active and last ~= nil and pc ~= last then serve(pc) end
+  elseif active and (EVERY or (last ~= nil and pc ~= last)) then serve(pc) end
   last = pc; refresh = refresh + 1
 end)
