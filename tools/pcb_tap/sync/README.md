@@ -353,3 +353,24 @@ wired.
   −730 µs from the vsync falling edge. Within that window the ship matches the video to the pixel to refresh 2896
   (about 18 s of play). There the board's ship is a frame of movement ahead. The reason isn't settled; MAME's
   slowdown not matching the board's for one frame is one possibility.
+
+### Session 2: exact score to refresh 4095, and the split there
+
+- **Reading the board's score.** The video's 2P score area (crop 110x300 at 1540,780 of the 1920x1080 capture, digit
+  places 36 px apart) is read by nearest neighbour against cells labelled with MAME's score where the two agree. Every
+  checked frame from 2460 to 3900 agrees. The board's display trails RAM by 0-3 frames, so a frame counts as matching
+  when its value is any of MAME's last 5.
+- **The fixer.** It plays the analyzer words. At each lasting error (ship more than about 2 px off, or score
+  mismatch) it goes back to a buffer checkpoint and tries, for the 40 frames before, the other reading of every frame
+  with an edge within 1 ms of the read point, and the neighbouring frame's word. It keeps the best single change or
+  pair if it is clearly better. Fifteen changes give an **exact score to refresh 4095**, about 38 s after Start.
+- **The split at 4096.** MAME scores two extra 10-point hits, then a 130-point award where the board gets 140.
+  - **Not the version:** the board shows "2005/03/22 MASTER VER.." (`ibarao`). The same inputs on `ibara` stay exact
+    only to 3800.
+  - **Not one input:** every single change in LA 3470-3545 (the other edge reading, the neighbouring word, each
+    stick or button bit flipped) moves the split by at most 9 frames. The one exception, dropping Left at LA 3521
+    (to 4170), has no analyzer edge within 1.5 ms of the read point.
+  - **Not one rand() call:** stepping the seed one call either way before any frame from 3990 to 4092 never helps.
+    Before 4020 it breaks the score at 4031, so the RNG agrees with the board's to then.
+  - The ship is within a pixel of the board's through 4110. What is left is a shot or collision difference below what
+    the picture shows (sub-pixel position, or emulation).
