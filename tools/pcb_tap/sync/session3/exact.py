@@ -7,7 +7,7 @@ more than about a tenth of its pixels off, so one wrong word shows at once as a 
   - if they agree again by themselves within 90 refreshes, it was the capture (it repeats and skips pictures);
   - else the words before that point whose reading is open (an edge of the analyzer within --win us of the read point)
     are tried, nearest edge first, then pairs, and the first that brings the pictures back together is kept. A lost
-    refresh (REPEATS from boardholds.py says where to look first) is tried too, but must do better than a word.
+    refresh (REPEATS, from boardholds.py ... all, says where to look first) is tried too, but must do better than a word.
 The capture's lag against MAME is followed on the way: a refresh the board lost and MAME did not is a lasting +1.
 WORK is MAME's working folder. OUT.words, OUT.holds are feed.lua's inputs; OUT.log says what was changed and why."""
 import sys, os, time, argparse, itertools, numpy as np, cv2
@@ -116,6 +116,10 @@ if __name__ == '__main__':
         keep = play(W, HOLD, nm, lo, hi); cand = []
         for q in range(max(min(ck), s - 24), s + 5):
             for w, d in options(q).items(): cand.append((d, q, w))
+        if tries:  # a word can show late: against a wall only the camera's fraction moves, seen when it crosses a pixel
+            for q in range(max(min(ck), s - 150), s - 24):
+                for w, d in options(q).items():
+                    if abs(d) < 1000: cand.append((np.sign(d) * (abs(d) + 1000) if d else 1000, q, w))
         res = []
         # a change is (refresh, word) or (refresh, None): that refresh lost, or not lost, by the board
         near = set(range(max(base, s - 4), s + 2)) | {q for q in LOOK | HOLD if base <= q <= s + 1}

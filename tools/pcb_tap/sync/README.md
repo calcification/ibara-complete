@@ -1,5 +1,8 @@
 # PCB session → MAME in sync (work in progress)
 
+**Session 2 is exact to the end of its analyzer data, and plays on the PS2: see [session3/README.md](session3/README.md).**
+What follows is the earlier work on session 1.
+
 The goal is to play a recorded arcade PCB session in MAME, then on the PS2, so that slowdown can be compared on the same
 run. The session is a stick tap log (`tap.py`, 1000 Hz USB) plus a 60 fps capture of the board through a RetroTINK 4K
 (triple buffer on, no frame lock). The capture and the tap stay out of the repository.
