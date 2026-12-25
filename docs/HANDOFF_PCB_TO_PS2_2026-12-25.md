@@ -93,8 +93,7 @@ Try the previous handoff's untried ideas first: input pairs or triples over LA 3
 against the video near 4096; sub-pixel position; `-nodrc` against the recompiler at the split; the every-7th-frame
 late read. Two more, from the ibarao work (both untested guesses):
 - **RAM at power-on.** MAME starts work RAM in the same state every time; a real board's RAM holds whatever it powered
-  up with.
-  ibarao reads startup bytes it never writes: the cover grid reads the u4 copy's leftovers (research/phase61). Any
+  up with. ibarao reads startup bytes it never writes: the cover grid reads the u4 copy's leftovers (research/phase61). Any
   other field read before it's written would differ on the board, and the differences could show up late. Look for
   reads of never-written RAM in the 4000-4096 window (a MAME watchpoint run, as in phase61). Check enemy hit and
   score code first, since the split is two extra 10-point hits and a 130/140 kill.
