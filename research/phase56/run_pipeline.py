@@ -107,6 +107,9 @@ def stage_arcade(a):
         if a.bl_settings:  # Black Label's test-menu settings under every pass (research/noir/bl_settings.lua)
             env = {**env, "BL_SETTINGS": a.bl_settings, "BL_SCRIPT": str(script)}
             script = ROOT / "research/noir/bl_settings.lua"
+        if a.holds:  # a board's lost refreshes, which the .inp does not carry
+            env = {**env, "HOLDS": str(a.holds.resolve()), "HOLD_SCRIPT": str(script)}
+            script = ROOT / "tools/pcb_tap/sync/session3/holds.lua"
         cmd = mame_base(a, nv) + extra + ["-autoboot_script", script]
         print("+", " ".join(str(c) for c in cmd), flush=True)
         jobs.append((name, subprocess.Popen([str(c) for c in cmd], stdout=open(w / f"{name}.log", "w"),
@@ -223,6 +226,8 @@ def main():
     ap.add_argument("--bl-settings", help="Black Label only: difficulty,extend,players,continue as the run's MAME "
                     "playbacks apply them (research/noir/bl_settings.lua) and the replay's header takes them "
                     "(tools/mame_to_replay.py --bl-settings); the run log must come from a playback with the same")
+    ap.add_argument("--holds", type=Path, help="a real board's session: the refreshes it lost, forced in every playback "
+                    "(tools/pcb_tap/sync/session3/holds.lua)")
     ap.add_argument("--updates", type=int, help="convert only the first N updates (mame_to_replay.py --updates)")
     a = ap.parse_args()
     a.noir = is_noir(a)

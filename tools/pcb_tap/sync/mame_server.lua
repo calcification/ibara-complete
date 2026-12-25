@@ -9,6 +9,8 @@
 --   M <hex> <n>  read n bytes of memory, answers "M <hex>"
 --   W <hex> <hexbytes>  write bytes to memory (experiments only)
 --   X <command>  run a MAME debugger command (MAME started with -debug -debugger none)
+--   H <0|1>      the next vblank finds the blitter busy (1: the game loses that refresh, as in a board slowdown) or
+--                ready (0: MAME's own hold is dropped); see session3/feed.lua. Use with EVERY=1
 --   Q            quit
 local machine = manager.machine
 local ram = machine.devices[":maincpu"].spaces.program
@@ -42,6 +44,10 @@ local refresh, last, active = 0, nil, false
 local saved = {}
 local bufs, bufpc = {}, {}
 local pending_load = nil
+local busy, raised = nil, false
+for tag, dev in pairs(machine.devices) do
+  for name, id in pairs(dev.items) do if name:find("m_blitter_busy", 1, true) then busy = emu.item(id) end end
+end
 local function serve(pc)
   rout:write(string.format("P %d %d %d %d %d %d %d\n", pc, ram:read_u32(SH + 0x0C21F880), refresh,
     ram:read_i32(SH + 0x0C2837A4), ram:read_i32(SH + 0x0C2837A8), ram:read_u32(SH + 0x0C283794 + 0x270), ram:read_u32(SH + 0x0C3929E0)))
@@ -58,9 +64,11 @@ local function serve(pc)
       local px, w, h = screen:pixels()
       local f = assert(io.open(arg, "wb")); f:write(px); f:close()
       rout:write(string.format("G %d %d\n", w, h)); rout:flush()
-    elseif c == "B" then bufs[arg] = machine:buffer_save(); bufpc[arg] = {pc = pc, refresh = refresh}
+    elseif c == "B" then
+      bufs[arg] = nil; collectgarbage()  -- a state is some 80 MB, and Lua is slow to let old ones go
+      bufs[arg] = machine:buffer_save(); bufpc[arg] = {pc = pc, refresh = refresh}
     elseif c == "R" then
-      machine:buffer_load(bufs[arg]); local s = bufpc[arg]; last = s.pc; refresh = s.refresh
+      machine:buffer_load(bufs[arg]); raised = false; local s = bufpc[arg]; last = s.pc; refresh = s.refresh
       pc = ram:read_u32(SH + 0x0C286298)
       rout:write(string.format("P %d %d %d %d %d %d %d\n", pc, ram:read_u32(SH + 0x0C21F880), refresh,
         ram:read_i32(SH + 0x0C2837A4), ram:read_i32(SH + 0x0C2837A8), ram:read_u32(SH + 0x0C283794 + 0x270), ram:read_u32(SH + 0x0C3929E0))); rout:flush()
@@ -73,11 +81,14 @@ local function serve(pc)
       local ad, hx = arg:match("^(%x+) (%x+)$"); ad = tonumber(ad, 16)
       for k = 0, #hx / 2 - 1 do ram:write_u8(ad + k, tonumber(hx:sub(2 * k + 1, 2 * k + 2), 16)) end
     elseif c == "X" then machine.debugger:command(arg)
+    elseif c == "H" then
+      if arg == "1" then if busy:read(0) == 0 then busy:write(0, 1); raised = true end else busy:write(0, 0) end
     elseif c == "Q" then machine:exit(); return
     end
   end
 end
-emu.register_frame_done(function()
+FRAME_SUB = emu.register_frame_done(function()
+  if raised then busy:write(0, 0); raised = false end
   local pc = ram:read_u32(SH + 0x0C286298)
   if pending_load then
     -- the frame after the load was scheduled: the machine is back at the saved point
