@@ -47,8 +47,9 @@ The tools take ibarao as they are:
 - `mame_to_replay.py` makes an ibarao run an ARCADE '05 replay (game_opts 31, format 1030).
 
 So **any MAME ibarao run you can make to match the board becomes an exact PS2 replay with no more PS2 work.** The PS2
-side was tested with one-player and two-player runs, on either side, and continues work too. The user plays on the
-**2P side**. Two-player-side runs went through the pipeline (run 6 above), but check side 2 early.
+side was tested with one-player and two-player runs (run 6 is a two-player run), and continues work too. The user
+plays on the **2P side**: a lone player 2 from these board sessions hasn't been through the pipeline, so check that
+early.
 
 ## Where the sync stands (from the previous handoff)
 
@@ -91,7 +92,8 @@ and the pipeline's update numbers start at Stage 1's first tick.
 Try the previous handoff's untried ideas first: input pairs or triples over LA 3400-3600, chosen by score; shots
 against the video near 4096; sub-pixel position; `-nodrc` against the recompiler at the split; the every-7th-frame
 late read. Two more, from the ibarao work (both untested guesses):
-- **RAM at power-on.** MAME starts work RAM from a fixed fill; a real board's RAM holds whatever it powered up with.
+- **RAM at power-on.** MAME starts work RAM in the same state every time; a real board's RAM holds whatever it powered
+  up with.
   ibarao reads startup bytes it never writes: the cover grid reads the u4 copy's leftovers (research/phase61). Any
   other field read before it's written would differ on the board, and the differences could show up late. Look for
   reads of never-written RAM in the 4000-4096 window (a MAME watchpoint run, as in phase61). Check enemy hit and
