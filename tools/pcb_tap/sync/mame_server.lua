@@ -1,5 +1,5 @@
 -- MAME driven one game pass at a time by an outside program over two FIFOs (CMD in, RES out).
--- At START and at every refresh where the game pass counter 0x0C286298 advances, it writes
+-- At START and at every refresh where the game pass counter 0x0C286298 advances (every refresh with EVERY=1), it writes
 --   "P <passctr> <tick> <refresh> <x> <y> <score> <camera>\n"
 -- and reads commands until "C":
 --   I <hexbits>  set inputs (U D L R B1 B2 B3 Start Coin as bits 0..8)
@@ -16,11 +16,20 @@ local ports = machine.ioport.ports
 local NAMES = {{":PORT_D", "P1 Up"}, {":PORT_D", "P1 Down"}, {":PORT_D", "P1 Left"}, {":PORT_D", "P1 Right"},
   {":PORT_D", "P1 Button 1"}, {":PORT_D", "P1 Button 2"}, {":PORT_D", "P1 Button 3"},
   {":PORT_C", "1 Player Start"}, {":PORT_C", "Coin 1"}}
+-- PLAYER=2: the same bits drive player 2's stick, buttons and start (a stick on the supergun's second port); the
+-- coin stays Coin 1
+if os.getenv("PLAYER") == "2" then
+  NAMES = {{":PORT_L", "P2 Up"}, {":PORT_L", "P2 Down"}, {":PORT_L", "P2 Left"}, {":PORT_L", "P2 Right"},
+    {":PORT_L", "P2 Button 1"}, {":PORT_L", "P2 Button 2"}, {":PORT_L", "P2 Button 3"},
+    {":PORT_C", "2 Players Start"}, {":PORT_C", "Coin 1"}}
+end
 local fields = {}
 for i, pn in ipairs(NAMES) do fields[i] = assert(ports[pn[1]] and ports[pn[1]].fields[pn[2]], pn[2]) end
 -- RAM_SHIFT: added to every game RAM address (0x30 for ibarao, whose data sits 0x30 bytes higher than ibara's)
 local SH = tonumber(os.getenv("RAM_SHIFT") or "0")
 local START = tonumber(os.getenv("START") or "2300")
+-- EVERY=1: stop at every refresh from START, not only where the pass counter advances (for per-frame input logs)
+local EVERY = os.getenv("EVERY") == "1"
 local cin = assert(io.open(assert(os.getenv("CMD")), "r"))
 local rout = assert(io.open(assert(os.getenv("RES")), "w"))
 local screen = machine.screens[":screen"]
@@ -63,6 +72,7 @@ local function serve(pc)
     elseif c == "W" then  -- W <hexaddr> <hexbytes>: write bytes to memory (for experiments), no answer
       local ad, hx = arg:match("^(%x+) (%x+)$"); ad = tonumber(ad, 16)
       for k = 0, #hx / 2 - 1 do ram:write_u8(ad + k, tonumber(hx:sub(2 * k + 1, 2 * k + 2), 16)) end
+    elseif c == "X" then machine.debugger:command(arg)
     elseif c == "Q" then machine:exit(); return
     end
   end
@@ -76,6 +86,6 @@ emu.register_frame_done(function()
     serve(pc); refresh = refresh + 1; return
   end
   if refresh == START then active = true; serve(pc)
-  elseif active and last ~= nil and pc ~= last then serve(pc) end
+  elseif active and (EVERY or (last ~= nil and pc ~= last)) then serve(pc) end
   last = pc; refresh = refresh + 1
 end)

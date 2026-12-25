@@ -319,3 +319,58 @@ is hit at 3127 (the board's is too), at 4054 and at 5618. Its game ends at 5769,
   only creeps forward, 3894 → 3958 → 3963 → 3968, and the moves it picks are up to three passes from the logged
   time, so it is overfitting. To go on from here needs a better check than the score. One option is the ship's
   sub-pixel position from RAM against a finer capture match, or the enemies' hit points.
+
+## Session 2: logic analyzer with vertical sync
+
+A cheap 8-channel USB logic analyzer (fx2lafw, sigrok-cli, 1 MHz) records the stick, shot, bomb and start lines
+(D0-D6), and the board's vertical sync from the supergun's VGA plug (D7), from before power-on. The coin isn't
+wired.
+
+- **Vsync:** a 254 µs low pulse at 60.0124 Hz (16,663.2 µs), regular to ±0.6 µs, with no dropped samples. It
+  starts 5.68 s after the inputs come alive, which is when the supergun powers on.
+- **Bounce:** stick presses chatter for 2.4-2.8 ms; releases are clean. Buttons settle in under 0.05 ms.
+- `la_frames.py REC.sr OUT.txt --phase US` writes one input word per board frame: the state PHASE µs after each
+  vsync falling edge. `mame_server.lua` with `EVERY=1` stops at every refresh, so MAME can be fed one word per
+  frame from reset.
+- **Boot alignment matters to the frame.** At Start the game reseeds (seed 0x3039, tick 0), but the global pass
+  counter runs on from boot. Starting the same inputs 2, 4 or 8 frames later, relative to boot, moves one RNG
+  call by a frame at tick 598-599. So the offset between MAME's refresh and the board's frame must be exact. MAME
+  shows its first picture at refresh 577. The video's attract demo, which takes no input, fixes the offset.
+- The first recording stopped after 3 min 10 s, probably because the analyzer and the capture shared the Mac's
+  USB. Record the video to the LGP2's card, or use 500 kHz.
+
+### Session 2 sync results so far
+
+- **Player 2.** The stick was on the supergun's second port: the score is on the 2P side, and the 2P ship differs
+  from 1P's. `mame_server.lua` takes `PLAYER=2` (P2 stick, buttons and start; the coin stays Coin 1). Player 2's
+  record is player 1's + 0x280: position 0x0C283A54/58, state word 0x0C283A4C.
+- **Boot offset.** MAME refresh r plays analyzer frame r − 518, with the coin at refresh 1548. The video then
+  matches MAME frame for frame (correlation 0.99, video = refresh + 301) through the attract demo, coin, start and
+  stage intro. The LGP2 records at exactly 60 fps, so it drops one board frame about every 80 s; the first is at
+  video 3596.
+- **Read time.** The game reads the P2 port (0x04000134) once a frame, on line 241-243. Every 7th frame it reads on
+  line 251-252, 0.7 ms later. Against the analyzer, the board's read point for a line-241 read is between −774 and
+  −730 µs from the vsync falling edge. Within that window the ship matches the video to the pixel to refresh 2896
+  (about 18 s of play). There the board's ship is a frame of movement ahead. The reason isn't settled; MAME's
+  slowdown not matching the board's for one frame is one possibility.
+
+### Session 2: exact score to refresh 4095, and the split there
+
+- **Reading the board's score.** The video's 2P score area (crop 110x300 at 1540,780 of the 1920x1080 capture, digit
+  places 36 px apart) is read by nearest neighbour against cells labelled with MAME's score where the two agree. Every
+  checked frame from 2460 to 3900 agrees. The board's display trails RAM by 0-3 frames, so a frame counts as matching
+  when its value is any of MAME's last 5.
+- **The fixer.** It plays the analyzer words. At each lasting error (ship more than about 2 px off, or score
+  mismatch) it goes back to a buffer checkpoint and tries, for the 40 frames before, the other reading of every frame
+  with an edge within 1 ms of the read point, and the neighbouring frame's word. It keeps the best single change or
+  pair if it is clearly better. Fifteen changes give an **exact score to refresh 4095**, about 38 s after Start.
+- **The split at 4096.** MAME scores two extra 10-point hits, then a 130-point award where the board gets 140.
+  - **Not the version:** the board shows "2005/03/22 MASTER VER.." (`ibarao`). The same inputs on `ibara` stay exact
+    only to 3800.
+  - **Not one input:** every single change in LA 3470-3545 (the other edge reading, the neighbouring word, each
+    stick or button bit flipped) moves the split by at most 9 frames. The one exception, dropping Left at LA 3521
+    (to 4170), has no analyzer edge within 1.5 ms of the read point.
+  - **Not one rand() call:** stepping the seed one call either way before any frame from 3990 to 4092 never helps.
+    Before 4020 it breaks the score at 4031, so the RNG agrees with the board's to then.
+  - The ship is within a pixel of the board's through 4110. What is left is a shot or collision difference below what
+    the picture shows (sub-pixel position, or emulation).
