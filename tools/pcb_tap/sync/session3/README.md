@@ -14,6 +14,9 @@ the board** from refresh 2400 to 10618, the end of the analyzer's data: Stage 1 
 | `boardholds.py` | the board's repeated pictures (lost refreshes), told from the capture's own by their noise |
 | `framecmp.py` | whole-picture comparison of a finished `feed.lua` run |
 
+`exact.py` finds all of it from the raw analyzer data in one unattended run of about 8 minutes (52 words settled, up to
+refresh 10470; the board's holds after that were placed with `boardholds.py` and `feed.lua`).
+
 What made it work:
 
 - **Compare whole pictures**, not the ship's position. In sync the worst 16x16 block has under a tenth of its pixels

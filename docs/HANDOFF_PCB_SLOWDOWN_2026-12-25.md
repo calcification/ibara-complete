@@ -57,8 +57,8 @@ Nothing in the PS2 build was changed. Options:
 The recordings, ROMs and everything made from them stay out of the repo. With the analyzer data as `a.npy` and the
 capture as 960x720 gray frames from video frame 2690 (`h.gray`), `X=tools/pcb_tap/sync/session3`:
 
-    python3 $X/boardholds.py h.gray 2690 repeats.txt all
-    PCBSYNC=... python3 $X/exact.py a.npy h.gray 2690 repeats.txt WORK OUT      # OUT.words; stops where it cannot decide
+    python3 $X/boardholds.py h.gray 2690 repeats.txt
+    PCBSYNC=... python3 $X/exact.py a.npy h.gray 2690 repeats.txt WORK OUT --hi 10470   # OUT.words
     # the interpreter never holds, so from the board's first hold on the lag grows: list those refreshes in HOLDS
     WORDS=OUT.words HOLDS=board.holds TRACE=board.txt LAST=10618 mame ibarao -nodrc ... -autoboot_script $X/feed.lua
     WORDS=OUT.words TRACE=drc.txt LAST=10618 mame ibarao -drc ... -autoboot_script $X/feed.lua

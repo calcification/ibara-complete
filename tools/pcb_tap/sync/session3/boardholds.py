@@ -4,7 +4,7 @@ H.gray = 960x720 gray frames of the capture from video frame V0. A picture the b
 carries new analog noise (mean difference 0.7..1.5 levels here); a picture the capture repeats is nearly the same frame
 (0.2..0.4), and the capture skips a picture some refreshes later. A capture repeat can hide a board's, so check the
 count with MAME: a lost refresh is a lag that moves +1 for good (exact.py).
-OUT: "refresh video mean" for each of the board's (with all: every repeat, for exact.py's REPEATS); refresh = MAME's."""
+OUT: "refresh video mean" for each of the board's (with all: every repeat); refresh = MAME's."""
 import sys, numpy as np
 from multiprocessing import Pool
 DROPS = (3596, 8428, 13260)

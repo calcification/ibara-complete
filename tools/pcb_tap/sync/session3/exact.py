@@ -4,10 +4,10 @@ usage: exact.py A.npy H.gray V0 REPEATS WORK OUT [--tau US] [--lo R] [--hi R] [-
 
 Plays the analyzer's words (words.py) in MAME and compares every picture with the capture. In sync no 16x16 block has
 more than about a tenth of its pixels off, so one wrong word shows at once as a displaced ship. When the pictures part:
-  - if they agree again by themselves within 90 refreshes, it was the capture (it repeats and skips pictures);
+  - if they agree again by themselves within 20 refreshes, it was the capture (it repeats and skips pictures);
   - else the words before that point whose reading is open (an edge of the analyzer within --win us of the read point)
     are tried, nearest edge first, then pairs, and the first that brings the pictures back together is kept. A lost
-    refresh (REPEATS, from boardholds.py ... all, says where to look first) is tried too, but must do better than a word.
+    refresh is tried only at the board's own repeated pictures (REPEATS, boardholds.py) and must do better than a word.
 The capture's lag against MAME is followed on the way: a refresh the board lost and MAME did not is a lasting +1.
 WORK is MAME's working folder. OUT.words, OUT.holds are feed.lua's inputs; OUT.log says what was changed and why."""
 import sys, os, time, argparse, itertools, numpy as np, cv2
@@ -25,8 +25,8 @@ def vf(r): v = r + 301; return v - sum(1 for d in DROPS if v >= d) + LAG
 V0 = int(A.v0); h = np.memmap(A.cap, np.uint8, 'r'); h = h[:len(h) // 691200 * 691200].reshape(-1, 720, 960)
 a, fall = WD.load(A.la); W = WD.build(a, fall, A.tau, {})
 if A.words: W = {int(l.split()[0]): int(l.split()[1], 16) for l in open(A.words)}
-# boardholds.py's repeats are only where to look first: a repeated picture at video v would be refresh v - 299 (+ drops)
-LOOK = {int(l.split()[0]) + 2 for l in open(A.bh)}
+# a hold is tried only near a picture the board itself repeated: refresh + 3 there is feed.lua's HOLDS number
+LOOK = {int(l.split()[0]) + d for l in open(A.bh) for d in (2, 3, 4)}
 HOLD = {int(l) for l in open(A.holds)} if A.holds else set()
 log = open(A.out + '.log', 'a')
 def say(*x): s = ' '.join(map(str, x)); print(s, flush=True); log.write(s + '\n'); log.flush()
@@ -37,6 +37,7 @@ def cap(v):
         CAP[v] = cv2.GaussianBlur(cv2.resize(h[v - V0], (320, 240), interpolation=cv2.INTER_AREA).astype(np.float32), (3, 3), 0)[4:-4, 8:276]
     return CAP[v]
 m = Mame(A.work, start=0); m.grabpath = f'/dev/shm/{os.path.basename(A.work)}.raw'
+BAD, lead = .14, 0
 lag = 0  # video frames the capture runs ahead (-) or behind (+) MAME: the capture repeats and skips pictures (it comes
 # back to 0); a refresh lost on the board and not in MAME moves it +1 for good
 def err(r):  # columns past 276 are the HUD (the 1P side's text differs)
@@ -56,13 +57,15 @@ def step(w, hold):
     if r in hold: m.send('H 1')
     m.step(w.get(r, 0)); return r
 def play(w, hold, ck, lo, hi, cut=9.):
-    global lag
-    m.bload(ck[0]); lag = ck[1]; e = []
+    global lag, lead
+    m.bload(ck[0]); lag = ck[1]; e = []; lead = 0
     while m.state[2] < hi:
         r = step(w, hold)
         if r >= lo or r % 4 == 0:
             x = err(r)
-            if r >= lo: e.append(min(x, .6))
+            if r >= lo:
+                e.append(min(x, .6))
+                if x < BAD and lead == len(e) - 1: lead += 1  # pictures that fit before the first that does not
             if sum(e) > cut * (hi - lo): return cut  # cannot win any more
     # a false hold leaves the capture one picture ahead for good (lag -1), so distance from lag 0 costs, and a hold
     # must do better than a word
@@ -84,7 +87,7 @@ def save(r):
 if __name__ == '__main__':
     while m.state[2] < A.lo: step(W, HOLD)
     ck, E, LG, fixes, last_lag = {}, {}, {}, 0, 0
-    BAD, tries = .14, 0
+    tries = 0
     while m.state[2] < A.hi:
         r = m.state[2]
         if r % 8 == 0:
@@ -105,7 +108,7 @@ if __name__ == '__main__':
         # the capture itself drops and repeats a few pictures now and then: if they agree again soon, it is only that
         now = max(q for q in ck if q <= s)
         m.bload(ck[now][0]); lag = ck[now][1]; good, back = 0, 0
-        while m.state[2] < s + 90 and good < 12:  # 12 pictures in a row that fit
+        while m.state[2] < s + 32 and good < 12:  # 12 pictures in a row that fit (a glitch is short)
             q = step(W, HOLD); good = good + 1 if err(q) < BAD and q > s + 5 else 0; back = q
         if good == 12:
             say(f'  capture glitch at {s}, agrees again from {back - 11}, lag {lag:+d}')
@@ -122,9 +125,7 @@ if __name__ == '__main__':
                     if abs(d) < 1000: cand.append((np.sign(d) * (abs(d) + 1000) if d else 1000, q, w))
         res = []
         # a change is (refresh, word) or (refresh, None): that refresh lost, or not lost, by the board
-        near = set(range(max(base, s - 4), s + 2)) | {q for q in LOOK | HOLD if base <= q <= s + 1}
-        ups = [q + d for q in LG if base <= q <= s and LG.get(q, 0) > LG.get(q - 1, 0) for d in (-4, -3, -2, -1, 0)]
-        for q in near | {q for q in ups if q >= base}: cand.append((0 if q in LOOK else 3000, q, None))
+        for q in {q for q in LOOK | HOLD if base <= q <= s + 1}: cand.append((3000, q, None))
         def with_(ch):
             t, H = dict(W), set(HOLD)
             for q, w in ch:
@@ -133,7 +134,7 @@ if __name__ == '__main__':
             return t, H
         t0, cut = time.time(), min(keep, .5)
         def attempt(ch, d):  # from the nearest restore point before the change
-            res.append((play(*with_(ch), ck[max(q for q in ck if q <= min(c[0] for c in ch))], lo, hi, cut), d, ch)); return res[-1][0] < .11
+            res.append((play(*with_(ch), ck[max(q for q in ck if q <= min(c[0] for c in ch))], lo, hi, cut), d, ch, lead)); return res[-1][0] < .11
         for d, q, w in sorted(cand, key=lambda c: abs(c[0])):  # the likeliest first: the first that fits is taken
             if q >= min(ck) and attempt([(q, w)], d): break
         res.sort(key=lambda x: x[0])
@@ -142,7 +143,10 @@ if __name__ == '__main__':
             for p, q in itertools.combinations(top, 2):
                 if p[0] != q[0] and attempt([p, q], 0): break
             res.sort(key=lambda x: x[0])
-        say(f'parted at {s} ({len(res)} tries, {time.time() - t0:.0f} s): keep {keep:.3f};', ' '.join(f'{[(q, "hold" if w is None else hex(w)) for q, w in c]}@{d:+.0f}us={e:.3f}' for e, d, c in res[:4]))
+        say(f'parted at {s} ({len(res)} tries, {time.time() - t0:.0f} s): keep {keep:.3f};', ' '.join(f'{[(q, "hold" if w is None else hex(w)) for q, w in c]}@{d:+.0f}us={e:.3f}' for e, d, c, _ in res[:4]))
+        far = max(res, key=lambda x: (x[3], -abs(x[1])), default=None)
+        if res and res[0][0] > .17 and far[3] >= 6 and not tries:  # another wrong word soon after: this one moves the split
+            say(f'  {far[2]} fits {far[3]} more pictures'); res.insert(0, (0., *far[1:]))
         if not res or res[0][0] > .17:
             tries += 1  # a glitch over the split: judge further on
             if tries == len(wins): say('STUCK at', s); save(s); break
