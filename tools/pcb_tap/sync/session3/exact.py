@@ -41,7 +41,7 @@ def cap(v):
         CAP[v] = cv2.GaussianBlur((h[v - V0] if SMALL else cv2.resize(h[v - V0], (320, 240), interpolation=cv2.INTER_AREA)).astype(np.float32), (3, 3), 0)[4:-4, 8:276]
     return CAP[v]
 m = Mame(A.work, start=0); m.grabpath = f'/dev/shm/{os.path.basename(A.work)}.raw'
-BAD, lead = .14, 0
+BAD, lead = float(os.environ.get('BAD', .14)), 0  # .2 for the softer captures of 2026-12-26
 # the capture's gray = LEVELS[0] + LEVELS[1] * MAME's (environment, "9,.712"): sharper than matching mean and spread
 LEVELS = [float(x) for x in os.environ['LEVELS'].split(',')] if os.environ.get('LEVELS') else None
 lag = 0  # video frames the capture runs ahead (-) or behind (+) MAME: the capture repeats and skips pictures (it comes
@@ -56,7 +56,7 @@ def err(r):  # columns past 276 are the HUD (the 1P side's text differs)
         b = cap(v + l); d = np.abs((b - LEVELS[0]) / LEVELS[1] - g if LEVELS else (b - b.mean()) * (g.std() / max(b.std(), 1)) - (g - g.mean())) > 40
         e = float(cv2.boxFilter(d.astype(np.float32), -1, (16, 16)).max()); best = min(best, (e, l), key=lambda x: x[0])
         if best[0] < .1: break
-    if best[0] < .14: lag = best[1]
+    if best[0] < BAD: lag = best[1]
     return best[0]
 def step(w, hold):
     r = m.state[2]
@@ -151,9 +151,9 @@ if __name__ == '__main__':
             res.sort(key=lambda x: x[0])
         say(f'parted at {s} ({len(res)} tries, {time.time() - t0:.0f} s): keep {keep:.3f};', ' '.join(f'{[(q, "hold" if w is None else hex(w)) for q, w in c]}@{d:+.0f}us={e:.3f}' for e, d, c, _ in res[:4]))
         far = max(res, key=lambda x: (x[3], -abs(x[1])), default=None)
-        if res and res[0][0] > .17 and far[3] >= 6 and not tries:  # another wrong word soon after: this one moves the split
+        if res and res[0][0] > BAD + .03 and far[3] >= 6 and not tries:  # another wrong word soon after: this one moves the split
             say(f'  {far[2]} fits {far[3]} more pictures'); res.insert(0, (0., *far[1:]))
-        if not res or res[0][0] > .17:
+        if not res or res[0][0] > BAD + .03:
             tries += 1  # a glitch over the split: judge further on
             if tries == len(wins): say('STUCK at', s); save(s); break
             m.bload(ck[now][0]); lag = last_lag = ck[now][1]
