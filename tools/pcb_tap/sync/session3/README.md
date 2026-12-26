@@ -63,3 +63,6 @@ pass's picture each video frame shows, and holds where the video repeats a pictu
 "steady place" its log names (give it when starting inside a slow stretch), `--slips` takes an earlier run's OUT.slips: from
 such a refresh on, every control read is one refresh older (seen after a lost refresh; the picture then runs one more
 refresh behind the controls).
+
+When nothing fits, `exact.py` tries the last few stick changes each up to two refreshes earlier or later ("beam" in the log).
+Look at every single loss it reports in a calm scene: it can be a picture the capture itself copied.

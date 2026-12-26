@@ -91,6 +91,8 @@ def ahead(r0, n=100, use=64):
     V = np.stack([cap(v0 + k)[::2, ::3] for k in range(-3, n + 3)]) if n else None
     V = (V - LEVELS[0]) / LEVELS[1] if LEVELS else V
     dv = np.abs(np.diff(V, axis=0)).mean((1, 2)); rp = {k: dv[k + 2] < .4 * np.median(dv[max(0, k - 8):k + 14][dv[max(0, k - 8):k + 14] > 2]) if (dv[max(0, k - 8):k + 14] > 2).any() else False for k in range(n)}  # shows its predecessor again
+    own = {k: rp[k] and dv[k + 2] < .02 for k in rp}  # the capture's own copy: a loss under it only among the board's repeats
+    for k in own: own[k] = own[k] and not any(rp.get(j) and not own[j] and dv[j + 2] < .1 * np.median(dv) + .3 for j in range(k - 4, k + 5) if j != k)
     first = {}
     for turn in range(3):
         m.bload('ahead'); U, key = dict(first), pc0
@@ -103,7 +105,7 @@ def ahead(r0, n=100, use=64):
         for k in range(n):  # L = how far the picture is behind, from -3; the start is free
             c = np.array([np.minimum(np.abs(V[k + 3] - U[k + 3 - L]), 80).mean() if 0 <= k + 3 - L and k + 3 - L in U else 50. for L in range(M)])
             if k == 0: best = np.where(np.arange(M) < 7, c + 2. * np.abs(np.arange(M) - 3), big); back.append(np.arange(M)); continue
-            up = np.r_[big, best[:-1]] + (big if not rp[k] else 6. if dv[k + 2] < .02 else .5); down = np.r_[best[1:], big] + 1.  # down: the capture skipped one
+            up = np.r_[big, best[:-1]] + (big if not rp[k] or own[k] else 6. if dv[k + 2] < .02 else .5); down = np.r_[best[1:], big] + 1.  # down: the capture skipped one
             w = np.argmin([best, up, down], 0); best = np.choose(w, [best, up, down]) + c; back.append(np.arange(M) - np.choose(w, [0, 1, -1]))
         L = [int(np.argmin(best))]
         for b in back[:0:-1]: L.append(int(b[L[-1]]))
@@ -137,6 +139,35 @@ def play(w, hold, ck, lo, hi, cut=9.):
 # (refresh, +1 or -1): from there on the board's passes read the controls one refresh earlier (+1, seen after a lost refresh:
 # the picture then runs one more refresh behind the controls) or later (-1) than before
 SLIP = [tuple(int(y) for y in l.split()) for l in open(A.slips)] if A.slips else []
+def beam(s, ck, span=26, width=5):
+    """last resort: the stick's changes around refresh s, each up to 2 refreshes earlier or later, one after the other, the
+    timings that keep the pictures together the longest going on. Gives the words, or None"""
+    global lag
+    lo = max(min(ck) + 3, s - 24); ed = [r for r in range(lo, s + 9) if (W.get(r, 0) ^ W.get(r - 1, 0)) & 0xFF][-7:]
+    if not ed: return None
+    vals = [W[ed[0] - 1] & 0xFF] + [W[r] & 0xFF for r in ed]; b = ck[max(q for q in ck if q <= max(min(ck), ed[0] - 3))]; memo = {}
+    def words(t):
+        w = dict(W)
+        for r in range(ed[0] - 2, max(ed[-1], max(t)) + 1): w[r] = vals[sum(r >= x for x in t)] | (W.get(r, 0) & 0x100)
+        return w
+    def lasts(t):
+        global lag
+        if t in memo: return memo[t]
+        w = words(t); m.bload(b[0]); lag = b[1]; bad = n = tot = 0
+        while m.state[2] < s + span and bad < 5:
+            r = step(w, HOLD); x = err(r)
+            if r >= s - 6: bad = bad + 1 if x >= BAD else 0; tot += min(x, .6); n += 1
+        memo[t] = (m.state[2] - bad - s, -tot / max(n, 1)); return memo[t]
+    t0 = tuple(ed); keep = lasts(t0); pool = [t0]
+    for turn in range(2):
+        for j in range(len(ed)):
+            new = {t[:j] + (t[j] + d,) + t[j + 1:] for t in pool for d in (0, -1, 1, -2, 2)}
+            new = [t for t in new if list(t) == sorted(t) and t[0] >= ed[0] - 2]
+            pool = sorted(new, key=lasts, reverse=True)[:width]
+            if lasts(pool[0])[0] >= span - 1 - 4: break
+        if lasts(pool[0])[0] >= span - 1 - 4: break
+    say(f'  beam at {s}: {len(memo)} tried, {keep[0]:+d} -> {lasts(pool[0])[0]:+d} pictures, {[(a, b - a) for a, b in zip(ed, pool[0]) if a != b]}')
+    return words(pool[0]) if lasts(pool[0])[0] >= keep[0] + 4 else None
 held = lambda i: WD.word(a[i])
 def options(r):
     """other readings of refresh r's word: the analyzer's states within +-win of the read point"""
@@ -156,7 +187,7 @@ def save(r):
 if __name__ == '__main__':
     while m.state[2] < A.lo: step(W, HOLD)
     ck, E, LG, fixes, last_lag = {}, {}, {}, 0, 0
-    tries, seen, at = 0, set(), 0
+    tries, seen, at, beamed = 0, set(), 0, set()
     while m.state[2] < A.hi:
         r = m.state[2]
         if AUTO and r % 64 == 0 and r not in seen: seen.add(r); ahead(r)
@@ -227,6 +258,13 @@ if __name__ == '__main__':
             say(f'  {far[2]} fits {far[3]} more pictures'); res.insert(0, (0., *far[1:]))
         if not res or res[0][0] > BAD + .03:
             tries += 1  # a glitch over the split: judge further on
+            if tries == len(wins) - 1 and s not in beamed:
+                beamed.add(s); w = beam(s, ck)
+                if w:
+                    tries = 0; W = w; fixes += 1; save(s); m.bload(nm[0]); lag = last_lag = nm[1]; seen -= {q for q in seen if q > base}
+                    for q in [q for q in ck if q > base]: del ck[q]
+                    for q in [q for q in E if q >= base]: del E[q]; LG.pop(q, None)
+                    continue
             if tries == len(wins): say('STUCK at', s); save(s); break
             m.bload(ck[now][0]); lag = last_lag = ck[now][1]
             for q in [q for q in ck if q > now]: del ck[q]
