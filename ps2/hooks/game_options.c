@@ -244,12 +244,16 @@ void gs_frame(u32 pressed, u32 repeat)
 	}
 }
 
-/* SCREEN SETTING with VIDEO OUTPUT (temporary, for recording): the retail rows SCREEN MODE, SCREEN ADJUST and WALL
- * PAPER, then VIDEO OUTPUT (240p: this project's output, Tate 240p and Yoko 480i; 480i: the retail output in every
- * mode, video.c vid_480i) and EXIT. Drawn and driven as the retail state (0x001CD410-0x001CD9F0) does, which has no
- * spare row; it runs only in the builds with the full-frame video switch (video_enabled 2), others keep the retail
- * state. The retail settings are applied as it applies them: SCREEN MODE 0x0010FE20, WALL PAPER 0x0010E220, and
- * the retail save marked (1). */
+/* SCREEN SETTING with 480p: the retail rows SCREEN MODE, SCREEN ADJUST and WALL PAPER, then 480p (OFF: Yoko 480i, Tate
+ * 240p; ON: 480p in every mode, video.c vid_480p) and EXIT. Drawn and driven as the retail state (0x001CD410-
+ * 0x001CD9F0) does, which has no spare row; it runs only in the builds with the full-frame video switch
+ * (video_enabled 2), others keep the retail state. The retail settings are applied as it applies them: SCREEN MODE
+ * 0x0010FE20, WALL PAPER 0x0010E220, and the retail save marked (1).
+ *
+ * A display that cannot show 480p would leave the player blind, so switching it on asks first: the new output shows a
+ * dialog with a countdown, and without a Circle within SS_KEEP seconds (or on Cross) it goes back OFF. Only a kept
+ * setting is saved. A saved one can be cleared at start-up (settings.c: hold Cross as Mode Select opens). */
+#define SS_KEEP 10u
 #define SS_ROWS 4u /* EXIT is row SS_ROWS */
 #define SCREEN_SETTING 0x00338F68u /* $gp-28040 */
 #define ADJUST_X       0x00338F6Cu /* $gp-28036 */
@@ -257,27 +261,76 @@ void gs_frame(u32 pressed, u32 repeat)
 #define WALL_PAPER     0x00338F74u /* $gp-28028 */
 #define RETAIL_SAVE    0x00338F8Cu /* $gp-28004: 1 changed */
 #define ADJUST_TEMPLATE 0x00338940u /* $gp-29616: "  ,  " */
-extern u32 vid_480i;
-static const char *const ss_video[2] = {"240p", "480i"};
+extern u32 vid_480p;
+static u32 ss_keep; /* frames left to keep the 480p just switched on */
 static const char ss_video_help[] = "\x83\x72\x83\x66\x83\x49\x8F\x6F\x97\xCD\x82\xF0"; /* ビデオ出力を */
+
+static const char *const ss_onoff[2] = {"OFF", "ON"};
 
 static const char *const *ss_table(u32 row)
 {
-	return row == 0u ? (const char *const *)0x002A9460u : row == 2u ? (const char *const *)0x002A9470u : ss_video;
+	return row == 0u ? (const char *const *)0x002A9460u : row == 2u ? (const char *const *)0x002A9470u : ss_onoff;
 }
 
 static u32 ss_count(u32 row) { return row == 0u ? 3u : row == 2u ? 9u : 2u; }
 
 static volatile u32 *ss_value(u32 row)
 {
-	return row == 0u ? &EE_RAM(u32, SCREEN_SETTING) : row == 2u ? &EE_RAM(u32, WALL_PAPER) : (volatile u32 *)&vid_480i;
+	return row == 0u ? &EE_RAM(u32, SCREEN_SETTING) : row == 2u ? &EE_RAM(u32, WALL_PAPER) : (volatile u32 *)&vid_480p;
+}
+
+/* The question, in the game's memory card dialog (0x001D05C0): its panel 0x001CE830 and text 0x001CEC40 at the same
+ * places, and the frontend's button icons 0x001CE7B0 (0 circle, 3 cross; as in replaymenu.c) before the answers. */
+static const u8 kd_head[] = "\x81\x40\x81\x40\x81\x40\x81\x40\x81\x40\x81\x69\x83\x72\x83\x66\x83\x49\x8F\x6F\x97\xCD\x81\x40\x82\x53\x82\x57\x82\x4F\x82\x90\x81\x6A"; /* 　　　　　（ビデオ出力　４８０ｐ） */
+static const u8 kd_ask[] = "\x82\xB1\x82\xCC\x89\x66\x91\x9C\x90\xDD\x92\xE8\x82\xF0\x8E\x67\x97\x70\x82\xB5\x82\xDC\x82\xB7\x82\xA9\x81\x48"; /* この映像設定を使用しますか？ */
+static const u8 kd_back_a[] = "\x82\xA0\x82\xC6"; /* あと */
+static const u8 kd_back_b[] = "\x95\x62\x82\xC5\x8C\xB3\x82\xCC\x90\xDD\x92\xE8\x82\xC9\x96\xDF\x82\xE8\x82\xDC\x82\xB7\x81\x42"; /* 秒で元の設定に戻ります。 */
+static const u8 kd_yes[] = "\x82\xCD\x82\xA2"; /* はい */
+static const u8 kd_no[] = "\x82\xA2\x82\xA2\x82\xA6"; /* いいえ */
+#define KD_COLOUR 0x00808080u
+static void kd_text(const u8 *t, u32 x, u32 y)
+{
+	((void (*)(u32, const u8 *, u32, u32, u32, u32))0x001CEC40u)(2u, t, x, y, KD_COLOUR, 0u);
+}
+
+static void kd_icon(u32 icon, u32 x) { ((void (*)(u32, u32, u32, u32, u32))0x001CE7B0u)(icon, x, 280u, KD_COLOUR, 10u); }
+
+static void keep_dialog(u32 seconds)
+{
+	u8 n[5]; /* two full-width digits, the first blank under 10 */
+	n[0] = seconds >= 10u ? 0x82 : 0x81;
+	n[1] = seconds >= 10u ? (u8)(0x4Fu + seconds / 10u) : 0x40;
+	n[2] = 0x82;
+	n[3] = (u8)(0x4Fu + seconds % 10u);
+	n[4] = 0;
+	((void (*)(u32, u32, u32, u32, u32))0x001CE830u)(120u, 136u, 400u, 176u, KD_COLOUR);
+	kd_text(kd_head, 136u, 152u);
+	kd_text(kd_ask, 136u, 184u);
+	kd_text(kd_back_a, 136u, 216u);
+	kd_text(n, 168u, 216u);
+	kd_text(kd_back_b, 200u, 216u);
+	kd_icon(0u, 208u);
+	kd_text(kd_yes, 232u, 280u);
+	kd_icon(3u, 320u);
+	kd_text(kd_no, 344u, 280u);
 }
 
 void ss_frame(u32 pressed, u32 repeat)
 {
 	const s32 edit = EE_RAM(s32, EDIT_ROW);
 	u32 row = EE_RAM(u32, CURSOR), i;
-	if (edit >= 0) {
+	if (ss_keep) { /* only this question takes input until it is answered */
+		ss_keep--;
+		if (pressed & 0x10u) {
+			ss_keep = 0;
+			settings_changed();
+			GAME_SOUND(95, 36);
+		} else if ((pressed & 0x20u) || !ss_keep) {
+			ss_keep = 0;
+			vid_480p = 0;
+			GAME_SOUND(76, 40);
+		}
+	} else if (edit >= 0) {
 		const u32 n = ss_count((u32)edit);
 		u32 v = EE_RAM(u32, EDIT_VALUE);
 		if (repeat & 1u)
@@ -290,10 +343,11 @@ void ss_frame(u32 pressed, u32 repeat)
 		}
 		if (pressed & 0x10u) {
 			if (edit == 3) {
-				if (vid_480i != v) {
-					vid_480i = v;
+				if (v && !vid_480p)
+					ss_keep = SS_KEEP * 60u;
+				else if (!v && vid_480p)
 					settings_changed();
-				}
+				vid_480p = v;
 			} else {
 				*ss_value((u32)edit) = v;
 				GAME_CALL2(edit ? 0x0010E220u : 0x0010FE20u, v, 0u);
@@ -353,7 +407,7 @@ void ss_frame(u32 pressed, u32 repeat)
 				colour = now >= 0 ? EDITING : SELECTED;
 				GAME_CALL4(0x00129280u, 0u, (u32)(line * 8 - 7), 1u, 0u); /* the rose */
 			}
-			TEXT(i < 3u ? EE_RAM(const char *, 0x002A9080u + 4u * i) : i == 3u ? "VIDEO OUTPUT" : EXIT_LABEL, line, 2u,
+			TEXT(i < 3u ? EE_RAM(const char *, 0x002A9080u + 4u * i) : i == 3u ? "480p" : EXIT_LABEL, line, 2u,
 			     colour);
 			if ((s32)i == now || i == SS_ROWS)
 				continue;
@@ -389,6 +443,8 @@ void ss_frame(u32 pressed, u32 repeat)
 		}
 		GAME_CALL4(0x00129780u, 0u, 44u, 240u, 48u);
 	}
+	if (ss_keep)
+		keep_dialog((ss_keep + 59u) / 60u);
 }
 
 /* 0x001CD410 (SCREEN SETTING's first word, `lw a0,-28052(gp)`) -> j here; its delay slot `li v1,-1` has run. v0 is

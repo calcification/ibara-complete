@@ -28,7 +28,9 @@ void mc_tick(void);
 
 extern u32 opt_auto_bomb_bits, opt_health_bars;
 extern u32 opt_rng_arcade, opt_slowdown_arcade, opt_arcade05; /* game_options.c: OPTION > GAME SETTING */
-extern u32 vid_480i; /* video.c: SCREEN SETTING > VIDEO OUTPUT 480i (bit 22) */
+extern u32 vid_480p; /* video.c: SCREEN SETTING > 480p (bit 25) */
+#define PAD1_HELD 0x00341FA0u
+#define PAD_CANCEL 0x20u /* Cross */
 extern u32 opt_teresa_arcade; /* game_options.c: GAME SETTING > TERESA ROSE (bit 23) */
 void teresa_apply(void);
 extern u8 arr_stock, arr_bomb, arr_extend, arr_continue;
@@ -50,6 +52,7 @@ static struct {
 } card_options;
 #define OPTIONS_BYTES 8u
 static u8 dirty, retail_queued;
+static u8 left; /* a settings screen was left: save what changed */
 enum { OPT_COLD, OPT_IDLE, OPT_LOAD, OPT_SAVE };
 static u8 card_state;
 /* The Browser expects full-width Shift-JIS, as in the retail icon title. */
@@ -65,7 +68,8 @@ static u32 current_options(void)
 	       (u32)arr_stock << 9 | (u32)arr_bomb << 12 |
 	       (u32)arr_extend << 15 | (u32)arr_continue << 18 |
 	       opt_rng_arcade << 19 | opt_rng_arcade << 20 | opt_slowdown_arcade << 21 | /* bit 20 (RANK) follows GAME LOGIC */
-	       vid_480i << 22 | opt_teresa_arcade << 23 | (opt_rng_arcade & opt_arcade05) << 24; /* 24: ARCADE '05 */
+	       opt_teresa_arcade << 23 | (opt_rng_arcade & opt_arcade05) << 24 | /* 24: ARCADE '05 */
+	       vid_480p << 25;
 }
 
 static void apply_options(void)
@@ -77,7 +81,7 @@ static void apply_options(void)
 	}
 	const u32 stock = bits >> 9 & 7u;
 	const u32 bomb = bits >> 12 & 7u;
-	if (card_options.magic != OPTIONS_MAGIC || (bits >> 25) || stock > 5u || bomb > 5u)
+	if (card_options.magic != OPTIONS_MAGIC || (bits >> 26) || stock > 5u || bomb > 5u)
 		return;
 
 	opt_auto_bomb_bits = bits & 7u;
@@ -91,7 +95,12 @@ static void apply_options(void)
 	opt_arcade05 = opt_rng_arcade & bits >> 24;
 	/* bit 20 was RANK, now part of GAME LOGIC (bit 19): ignored */
 	opt_slowdown_arcade = bits >> 21 & 1u;
-	vid_480i = bits >> 22 & 1u;
+	/* bit 22 was the recording builds' 480i output (removed): ignored */
+	vid_480p = bits >> 25 & 1u;
+	if (vid_480p && (EE_RAM(u32, PAD1_HELD) & PAD_CANCEL)) { /* the way back from a display that shows no 480p */
+		vid_480p = 0;
+		dirty = left = 1;
+	}
 	opt_teresa_arcade = bits >> 23 & 1u;
 	teresa_apply();
 	/* Loaded in Mode Select before gameplay. The rank setter flushes the code edits. */
@@ -154,7 +163,6 @@ u32 settings_scores_known(void) { return card_state == OPT_IDLE || card_state ==
 u32 settings_frame(void)
 {
 	static u32 front_last;
-	static u8 left;
 	const u32 in_frontend = EE_RAM(u32, MAIN_STATE) == 9u;
 	const u32 front = EE_RAM(u32, FRONT_STATE);
 	if (in_frontend && front != front_last && front_last < 15u && (SETTINGS_SCREENS >> front_last & 1u))

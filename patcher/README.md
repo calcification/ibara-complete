@@ -57,9 +57,12 @@ deleted if it doesn't match. Keep it to yourself: it contains the game.
   Black Label rules instantly. EXIT switches them off again.
 * **Video.** Yoko stays interlaced and filtering is off in all orientations. TATE R / TATE L switch to full-frame
   240p with 240 active lines on NTSC output. Change the orientation in OPTION → SCREEN SETTING → SCREEN MODE.
-  SCREEN SETTING → VIDEO OUTPUT (temporary, for recording) picks 240p (the above, default) or 480i: the retail
-  game's output in every orientation (interlaced Tate, the retail picture size and texture filtering). The choice is
-  saved with the added settings, which load at Mode Select: the boot screens before it keep filtering off.
+  SCREEN SETTING → 480p (OFF by default; saved with the added settings) switches every orientation to 480p (31 kHz):
+  Tate is the 240p picture with every line doubled (320 x 240 → 640 x 480), Yoko is 360 x 480 (1.5x) with 480 real
+  lines, from dithered 16-bit output buffers. It needs a display and cable that take 480p from a PS2 (component).
+  Turning it on shows a question on the new output; without ○ (はい) within 10 seconds, or with ×, it goes back to OFF.
+  If a saved ON leaves you without a picture, hold × from the title screen until Mode Select has opened: 480p goes
+  OFF and is saved so. The title and the screens before it always run without 480p.
 * **OPTION → GAME SETTING:** GAME LOGIC (PS2, ARCADE '05 or ARCADE '06; '05 is the 2005 program `ibarao`, '06 the
   2006 update `ibara`; research/phase61) and SLOWDOWN (PS2 or ARCADE), PS2 by default, saved with the other settings and recorded in
   replays. GAME LOGIC ARCADE (called RNG ARCADE in the code) starts each game from the arcade's random seed (the original Ibara's in Arcade and Arrange,
