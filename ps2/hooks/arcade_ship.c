@@ -21,9 +21,10 @@
  *     Not at the press that starts the game, as the arcade: the PS2 starts it on the Circle that chooses the
  *     difficulty (its menus take no Start there), and Circle and Cross (the menus' confirm and back) are bomb and shot
  *     in the default KEY CONFIG. The player-start code (0x001CE6C0, on that Circle) sets a ship from the buttons
- *     held the frame before as well (Circle itself does not count; this is the ship of a Practice start, which has no
- *     Stage 1 start); arcade_ship_stage_start then sets each side's ship word and the speed the player set-up took
+ *     held the frame before as well (Circle itself does not count; this is the ship of a Practice start on a later
+ *     stage); arcade_ship_stage_start then sets each side's ship word and the speed the player set-up took
  *     from it (+0x18 / +0x1C, table 0x00205F50 by ship word; the rest of the player reads the ship word as it plays).
+ *     Not at a RESTART from the pause menu: that starts Stage 1 at once, and keeps the ship.
  *   - continue or join: the join code (0x0012C5C8, a side with no ship that presses Start; PS2's continue is the same
  *     code) reads the side's mapped input in its record (+0x24C) on that frame, as the arcade.
  *
@@ -89,10 +90,19 @@ static u32 picked(u32 side, u32 type)
 
 #define SPEEDS 0x00205F50u /* the player set-up's speed per ship word (0x0012D678) */
 
-/* Stage 1's first update, before the replay takes its start state (rpl.c game_start; not in a playback) */
+/* Practice from one of Arcade's PLAY DATA slots: the ship is the slot's type, which 0x00113C2C puts in FIGHTER */
+static u32 from_slot(void)
+{
+	return !EE_RAM(u32, MODE_INDEX) && EE_RAM(u32, PRACTICE) && EE_RAM(s32, PLAY_DATA) >= 0;
+}
+
+/* Stage 1's first update, before the replay takes its start state (rpl.c game_start; not in a playback, nor after the
+ * pause menu's RESTART, which keeps the ships) */
 void arcade_ship_stage_start(void)
 {
 	u32 s;
+	if (from_slot())
+		return;
 	for (s = 0; s < 2u; s++) {
 		const u32 rec = REC(s);
 		u32 ship;
@@ -110,10 +120,8 @@ void arcade_ship_stage_start(void)
 u32 arcade_ship_pick(u32 join, u32 t0, u32 s3)
 {
 	const u32 side = join ? s3 : t0;
-	/* Practice from one of Arcade's PLAY DATA slots: the slot's type, which 0x00113C2C has just put in FIGHTER */
-	const u32 slot = !join && !EE_RAM(u32, MODE_INDEX) && EE_RAM(u32, PRACTICE) && EE_RAM(s32, PLAY_DATA) >= 0;
 	u32 held;
-	if (slot || !combos(side, join))
+	if ((!join && from_slot()) || !combos(side, join))
 		return CONFIG_TYPE(side);
 	held = join ? EE_RAM(u16, REC(side) + REC_HELD) : EE_RAM(u16, MAPPED(side)) & EE_RAM(u16, MAPPED(side) + 2u);
 	return picked(side, arcade_type(held, EE_RAM(u32, REC(side) + 4u) & 3u));

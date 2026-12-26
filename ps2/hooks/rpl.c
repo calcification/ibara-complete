@@ -644,14 +644,14 @@ static u32 stage_one_start(void)
 	return !EE_RAM(u32, 0x00338FA4u);
 }
 
-static void game_start(void)
+static void game_start(u32 restarted)
 {
 	struct rpl_head *h = HEAD;
 	u32 i, fighters;
 	void arcade_ship_stage_start(void);
 	started = 1;
 	cur = rpl_mode;
-	if (cur != RPL_PLAY)
+	if (cur != RPL_PLAY && !restarted) /* the pause menu's RESTART keeps the ships */
 		arcade_ship_stage_start(); /* the ships of the buttons held as Stage 1 begins (format 52) */
 #ifdef RPL_TRACE
 	{ /* TEST: the enemy pool at the start (flags, type, state, parent) at 0x01EF0000 (record) / 0x01EF8000 (play) */
@@ -1292,6 +1292,7 @@ void rpl_update(void)
 	}
 #endif
 	if (!started) {
+		const u32 restarted = restart_pending;
 		if (restart_pending) {
 			extern u32 sel_active;
 			extern u32 sel_pending[2];
@@ -1308,7 +1309,7 @@ void rpl_update(void)
 			void game_start_reset(void); /* game_start.c: shots, bullets, items, XTC, boss cancel */
 			game_start_reset();
 		}
-		game_start();
+		game_start(restarted);
 	} else {
 		EE_RAM(u32, FRAMES) += 1u;
 	}

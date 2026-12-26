@@ -70,7 +70,8 @@ deleted if anything is wrong. Keep it to yourself: it contains the game.
   (research/phase60). Saved with the other settings; it changes only those pictures, so replays are unaffected.
 * **CONFIG → FIGHTER TYPE** (Arcade and Arrange, per player): BUTTON COMBO (default) or TYPE A–D. BUTTON COMBO is the
   arcade's way: the buttons you hold as Stage 1 loads, or when you press Start to continue or join, pick the ship.
-  Nothing: A, shot: B, bomb: C, shot + bomb: D. TYPE A–D always gives that ship, in Practice too. Noir has no such row:
+  Nothing: A, shot: B, bomb: C, shot + bomb: D. RESTART keeps the ship you were
+  flying, and Practice from a PLAY DATA slot uses the slot's ship. TYPE A–D always gives that ship. Noir has no such row:
   Black Label picks the ship on its select screen and keeps it through deaths and continues.
 * **RANK gauge:** Arcade defaults to OFF and KURO defaults to ON. Change either setting in its CONFIG menu.
   Attract mode suppresses the gauge. Turning it on in Arcade frees its space by hiding the stage name.
