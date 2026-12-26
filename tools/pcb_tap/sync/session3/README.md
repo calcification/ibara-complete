@@ -44,6 +44,8 @@ The numbers above are session 2's. For another recording, `words.py` and `exact.
 - `K0`: refresh = analyzer frame + K0. It changes with the power-on (session 2: 518; session 3 of 2026-12-26: 477).
 - `COIN`: the refresh of the coin, which is not wired. The credit shows about 12 refreshes later.
 - `OFF`, `DROPS`: where the capture sits against MAME, and the video frames it dropped (may be empty).
+- `KEEP`: save points held in memory (12, some 4.7 GB per solver; three at once need 9 on a 16 GB machine).
+- `MASK`: parts of the picture not judged in a range of refreshes (see `exact.py`).
 - `BAD`: how much of a 16x16 block may differ in a picture that fits (0.14; 0.2 for the captures of 2026-12-26).
 - `LEVELS`: the capture's gray as offset and slope of MAME's ("9,.712" for the captures of 2026-12-26). Without it the
   STAGE 1 card alone reads as a mismatch there.
@@ -53,4 +55,5 @@ and where the title cuts to black (Start + 5 refreshes, so K0), then try K0 +-2 
 is 320x240 gray already. Each running `exact.py` takes about 4 GB. Where the board loses many refreshes in a row,
 start from all its repeats as `--holds` (video frame - OFF + 1), leaving out runs of four or more (a still picture): one
 or two at a time is all `exact.py` tries. In those captures a board repeat differs by 0.1-0.7 levels, and the capture's
-own copies by 0.0.
+own copies by 0.0. Two repeats in a row are two holds. Not every
+repeat is a lost refresh: in a stage's intro the scenery moves every other refresh in MAME too.
