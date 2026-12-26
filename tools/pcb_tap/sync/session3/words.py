@@ -1,7 +1,8 @@
 """Session words from the analyzer for a given read schedule, as feed.lua's "refresh hexbits".
-usage: words.py A.npy OUT TAU_US [READLOG]   refresh = analyzer frame + 518; the coin at 1548..1553"""
-import sys, numpy as np
-K0, COIN, LINE = 518, 1548, 16661.5625 / 262
+usage: words.py A.npy OUT TAU_US [READLOG]   refresh = analyzer frame + K0; the coin at COIN..COIN+5.
+K0 and COIN change with every power-on (environment; the defaults are session 2's): fit them on the title and the stage intro."""
+import os, sys, numpy as np
+K0, COIN, LINE = int(os.environ.get('K0', 518)), int(os.environ.get('COIN', 1548)), 16661.5625 / 262
 BITS = [(0, 1), (1, 2), (2, 4), (3, 8), (4, 0x10), (5, 0x20), (6, 0x80)]
 def load(p):
     a = np.load(p, mmap_mode='r'); v = np.asarray(a) >> 7

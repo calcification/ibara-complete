@@ -36,3 +36,17 @@ What made it work:
 
 The result (board 9 lost refreshes, MAME's recompiler 5, the PS2 28) is in
 [docs/HANDOFF_PCB_SLOWDOWN_2026-12-25.md](../../../../docs/HANDOFF_PCB_SLOWDOWN_2026-12-25.md).
+
+## Other sessions
+
+The numbers above are session 2's. For another recording, `words.py` and `exact.py` take them from the environment:
+
+- `K0`: refresh = analyzer frame + K0. It changes with the power-on (session 2: 518; session 3 of 2026-12-26: 477).
+- `COIN`: the refresh of the coin, which is not wired. The credit shows about 12 refreshes later.
+- `OFF`, `DROPS`: where the capture sits against MAME, and the video frames it dropped (may be empty).
+- `LEVELS`: the capture's gray as offset and slope of MAME's ("9,.712" for the captures of 2026-12-26). Without it the
+  STAGE 1 card alone reads as a mismatch there.
+
+To find them: play MAME without inputs and match its attract pictures to the capture (OFF), see where they part (COIN)
+and where the title cuts to black (Start + 5 refreshes, so K0), then try K0 +-2 with `exact.py`. A capture named `*.u8`
+is 320x240 gray already. Each running `exact.py` takes about 4 GB.

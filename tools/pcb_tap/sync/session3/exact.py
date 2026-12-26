@@ -20,9 +20,13 @@ for n in ('la', 'cap', 'v0', 'bh', 'work', 'out'): add(n)
 add('--tau', type=float, default=-826); add('--hi', type=int, default=10600); add('--lo', type=int, default=2400)
 add('--win', type=float, default=2500); add('--words'); add('--holds')
 A = ap.parse_args()
-DROPS, LAG, PERIOD = (3596, 8428, 13260), -4, 1920
-def vf(r): v = r + 301; return v - sum(1 for d in DROPS if v >= d) + LAG
-V0 = int(A.v0); h = np.memmap(A.cap, np.uint8, 'r'); h = h[:len(h) // 691200 * 691200].reshape(-1, 720, 960)
+# the capture frame of refresh r + 1's picture is about r + OFF, less the pictures the capture dropped (environment; session 2's)
+OFF, LAG = int(os.environ.get('OFF', 301)), -4
+DROPS = tuple(int(x) for x in os.environ.get('DROPS', '3596,8428,13260').split(',') if x)
+def vf(r): v = r + OFF; return v - sum(1 for d in DROPS if v >= d) + LAG
+V0 = int(A.v0); h = np.memmap(A.cap, np.uint8, 'r')
+SMALL = A.cap.endswith('.u8')  # 320x240 already
+h = h[:len(h) // 76800 * 76800].reshape(-1, 240, 320) if SMALL else h[:len(h) // 691200 * 691200].reshape(-1, 720, 960)
 a, fall = WD.load(A.la); W = WD.build(a, fall, A.tau, {})
 if A.words: W = {int(l.split()[0]): int(l.split()[1], 16) for l in open(A.words)}
 # a hold is tried only near a picture the board itself repeated: refresh + 3 there is feed.lua's HOLDS number
@@ -34,10 +38,12 @@ CAP = {}
 def cap(v):
     if v not in CAP:
         if len(CAP) > 400: CAP.clear()
-        CAP[v] = cv2.GaussianBlur(cv2.resize(h[v - V0], (320, 240), interpolation=cv2.INTER_AREA).astype(np.float32), (3, 3), 0)[4:-4, 8:276]
+        CAP[v] = cv2.GaussianBlur((h[v - V0] if SMALL else cv2.resize(h[v - V0], (320, 240), interpolation=cv2.INTER_AREA)).astype(np.float32), (3, 3), 0)[4:-4, 8:276]
     return CAP[v]
 m = Mame(A.work, start=0); m.grabpath = f'/dev/shm/{os.path.basename(A.work)}.raw'
 BAD, lead = .14, 0
+# the capture's gray = LEVELS[0] + LEVELS[1] * MAME's (environment, "9,.712"): sharper than matching mean and spread
+LEVELS = [float(x) for x in os.environ['LEVELS'].split(',')] if os.environ.get('LEVELS') else None
 lag = 0  # video frames the capture runs ahead (-) or behind (+) MAME: the capture repeats and skips pictures (it comes
 # back to 0); a refresh lost on the board and not in MAME moves it +1 for good
 def err(r):  # columns past 276 are the HUD (the 1P side's text differs)
@@ -47,7 +53,7 @@ def err(r):  # columns past 276 are the HUD (the 1P side's text differs)
     g = cv2.GaussianBlur(m.grab(), (3, 3), 0)[4:-4, 8:276]; v = vf(r + 1); best = (9., 0)
     for l in sorted(range(-3, 4), key=lambda x: (abs(x - lag), abs(x))):
         if v + l - V0 >= len(h): continue
-        b = cap(v + l); d = np.abs((b - b.mean()) * (g.std() / max(b.std(), 1)) - (g - g.mean())) > 40
+        b = cap(v + l); d = np.abs((b - LEVELS[0]) / LEVELS[1] - g if LEVELS else (b - b.mean()) * (g.std() / max(b.std(), 1)) - (g - g.mean())) > 40
         e = float(cv2.boxFilter(d.astype(np.float32), -1, (16, 16)).max()); best = min(best, (e, l), key=lambda x: x[0])
         if best[0] < .1: break
     if best[0] < .14: lag = best[1]
@@ -90,9 +96,9 @@ if __name__ == '__main__':
     tries = 0
     while m.state[2] < A.hi:
         r = m.state[2]
-        if r % 8 == 0:
+        if r % 16 == 0:  # each state is some 300 MB in MAME's memory: 12 of them
             for q in [q for q in ck if q <= r - 168 or q == r]: del ck[q]
-            n = f'c{r // 8 % 21}'; m.bsave(n); ck[r] = (n, lag)
+            n = f'c{r // 16 % 12}'; m.bsave(n); ck[r] = (n, lag)
         r = step(W, HOLD); E[r] = err(r); LG[r] = lag
         if lag != last_lag: say(f'  lag {last_lag:+d} -> {lag:+d} at {r}'); last_lag = lag
         if r % 200 == 0: say('at', r, 'fixes', fixes, 'median err %.3f' % np.median([E[q] for q in range(r - 199, r + 1) if q in E]))
@@ -138,7 +144,7 @@ if __name__ == '__main__':
         for d, q, w in sorted(cand, key=lambda c: abs(c[0])):  # the likeliest first: the first that fits is taken
             if q >= min(ck) and attempt([(q, w)], d): break
         res.sort(key=lambda x: x[0])
-        if res[0][0] > .12:
+        if res and res[0][0] > .12:
             top = [x[2][0] for x in res[:7]]
             for p, q in itertools.combinations(top, 2):
                 if p[0] != q[0] and attempt([p, q], 0): break
