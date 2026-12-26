@@ -191,6 +191,9 @@ if __name__ == '__main__':
         keep = play(W, HOLD, nm, lo, hi); cand = []
         for q in range(max(min(ck), s - 24), s + 5):
             for w, d in options(q).items(): cand.append((d, q, w))
+        for q in range(s + 5, hi):  # an open reading inside the judged pictures: it can only help together with another
+            for w, d in options(q).items():
+                if abs(d) < 1500: cand.append((np.sign(d) * (abs(d) + 1000) if d else 1000, q, w))
         if tries:  # a word can show late: against a wall only the camera's fraction moves, seen when it crosses a pixel
             for q in range(max(min(ck), s - 150), s - 24):
                 for w, d in options(q).items():
