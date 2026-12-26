@@ -81,7 +81,11 @@ def ahead(r0, n=100, use=64):
     """the board's lost refreshes in r0 .. r0 + use: play n refreshes, find which pass's picture each video frame shows (a
     path that falls behind only where the video repeats a picture; what it soon makes up was the capture's own copy), and hold there"""
     global HOLD, zero
-    m.bsave('ahead'); pc0 = m.state[0]; v0 = vf(r0 + 1); old = {q for q in HOLD if r0 <= q < r0 + use}
+    m.bsave('ahead'); pc0 = m.state[0]
+    near = [q for q in range(r0 - 14, r0) if E.get(q, 1) < BAD]
+    if len(near) > 6: zero = min(LG[q] for q in near) + 3  # follow the capture when it slides
+    base = zero if zero is not None else 3  # the window starts at the steady place, so that no loss falls between two windows
+    v0 = vf(r0 + 1) + base - 3; old = {q for q in HOLD if r0 <= q < r0 + use}
     n = min(n, len(h) + V0 - v0 - 6)
     if n < 20: return
     V = np.stack([cap(v0 + k)[::2, ::3] for k in range(-3, n + 3)]) if n else None
@@ -95,25 +99,25 @@ def ahead(r0, n=100, use=64):
         first = {0: U[0]}  # after a restore MAME's first picture is stale: keep the first turn's
         M, big = 60, 1e6; best, back = np.full(M, big), []
         if zero is None:  # calm at the first call: the one place that fits most pictures
-            zero = int(np.argmin([np.median([np.abs(V[k + 3] - U[k + 3 - L]).mean() for k in range(4, 40)]) for L in range(7)])); say(f'  steady place {zero - 3:+d}')
+            zero = int(np.argmin([np.median([np.abs(V[k + 3] - U[k + 3 - L]).mean() for k in range(4, 40)]) for L in range(7)])); say(f'  steady place {zero - 3:+d}'); v0 += zero - 3; return ahead(r0, n, use)
         for k in range(n):  # L = how far the picture is behind, from -3; the start is free
             c = np.array([np.minimum(np.abs(V[k + 3] - U[k + 3 - L]), 80).mean() if 0 <= k + 3 - L and k + 3 - L in U else 50. for L in range(M)])
-            if k == 0: best = np.where(np.arange(M) < 7, c + 2. * np.abs(np.arange(M) - zero), big); back.append(np.arange(M)); continue
+            if k == 0: best = np.where(np.arange(M) < 7, c + 2. * np.abs(np.arange(M) - 3), big); back.append(np.arange(M)); continue
             up = np.r_[big, best[:-1]] + (big if not rp[k] else 6. if dv[k + 2] < .02 else .5); down = np.r_[best[1:], big] + 1.  # down: the capture skipped one
             w = np.argmin([best, up, down], 0); best = np.choose(w, [best, up, down]) + c; back.append(np.arange(M) - np.choose(w, [0, 1, -1]))
         L = [int(np.argmin(best))]
         for b in back[:0:-1]: L.append(int(b[L[-1]]))
         L = L[::-1]; L = [min(L[k:k + 12]) for k in range(n)]  # the capture's own copy: it catches up soon
         for k in range(1, n): L[k] = max(L[k], L[k - 1])
-        if os.environ.get('SHOW'): say(f'  turn {turn} path', ''.join(f'{x - zero:+d}' if i == 0 or x != L[i - 1] else '.' for i, x in enumerate(L)))
+        if os.environ.get('SHOW'): say(f'  turn {turn} path', ''.join(f'{x - 3:+d}' if i == 0 or x != L[i - 1] else '.' for i, x in enumerate(L)))
         # a picture that stands after step s is a hold at s - 1
         new = set()
         for k in range(1, n):
-            for x in range(L[k] - L[k - 1]): new.add(r0 + k - (zero - 3) - 1 - x)
+            for x in range(L[k] - L[k - 1]): new.add(r0 + k - 1 - x)
         new = {q for q in new if r0 <= q < r0 + use}; cur = {q for q in HOLD if r0 <= q < r0 + use}
         if new == cur: break
         HOLD = {q for q in HOLD if q < r0} | new
-    if L[0] != zero: say(f'  at {r0} the capture is {L[0] - zero:+d} from its steady place')
+    if L[0] != 3: say(f'  at {r0} the capture is {L[0] - 3:+d} from its steady place {zero - 3:+d}')
     if new or old: say(f'  {len(new)} lost in {r0}..{r0 + use}: {sorted(new)}')
     m.bload('ahead')
 def play(w, hold, ck, lo, hi, cut=9.):
