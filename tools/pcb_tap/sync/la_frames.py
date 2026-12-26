@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""Turn a logic-analyzer recording of the board (sigrok .sr) into one input word per board frame.
+"""Turn a logic-analyzer recording of the board (sigrok .sr, or .bin) into one input word per board frame.
+
+Record with `-O binary -o REC.bin`: sigrok rewrites a whole .sr for every 10 ms of data and dies after some minutes.
 
 Channels (as wired for session 2): D0 up, D1 down, D2 left, D3 right, D4 shot, D5 bomb, D6 start, D7 vertical sync.
 The inputs are active low (0 V while held). Vsync is a short low pulse once a frame; frame k starts at the k-th
@@ -21,15 +23,18 @@ ap.add_argument('--coin', type=int, help='frame to add a coin press at (coin is 
 ap.add_argument('--info', action='store_true', help='print timing and bounce statistics')
 a = ap.parse_args()
 
-z = zipfile.ZipFile(a.rec)
-meta = z.read('metadata').decode()
-rate = None
-for line in meta.splitlines():
-    if line.startswith('samplerate='):
-        v, u = line.split('=')[1].split()
-        rate = float(v) * {'Hz': 1, 'kHz': 1e3, 'MHz': 1e6}[u]
-names = sorted((n for n in z.namelist() if n.startswith('logic-1-')), key=lambda n: int(n.rsplit('-', 1)[1]))
-s = np.frombuffer(b''.join(z.read(n) for n in names), np.uint8)
+if not zipfile.is_zipfile(a.rec):   # sigrok-cli -O binary: one byte per sample, at the 1 MHz asked for
+    rate, s = 1e6, np.fromfile(a.rec, np.uint8)
+else:
+    z = zipfile.ZipFile(a.rec)
+    meta = z.read('metadata').decode()
+    rate = None
+    for line in meta.splitlines():
+        if line.startswith('samplerate='):
+            v, u = line.split('=')[1].split()
+            rate = float(v) * {'Hz': 1, 'kHz': 1e3, 'MHz': 1e6}[u]
+    names = sorted((n for n in z.namelist() if n.startswith('logic-1-')), key=lambda n: int(n.rsplit('-', 1)[1]))
+    s = np.frombuffer(b''.join(z.read(n) for n in names), np.uint8)
 v = (s >> 7) & 1
 e = np.flatnonzero(np.diff(v)) + 1
 fall = e[v[e] == 0]
