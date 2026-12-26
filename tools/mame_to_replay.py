@@ -845,7 +845,7 @@ def main() -> int:
     textures = read_textures(a.textures) if a.textures else None
     p2pos = None
     if a.ibara_rom:
-        sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "patcher"))
+        sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "patcher_src"))
         from apply_kuro_patch import (P2_POS_FLASH, IBARAO_SHIFT, read_ibara_program,  # noqa: E402
                                       read_ibarao_program)
         prog = read_ibarao_program(a.ibara_rom) if ibarao else read_ibara_program(a.ibara_rom)

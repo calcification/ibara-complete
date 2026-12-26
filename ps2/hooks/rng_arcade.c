@@ -355,6 +355,14 @@ const struct grid_slot grid_residue __attribute__((aligned(16))) = {"IBARA-GRID-
  * later, so every slot holds the bytes 0x30 on in the other program. The patcher writes it after this tag from the
  * user's ibarao_u4 (apply_kuro_patch.py GRID05_TAG) and sets tag[15] to 1; without it '05 uses grid_residue. */
 const struct grid_slot grid_residue05 __attribute__((aligned(16))) = {"IBARA-GRIDO-01", {0}, {0}, {0}, {0}, {0}, {0}, {0}, {0}};
+/* the arcade programs the patcher had: bit 1 ibarao ('05), bit 2 ibara ('06), as GAME LOGIC's values (volatile: see
+ * rng_arcade_boot05) */
+u32 logic_roms(void)
+{
+	return (u32)(*(const volatile char *)&grid_residue05.tag[15] == 1) << 1 |
+	       (u32)(*(const volatile char *)&grid_residue.tag[15] == 1) << 2;
+}
+
 /* the cover cell's residue bits (cover_cell below), set at each game's start by rng_arcade_logic05 */
 const u8 *grid_bits = grid_residue.bits;
 

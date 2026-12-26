@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Phase 59: patcher/bl_hud_atlas.json from a capture of a Black Label game (research/phase59/hud_capture.lua or
+"""Phase 59: patcher_src/bl_hud_atlas.json from a capture of a Black Label game (research/phase59/hud_capture.lua or
 research/phase58/bl_rank_capture.lua: U lines and their pixels in CAPTURE.bin).
 
-    python3 research/phase59/build_hud_atlas.py CAPTURE ibarablk_u2 patcher/bl_hud_atlas.json [frame]
+    python3 research/phase59/build_hud_atlas.py CAPTURE ibarablk_u2 patcher_src/bl_hud_atlas.json [frame]
 
 frame (default: the capture's last): only uploads up to that frame count. The atlas holds coordinates only:
 * "sprites": [blitter x, y, w, h, page x, page y]: the parts of Black Label's in-game HUD that ps2/hooks/bl_hud.c draws,

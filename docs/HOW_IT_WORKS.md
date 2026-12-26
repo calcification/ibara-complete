@@ -106,8 +106,8 @@ the arcade's frame budget, the PS2 holds the update for a frame, as the arcade w
 executable and applies the word patches. Where the user supplies their own arcade ROM sets, it also converts the
 material taken from them.
 
-Players don't get that image. They get a **patch** (`patcher/*.patch`, made by `scripts/make_patch.py`) and apply
-it to their own disc with `patcher/apply_kuro_patch.py`, which uses only Python's standard library:
+Players don't get that image. They get a **patch** (`patcher_src/*.patch`, made by `scripts/make_patch.py`) and apply
+it to their own disc with `patcher/ibara_patcher.py` (one file, packed from `patcher_src/` by `scripts/build_patcher.py`), which uses only Python's standard library:
 
 * The patch is a list of operations. COPY takes bytes from the player's own disc, and DATA carries bytes this
   project made (the hook code, changed words, directory records). Retail bytes, the executable's included, are always
@@ -116,7 +116,8 @@ it to their own disc with `patcher/apply_kuro_patch.py`, which uses only Python'
   game data out of the patch.
 * Some features need facts or artwork from the arcade games: a few bytes of the arcade program's start-up state, and
   for the Black Label mode its ship select, rank bar, title and music. The patcher reads these from the player's own
-  MAME ROM sets, checking every file by size and CRC. Nothing from the ROMs is in this repository.
+  MAME ROM sets, checking every file by size and CRC. Each set is optional: its slots stay empty without it, and the game's menus
+  leave out what an empty slot would give. Nothing from the ROMs is in this repository.
 * The result is checked against the SHA-256 of the disc the patch was made from, and deleted if it doesn't match.
 
 ## Keeping it working

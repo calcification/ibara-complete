@@ -56,7 +56,7 @@ u32 opt_teresa_arcade; /* TERESA ROSE: 0 PS2 (default), 1 ARCADE; settings.c bit
 u8 gs_open; /* GAME SETTING is open (read by gs_state_entry) */
 
 /* TERESA ROSE (research/phase60): the PS2 repainted the Stage 6 boss's full figure (archive entry 849), the
- * cut-in's close-up panels (871) and her in the bosses' group picture of the Stage 1 opening (840) to cover her. The patcher (patcher/teresa_art.py) adds copies with the arcade's
+ * cut-in's close-up panels (871) and her in the bosses' group picture of the Stage 1 opening (840) to cover her. The patcher (patcher_src/teresa_art.py) adds copies with the arcade's
  * pixels, from the user's own ibara u2, as three new archive entries and writes their indices here; without them
  * (0xFFFFFFFF) the option changes nothing. The game cannot draw a texture by a new index (tested: the cut-in drew
  * as a dark shape), so the three keep their indices and their disc positions are swapped instead: the archive
@@ -76,13 +76,19 @@ static volatile u32 *teresa_slot_of(u32 tbl, u32 index)
 	return (volatile u32 *)(tbl + EE_RAM(u32, tbl + rec));
 }
 
+static u32 have_teresa(void)
+{
+	/* the patcher adds the three in this order, so group is the highest index; volatile: it writes them after the build */
+	const volatile struct teresa_slot *t = &teresa_art;
+	return t->figure < 0x8000u && t->panels < 0x8000u && t->group < 0x8000u;
+}
+
 void teresa_apply(void)
 {
 	const u32 tbl = EE_RAM(u32, ARCHIVE_TABLE);
 	const u32 ids[3][2] = {{849u, teresa_art.figure}, {871u, teresa_art.panels}, {840u, teresa_art.group}};
 	u32 k;
-	/* the patcher adds the three in this order, so group is the highest index */
-	if (teresa_art.figure >= 0x8000u || teresa_art.panels >= 0x8000u || teresa_art.group >= 0x8000u || tbl < 0x00100000u || tbl >= 0x02000000u ||
+	if (!have_teresa() || tbl < 0x00100000u || tbl >= 0x02000000u ||
 	    (tbl & 3u) || EE_RAM(u32, tbl) != 0x044C4254u || (EE_RAM(u32, tbl + 8u) >> 16) <= teresa_art.group)
 		return;
 	if (!teresa_pos[0][0])
@@ -115,6 +121,21 @@ static const char *const gs_logic[3] = {"PS2", "ARCADE '05", "ARCADE '06"};
 static const char gs_rng[] = "\x83\x51\x81\x5B\x83\x80\x83\x8D\x83\x57\x83\x62\x83\x4E\x82\xCC\x93\xAE\x8D\xEC\x82\xF0"; /* ゲームロジックの動作を */
 static const char gs_slow[] = "\x8F\x88\x97\x9D\x97\x8E\x82\xBF\x82\xCC\x93\xAE\x8D\xEC\x82\xF0"; /* 処理落ちの動作を */
 static const char gs_teresa[] = "\x83\x65\x83\x8C\x83\x54\x81\x45\x83\x8D\x81\x5B\x83\x59\x82\xCC\x8A\x47\x82\xF0"; /* テレサ・ローズの絵を */
+/* What the disc offers depends on the arcade ROMs the patcher was given: GAME LOGIC ARCADE '05 and '06 need their
+ * program's data (rng_arcade.c logic_roms), TERESA ROSE its art. A choice without them is not listed, and a row with
+ * nothing to choose is left out; a saved setting the disc cannot give falls back to PS2 (gs_limit, settings.c). */
+u32 logic_roms(void); /* rng_arcade.c: bit 1 '05, bit 2 '06 */
+static u32 gs_offers(u32 item, u32 v) /* item: 0 GAME LOGIC, 1 SLOWDOWN, 2 TERESA ROSE, 3 EXIT */
+{
+	return !v || (item == 0u ? logic_roms() >> v & 1u : item == 1u || have_teresa());
+}
+static u32 gs_item(u32 row) /* the item on a screen row */
+{
+	if (!logic_roms())
+		row++;
+	return row >= 2u && !have_teresa() ? 3u : row;
+}
+static u32 gs_rows(void) { return 1u + (logic_roms() != 0u) + have_teresa(); } /* the settings; EXIT is the next row */
 static const char *const gs_help[(GS_ROWS + 1u) * 2u] = {gs_rng, SET_FOR, gs_slow, SET_FOR, gs_teresa, SET_FOR,
 							 BACK_TO_OPT, BLANK};
 
@@ -140,9 +161,22 @@ static void gs_set(u32 row, u32 v)
 		*gs_setting(row) = v;
 }
 
-static u32 gs_count(u32 row) { return row == 0u ? 3u : 2u; }
+void gs_limit(void) /* settings loaded from a card: only what this disc offers */
+{
+	if (!gs_offers(0u, gs_get(0u)))
+		gs_set(0u, 0u);
+	if (!have_teresa())
+		opt_teresa_arcade = 0;
+}
 
-static const char *gs_value_text(u32 row, u32 v) { return row == 0u ? gs_logic[v] : gs_values[v]; }
+/* the drop-down lists only the offered values: its line i is the value gs_line(item, i) */
+static u32 gs_count(u32 item) { return item == 0u ? 1u + (logic_roms() >> 1 & 1u) + (logic_roms() >> 2 & 1u) : 2u; }
+
+static u32 gs_line(u32 item, u32 i) { return item == 0u && i == 1u && !gs_offers(0u, 1u) ? 2u : i; }
+
+static u32 gs_line_of(u32 item, u32 v) { return gs_line(item, 1u) == v ? 1u : v; }
+
+static const char *gs_value_text(u32 item, u32 v) { return item == 0u ? gs_logic[v] : gs_values[v]; }
 
 /* OPTION row 3 confirmed (opt_accept_entry): open GAME SETTING as SCREEN SETTING's state does (0x001CD398) */
 void gs_enter(void)
@@ -166,9 +200,10 @@ static void gs_close_popup(void)
 void gs_frame(u32 pressed, u32 repeat)
 {
 	const s32 edit = EE_RAM(s32, EDIT_ROW);
+	const u32 rows = gs_rows(), item = edit >= 0 ? gs_item((u32)edit) : 0u;
 	u32 row = EE_RAM(u32, CURSOR), i;
 	if (edit >= 0) { /* the drop-down: PS2 / ARCADE, or PS2 / ARCADE '05 / ARCADE '06 */
-		const u32 n = gs_count((u32)edit);
+		const u32 n = gs_count(item);
 		u32 v = EE_RAM(u32, EDIT_VALUE);
 		if (repeat & 1u)
 			v = v ? v - 1u : n - 1u;
@@ -179,8 +214,9 @@ void gs_frame(u32 pressed, u32 repeat)
 			GAME_SOUND(99, 28);
 		}
 		if (pressed & 0x10u) {
-			if (gs_get((u32)edit) != EE_RAM(u32, EDIT_VALUE)) {
-				gs_set((u32)edit, EE_RAM(u32, EDIT_VALUE));
+			const u32 to = gs_line(item, EE_RAM(u32, EDIT_VALUE));
+			if (gs_get(item) != to) {
+				gs_set(item, to);
 				teresa_apply();
 				settings_changed();
 			}
@@ -192,18 +228,18 @@ void gs_frame(u32 pressed, u32 repeat)
 		}
 	} else {
 		if (repeat & 1u) {
-			row = row ? row - 1u : GS_ROWS;
+			row = row ? row - 1u : rows;
 			GAME_SOUND(99, 28);
 		} else if (repeat & 2u) {
-			row = row < GS_ROWS ? row + 1u : 0u;
+			row = row < rows ? row + 1u : 0u;
 			GAME_SOUND(99, 28);
 		}
 		EE_RAM(u32, CURSOR) = row;
-		if ((pressed & 0x10u) && row < GS_ROWS) {
+		if ((pressed & 0x10u) && row < rows) {
 			EE_RAM(u32, EDIT_ROW) = row;
 			EE_RAM(u32, EDIT_ID) = row + 1u;
-			EE_RAM(u32, EDIT_LINES) = gs_count(row) - 1u;
-			EE_RAM(u32, EDIT_VALUE) = gs_get(row);
+			EE_RAM(u32, EDIT_LINES) = gs_count(gs_item(row)) - 1u;
+			EE_RAM(u32, EDIT_VALUE) = gs_line_of(gs_item(row), gs_get(gs_item(row)));
 			GAME_SOUND(95, 36);
 		} else if (pressed & 0x30u) { /* EXIT or cancel: back to OPTION on this row */
 			gs_open = 0;
@@ -220,14 +256,15 @@ void gs_frame(u32 pressed, u32 repeat)
 		const u32 open = EE_RAM(u32, EDIT_OPEN), id = EE_RAM(u32, EDIT_ID);
 		s32 shift = 0;
 		if (now >= 0) {
-			const u32 c = gs_count((u32)now);
+			const u32 it = gs_item((u32)now), c = gs_count(it);
 			const u32 n = open + 1u < c ? open + 1u : c;
 			for (i = 0; i < n; i++)
-				TEXT(gs_value_text((u32)now, i), 31 - (s32)i - 2 * now, 16u,
+				TEXT(gs_value_text(it, gs_line(it, i)), 31 - (s32)i - 2 * now, 16u,
 				     i == EE_RAM(u32, EDIT_VALUE) ? SELECTED : NORMAL);
 		}
 		TITLE(game_setting);
-		for (i = 0; i <= GS_ROWS; i++) {
+		for (i = 0; i <= rows; i++) {
+			const u32 it = i < rows ? gs_item(i) : GS_ROWS;
 			u32 colour = NORMAL;
 			if (i == id)
 				shift += (s32)open;
@@ -235,12 +272,13 @@ void gs_frame(u32 pressed, u32 repeat)
 				colour = now >= 0 ? EDITING : SELECTED;
 				GAME_CALL4(0x00129280u, 0u, (u32)((31 - 2 * (s32)i - shift) * 8 - 7), 1u, 0u); /* the rose */
 			}
-			TEXT(gs_labels[i], 31 - 2 * (s32)i - shift, 2u, colour);
-			if (i < GS_ROWS && (s32)i != now)
-				TEXT(gs_value_text(i, gs_get(i)), 31 - 2 * (s32)i - shift, 16u, colour);
+			TEXT(gs_labels[it], 31 - 2 * (s32)i - shift, 2u, colour);
+			if (i < rows && (s32)i != now)
+				TEXT(gs_value_text(it, gs_get(it)), 31 - 2 * (s32)i - shift, 16u, colour);
 		}
-		HELP(gs_help[row * 2u], 4u);
-		HELP(gs_help[row * 2u + 1u], 2u);
+		i = row < rows ? gs_item(row) : GS_ROWS;
+		HELP(gs_help[i * 2u], 4u);
+		HELP(gs_help[i * 2u + 1u], 2u);
 		GAME_CALL4(0x00129780u, 0u, 44u, 240u, 48u);
 	}
 }

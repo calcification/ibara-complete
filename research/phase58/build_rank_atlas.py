@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Phase 58: patcher/bl_rank_atlas.json from a capture of Black Label's attract ranking (bl_rank_capture.lua).
+"""Phase 58: patcher_src/bl_rank_atlas.json from a capture of Black Label's attract ranking (bl_rank_capture.lua).
 
-    python3 research/phase58/build_rank_atlas.py att.txt ibarablk_u2 patcher/bl_rank_atlas.json [frame]
+    python3 research/phase58/build_rank_atlas.py att.txt ibarablk_u2 patcher_src/bl_rank_atlas.json [frame]
 
 att.txt: `OUT=att.txt STOP=4140 DRAW_FROM=3990 DRAW_TO=4130 SCENE=attract` (U and F / D lines, pixels in att.txt.bin).
 frame (default 4101): a ranking frame drawn into the frame buffer at x 32 (frames alternate between x 32 and 416).

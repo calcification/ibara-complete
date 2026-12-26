@@ -7,7 +7,7 @@
  *
  * PS2's Arrange gauge 0x00129360 is a port of that routine with other art; the HUD pass calls frontend_rank_bar
  * to select the gauge. The art is not in this repository: bl_bar_art is
- * zero here and filled from the user's own ibarablk ROM by the patcher (patcher/apply_kuro_patch.py --bl-rom) or by
+ * zero here and filled from the user's own ibarablk ROM by the patcher (patcher_src/apply_kuro_patch.py --bl-rom) or by
  * scripts/build_black_label_iso.py --bl-rom. Without it, KURO shows the Arrange gauge as before.
  *
  * The art goes onto our own 16-bit texture page (bl_tex.c: PSMCT16 = the arcade's 1:5:5:5 pixels, so the colours

@@ -16,7 +16,7 @@ patch on a console.
    location, replace the first quoted path with the path to your clean ISO.
 
    ```sh
-   python3 patcher/apply_slowdown_test.py "$HOME/Downloads/Ibara (Japan).iso" \
+   python3 patcher_src/apply_slowdown_test.py "$HOME/Downloads/Ibara (Japan).iso" \
      --output "$HOME/Downloads/Ibara-Slowdown-Test.iso"
    ```
 

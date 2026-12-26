@@ -1,54 +1,45 @@
 # Ibara KURO patcher
 
-Turns your own Japanese **Ibara** disc image (`Ibara (Japan).iso`, SLPM-66301,
-3,932,848,128 bytes, MD5 `6ba671b5d23155b8254b6f4cefc90ae2`) into **Ibara KURO.iso**: the retail game plus everything
-this project has done so far. Your ISO is only read; no game data is in this folder.
+`ibara_patcher.py` turns your own Japanese **Ibara** disc image into **Ibara KURO.iso**. It is the only file you need
+from this repository; it holds no game data.
 
 ## Use
 
-* **Windows:** install Python 3 (python.org), then select `Ibara (Japan).iso`, your `ibara.zip` and (for NOIR MODE)
-  your `ibarablk.zip`, and drag them together onto `apply_kuro_patch.bat`. `Ibara KURO.iso` appears next to the ISO.
-* **Any system:**
-  `python3 apply_kuro_patch.py "Ibara (Japan).iso" "Ibara KURO.iso" --ibara-rom ibara.zip --bl-rom ibarablk.zip`
-  (`--rom FILE` takes either set and tells which it is from its contents.)
+1. Install Python 3.8 or later (python.org) and download `ibara_patcher.py`.
+2. Put it in one folder with `Ibara (Japan).iso` and the arcade ROM sets you own.
+3. Double-click it (Windows), or run `python3 ibara_patcher.py`. `Ibara KURO.iso` appears in the same folder.
 
-**`--ibarao-rom` (optional):** MAME's `ibarao.zip` (`ibarao_u4`, CRC `8e6c155d`, the 2005 program) for GAME LOGIC
-ARCADE '05. It is found without the flag when `ibara.zip` holds it (a merged set), when `ibarao.zip` lies next to
-`ibara.zip`, or when it is dropped on the .bat. Without it ARCADE '05 starts each game from ibara's boot leftovers
-(research/phase61).
+You can also name the files, in any order: `python3 ibara_patcher.py "Ibara (Japan).iso" ibara.zip ibarao.zip ibarablk.zip`.
 
-**`--ibara-rom` (required):** your own complete original Ibara arcade ROM set (MAME's `ibara.zip`, or the folder
-holding its ROMs). ARCADE MODE's arcade parity (OPTION → GAME SETTING → GAME LOGIC ARCADE) reads facts from the arcade's
-program that the patch does not carry; today, which cells of the arcade's background cover grid hold leftover program
-bytes from boot (research/phase49, "Update 1118"), and the arcade's art for Teresa Rose's cut-ins (research/phase60).
-Every file of the set is checked by size and CRC:
+Only the ISO is required. The disc has what your files allow, and the game's menus list only that:
 
-| ROM | Bytes | CRC |
+| You have | You get |
+| --- | --- |
+| `Ibara (Japan).iso` | The 240p and 480p video options, SLOWDOWN ARCADE, and every added CONFIG option in Arcade and Arrange |
+| + `ibarablk.zip` | NOIR MODE and all other Black Label additions |
+| + `ibara.zip` | GAME LOGIC → ARCADE '06 (the 2006 program) |
+| + `ibarao.zip` | GAME LOGIC → ARCADE '05 (the 2005 program) |
+| + `ibara.zip` or `ibarablk.zip` | TERESA ROSE → ARCADE |
+
+The ROM sets are MAME's. The patcher looks at what is in a zip, not at its name, so a merged `ibara.zip` that also holds
+`ibarao_u4` brings both GAME LOGIC choices. A small `ibarao.zip` holds only the program, so TERESA ROSE needs one of the
+other two. NOIR MODE needs its whole set.
+
+A replay plays back correctly only on a disc that has the GAME LOGIC it was recorded with.
+
+It needs ~3.7 GB of free space and takes a few minutes. Your own files are only read. The result is checked, and
+deleted if anything is wrong. Keep it to yourself: it contains the game.
+
+| File | Bytes | Check |
 | --- | ---: | --- |
-| `ibara_u4` (program) | 2,097,152 | `d5fb6657` |
-| `u2` (graphics) | 138,412,032 | `55840976` |
-| `u23` (sound) | 4,194,304 | `ee5e585d` |
-| `u24` (sound) | 4,194,304 | `f0aa3cb6` |
-
-**`--bl-rom`:** your own complete Ibara Kuro Black Label arcade ROM set (MAME's `ibarablk.zip`, or the folder holding
-its ROMs). NOIR MODE is built only with it. Every file of the set is checked by size and CRC, and a missing or damaged
-one stops the patcher:
-
-| ROM | Bytes | CRC |
-| --- | ---: | --- |
-| `ibarablk_u4` (program) | 2,097,152 | `ee1f1f77` |
-| `ibarablk_u2` (graphics) | 138,412,032 | `5e46be44` |
-| `u23` (sound) | 4,194,304 | `a436bb22` |
-| `u24` (sound) | 4,194,304 | `d11ab6b6` |
-
-NOIR MODE's ship select screen, RANK bar and ship-select theme, and the Black Label title, are converted from your ROMs into the new ISO (the
-theme takes about a minute); nothing from them is in this folder, and the disc does not grow.
-
-Without `--bl-rom` the patcher applies `ibara_base.patch` instead of `ibara_kuro.patch`: Arcade and Arrange with this
-project's changes, and Mode Select as on the retail disc, with no NOIR MODE.
-
-Needs ~3.7 GB of free space. The output is checked against the SHA-256 of the disc the patch was made from, and
-deleted if it doesn't match. Keep it to yourself: it contains the game.
+| `Ibara (Japan).iso` (SLPM-66301) | 3,932,848,128 | MD5 `6ba671b5d23155b8254b6f4cefc90ae2` |
+| ibara: `ibara_u4` | 2,097,152 | CRC `d5fb6657` |
+| ibara: `u2` (for TERESA ROSE) | 138,412,032 | CRC `55840976` |
+| ibarao: `ibarao_u4` | 2,097,152 | CRC `8e6c155d` |
+| ibarablk: `ibarablk_u4` | 2,097,152 | CRC `ee1f1f77` |
+| ibarablk: `ibarablk_u2` | 138,412,032 | CRC `5e46be44` |
+| ibarablk: `u23` | 4,194,304 | CRC `a436bb22` |
+| ibarablk: `u24` | 4,194,304 | CRC `d11ab6b6` |
 
 ## What's on the disc
 
@@ -75,7 +66,7 @@ deleted if it doesn't match. Keep it to yourself: it contains the game.
   that passes the arcade's 16.57 ms (research/phase51). PS2 keeps the port's behaviour.
 * **OPTION → GAME SETTING → TERESA ROSE:** PS2 (default) or ARCADE. The PS2 port repainted Teresa Rose's figure,
   the chest and hip panels of her close-up cut-ins and her skin in the group picture of the bosses at the start of
-  Stage 1; ARCADE draws them as the arcade does, from your `--ibara-rom`
+  Stage 1; ARCADE draws them as the arcade does, from your ROM set
   (research/phase60). Saved with the other settings; it changes only those pictures, so replays are unaffected.
 * **RANK gauge:** Arcade defaults to OFF and KURO defaults to ON. Change either setting in its CONFIG menu.
   Attract mode suppresses the gauge. Turning it on in Arcade frees its space by hiding the stage name.
@@ -107,7 +98,7 @@ deleted if it doesn't match. Keep it to yourself: it contains the game.
   stock from CONFIG or Play Data. Arcade's WEAPONS row offers DEFAULT, NONE, and all seven individual
   weapons. Arrange and Noir offer ALL (default, with MG equipped) or NONE. Selections are separate
   per mode and apply again on Restart. Arcade and Arrange can still select a Play Data slot.
-* **KURO Black Label RANK bar** (with `--bl-rom`): shown when enabled, centred under the high score as in Black
+* **KURO Black Label RANK bar** (with `ibarablk.zip`): shown when enabled, centred under the high score as in Black
   Label — fill length, rank colours, the white flash at maximum rank and the fade when your ship is near it follow
   Black Label's code. The frame and plate use your ROM's artwork. KURO hides the stage-name line with either gauge.
 * **KURO game start:** GAME START begins the game at once. Black Label has one mode, so KURO skips Arcade's
@@ -123,11 +114,11 @@ deleted if it doesn't match. Keep it to yourself: it contains the game.
   when a setting changes. A Slowdown value saved by an older build is ignored.
 * **KURO saves:** KURO skips the retail ranking and autosave flow. Leaving KURO restores the retail game,
   pad settings and Practice selections so changes made in KURO stay out of a later retail save.
-* **Black Label title** (with `--bl-rom`): the attract loop's title shows Black Label's title art (from your ROM)
+* **Black Label title** (with `ibarablk.zip`): the attract loop's title shows Black Label's title art (from your ROM)
   under Ibara's own band, silhouettes and logo; it is the title at boot and on most passes. About one pass in five
   (the retail disc shows its rarer title one pass in ten), one of the two retail titles shows instead, taking turns:
-  the green robot title first, then the red-sky one. Without `--bl-rom` the titles are as on the retail disc.
-* **KURO ship select screen** (with `--bl-rom`): starting a KURO game (player 1) opens Black Label's 武機選択
+  the green robot title first, then the red-sky one. Without `ibarablk.zip` the titles are as on the retail disc.
+* **KURO ship select screen** (with `ibarablk.zip`): starting a KURO game (player 1) opens Black Label's 武機選択
   screen before takeoff. Left / right picks the straight
   (シスター・シミリス) or spread (ディオ・スピロッソ) ship, Circle or Cross opens TYPE A–D (up / down, with the
   SPEED / POWER / bomb panel), then Circle or Cross starts takeoff. A 60-second timer keeps the current choice. The choice is
@@ -144,7 +135,7 @@ deleted if it doesn't match. Keep it to yourself: it contains the game.
   BL rank rules for fragments, medals and roses, BL enemy HP
   (stages 1–6) and fire timing, held fire, 32-shot cap, MG pod aiming and BL pod fire rules, BL hit sparks (a
   shot that hits slows to a quarter speed, as in Black Label), enemy bullets
-  cleared when a boss or mid-boss dies, no rank penalty for bombing. **Straight or spread:** the select screen. Practice works inside KURO. With `--bl-rom` the
+  cleared when a boss or mid-boss dies, no rank penalty for bombing. **Straight or spread:** the select screen. Practice works inside KURO. With `ibarablk.zip` the
   graze sphere (BL's orb on the ship while the shot is held) is drawn too. So is the XTC number popup ("+123" near
   the ship, fading). Not yet: the select screen's animation and background.
 * **NOIR MODE → CONFIG** has Black Label's own settings (its test menu's DIP SWITCH SETTING), with the names
@@ -159,12 +150,15 @@ In game: Cross = shot, Circle = bomb, Square = weapon change (KURO). Menus: Circ
 
 ## For maintainers
 
-`ibara_kuro.patch` is made by `scripts/make_patch.py` from a disc built with `scripts/build_black_label_iso.py`
-(default options). It holds disc copy instructions, including the source atlas coordinates for the NOIR MODE art,
-alongside generated hook code, edited words, and directory records. `make_patch.py` caps the generated bytes
-at 64 KiB total and 16 KiB per run. Regenerate it whenever the build changes:
+`ibara_patcher.py` is generated: `scripts/build_patcher.py` packs the sources, atlases and the two patches of
+`patcher_src/` into it. `ibara_kuro.patch` (with NOIR MODE) and `ibara_base.patch` (without) are made by
+`scripts/make_patch.py` from discs built with `scripts/build_black_label_iso.py`. They hold disc copy instructions,
+generated hook code, edited words and directory records; the slots for ROM data are empty. After any change to the build:
 
 ```bash
-python3 scripts/build_black_label_iso.py 'Ibara (Japan).iso' --output built.iso
-python3 scripts/make_patch.py 'Ibara (Japan).iso' built.iso --output patcher/ibara_kuro.patch --note "<commit>: <options>"
+python3 scripts/build_black_label_iso.py 'Ibara (Japan).iso' --output kuro.iso
+python3 scripts/make_patch.py 'Ibara (Japan).iso' kuro.iso --output patcher_src/ibara_kuro.patch --note "<commit>: <options>"
+python3 scripts/build_black_label_iso.py 'Ibara (Japan).iso' --output base.iso --no-noir
+python3 scripts/make_patch.py 'Ibara (Japan).iso' base.iso --output patcher_src/ibara_base.patch --note "<commit>: <options>"
+python3 scripts/build_patcher.py
 ```

@@ -1,27 +1,23 @@
 #!/usr/bin/env python3
 """Ibara KURO patcher: turns your own 'Ibara (Japan).iso' (SLPM-66301) into the Ibara KURO disc.
 
-    python3 apply_kuro_patch.py "Ibara (Japan).iso" "Ibara KURO.iso" --ibara-rom ibara.zip [--bl-rom ibarablk.zip]
+Put this file in one folder with your ISO and the arcade ROM sets you own, then double-click it or run
 
---ibara-rom (required): your own complete Ibara arcade ROM set (MAME's ibara.zip, or the folder holding its ROMs).
-ARCADE MODE's arcade parity (OPTION > GAME SETTING > GAME LOGIC ARCADE) reads facts from the arcade program that the patch does
-not carry, and every file of the set is checked.
---rom FILE: either set; which one is told from its contents (the .bat passes every dropped .zip this way).
+    python3 ibara_patcher.py
 
---ibarao-rom (optional): MAME's ibarao.zip, the 2005 program (ibarao_u4), for GAME LOGIC ARCADE '05. Not needed when
-ibara.zip holds it (a merged set) or ibarao.zip lies next to ibara.zip. Without it ARCADE '05 starts each game with
-ibara's boot residue.
+or name the files, in any order (a name that does not exist yet is the new ISO's):
 
---bl-rom: your own complete Ibara Kuro Black Label arcade ROM set (MAME's ibarablk.zip, or the folder holding its
-ROMs). NOIR MODE, the Black Label mode, is built only with it: its ship select, RANK bar and select theme come from
-those ROMs, and every file of the set is checked. Without it the new ISO has Arcade and Arrange with this project's
-changes, and Mode Select stays as on the retail disc.
+    python3 ibara_patcher.py "Ibara (Japan).iso" ibara.zip ibarao.zip ibarablk.zip ["Ibara KURO.iso"]
 
-Windows: drag your ISO and ibara.zip (and ibarablk.zip for NOIR MODE) onto apply_kuro_patch.bat together.
-Needs only Python 3.8+ (no extra packages) and ~3.7 GB of free disk space. Your ISO is only read.
+Only the ISO is required. Each arcade ROM set (MAME's zip, or a folder with its files) adds what is made from it:
 
-The patch (ibara_kuro.patch, next to this script) holds this project's changes and copy instructions; every
-game byte comes from your disc. The result is checked against the SHA-256 of the disc the patch was made from.
+    ibarablk.zip   NOIR MODE and everything Black Label
+    ibara.zip      GAME LOGIC: ARCADE '06 (the 2006 program)
+    ibarao.zip     GAME LOGIC: ARCADE '05 (the 2005 program); also found inside a merged ibara.zip
+    any set with its graphics ROM (ibara.zip or ibarablk.zip)   TERESA ROSE: ARCADE
+
+Files are told apart by what is in them, not by name. Without any set the disc still has the slowdown, video and
+CONFIG options. Needs only Python 3.8 or later and ~3.7 GB of free disk space. Your own files are only read.
 """
 import hashlib
 import json
@@ -37,12 +33,26 @@ import teresa_art  # noqa: E402
 import bl_hud  # noqa: E402
 import bl_rank  # noqa: E402
 
+try:
+    from patcher_data import DATA  # ibara_patcher.py: the atlases and patches it carries (scripts/build_patcher.py)
+except ImportError:
+    DATA = None
+
 MAGIC = b"IBKPATCH1\0"
-HERE = Path(__file__).resolve().parent
+
+
+def resource(name):
+    """The bytes of an atlas or patch: from the one-file patcher, or next to this source file."""
+    return DATA[name] if DATA is not None else (Path(__file__).resolve().parent / name).read_bytes()
+
+
+def atlas(name):
+    return json.loads(resource(name))
 
 
 def read_patch(path):
-    raw = path.read_bytes()
+    """path: a patch file, or the name of one of our own."""
+    raw = path.read_bytes() if isinstance(path, Path) else resource(path)
     if not raw.startswith(MAGIC):
         raise SystemExit(f"{path} is not an Ibara KURO patch")
     body = zlib.decompress(raw[len(MAGIC):])
@@ -82,10 +92,8 @@ BL_ART_W, BL_ART_H = 80, 14
 BL_ART_TAG = b"BLRANKBAR-ART-01"
 
 
-def read_bl_art(path, data=None):
-    """The bar's 2,240 art bytes from the user's ibarablk ROM (zip or the u2 file), checked by size and CRC."""
-    if data is None:
-        data = read_bl_rom(path)
+def read_bl_art(data):
+    """The bar's 2,240 art bytes from ibarablk_u2."""
     out = bytearray()
     for y in range(BL_ART_H):
         for x in range(BL_ART_W):
@@ -173,26 +181,6 @@ BL_SET = (("ibarablk_u4", 0x200000, 0xEE1F1F77),   # program
           ("u24", 0x400000, 0xD11AB6B6))           # sound
 
 
-def check_bl_set(path):
-    """Check the whole ibarablk set (a MAME zip, or a folder or file inside one with the ROMs side by side) by size and
-    CRC, matching files by content rather than name. Stops naming every missing or damaged ROM."""
-    path = Path(path)
-    found = {}
-    if zipfile.is_zipfile(path):
-        with zipfile.ZipFile(path) as z:
-            for i in z.infolist():
-                found.setdefault((i.file_size, i.CRC), i.filename)
-    else:
-        folder = path if path.is_dir() else path.parent
-        for f in sorted(folder.iterdir()):
-            if f.is_file() and f.stat().st_size in {size for _n, size, _c in BL_SET}:
-                found.setdefault((f.stat().st_size, zlib.crc32(f.read_bytes())), f.name)
-    missing = [f"{name} ({size:,} bytes, CRC {crc:08x})" for name, size, crc in BL_SET if (size, crc) not in found]
-    if missing:
-        raise SystemExit(f"{path}: not a complete Ibara Kuro Black Label ROM set (MAME ibarablk). Missing or "
-                         "damaged:\n  " + "\n  ".join(missing))
-
-
 # MAME's ibara set (the original Ibara, 2005/03/22 master): every file must be present and intact.
 IBARA_U4_SIZE, IBARA_U4_CRC = 0x200000, 0xD5FB6657
 IBARAO_U4_CRC = 0x8E6C155D  # MAME ibarao: the 2005 program (GAME LOGIC ARCADE '05, research/phase61)
@@ -262,33 +250,69 @@ def _rom_file(path, size, crc):
     raise SystemExit(f"{path}: ROM of {size:,} bytes, CRC {crc:08x} not found")
 
 
-def check_ibara_set(path):
-    """Check the whole ibara set by size and CRC, matching files by content. Stops naming every missing ROM."""
-    found = _rom_files(path, {size for _n, size, _c in IBARA_SET})
-    missing = [f"{name} ({size:,} bytes, CRC {crc:08x})" for name, size, crc in IBARA_SET if (size, crc) not in found]
-    if missing:
-        raise SystemExit(f"{path}: not a complete Ibara arcade ROM set (MAME ibara). Missing or damaged:\n  " +
-                         "\n  ".join(missing))
+class Roms:
+    """The arcade ROMs found in the given MAME zips, folders or files, by size and CRC."""
+
+    def __init__(self, paths):
+        self.at, self.known = {}, set()
+        names = dict([((s, c), "blk " + n) for n, s, c in BL_SET] + [((s, c), "ibara " + n) for n, s, c in IBARA_SET] +
+                     [((IBARA_U4_SIZE, IBARAO_U4_CRC), "ibarao ibarao_u4")])
+        for path in paths:
+            hits = [k for k in _rom_files(path, {size for size, _crc in names}) if k in names]
+            if hits:
+                self.known.add(Path(path))
+            for k in hits:
+                self.at.setdefault(k, path)
+
+    def has(self, size, crc):
+        return (size, crc) in self.at
+
+    def read(self, size, crc):
+        """The ROM's bytes, or None when no given set holds it."""
+        return _rom_file(self.at[size, crc], size, crc) if (size, crc) in self.at else None
+
+    @property
+    def logic06(self):
+        return self.has(IBARA_U4_SIZE, IBARA_U4_CRC)
+
+    @property
+    def logic05(self):
+        return self.has(IBARA_U4_SIZE, IBARAO_U4_CRC)
+
+    @property
+    def noir(self):
+        """The whole Black Label set is here. Part of it stops the patcher, naming what is missing."""
+        have = [self.has(size, crc) for _n, size, crc in BL_SET]
+        if any(have) and not all(have):
+            raise SystemExit("Your Ibara Kuro Black Label ROM set (MAME ibarablk) is not complete. Missing or damaged:"
+                             "\n  " + "\n  ".join(f"{n} ({size:,} bytes, CRC {crc:08x})" for (n, size, crc), h in
+                                                  zip(BL_SET, have) if not h))
+        return all(have)
+
+    @property
+    def teresa(self):
+        return self.has(*IBARA_SET[1][1:]) or self.has(BL_U2_SIZE, BL_U2_CRC)
+
+    def teresa_u2(self):
+        """(graphics ROM, how far its art lies from ibara u2's offsets): the two boards' ROMs hold the same pictures."""
+        data = self.read(*IBARA_SET[1][1:])
+        return (data, 0) if data else (self.read(BL_U2_SIZE, BL_U2_CRC), teresa_art.BL_SHIFT)
 
 
 def read_ibara_program(path):
-    """ibara_u4 from a complete ibara set (check_ibara_set)."""
-    check_ibara_set(path)
-    return _rom_file(path, IBARA_U4_SIZE, IBARA_U4_CRC)
+    """ibara_u4 from a set that holds it (for the project's tools)."""
+    data = Roms([path]).read(IBARA_U4_SIZE, IBARA_U4_CRC)
+    if data is None:
+        raise SystemExit(f"{path}: no ibara_u4 ({IBARA_U4_SIZE:,} bytes, CRC {IBARA_U4_CRC:08x}) in it, or a damaged one")
+    return data
 
 
 def read_ibarao_program(*paths):
     """ibarao_u4 from the first of the given sets (or folders) that holds it, else from an ibarao.zip next to one of
-    them; None when none has it."""
-    tries = []
-    for path in paths:
-        if path:
-            path = Path(path)
-            tries += [path, (path if path.is_dir() else path.parent) / "ibarao.zip"]
-    for path in tries:
-        if path.exists() and (IBARA_U4_SIZE, IBARAO_U4_CRC) in _rom_files(path, {IBARA_U4_SIZE}):
-            return _rom_file(path, IBARA_U4_SIZE, IBARAO_U4_CRC)
-    return None
+    them; None when none has it (for the project's tools)."""
+    paths = [Path(p) for p in paths if p]
+    more = [(p if p.is_dir() else p.parent) / "ibarao.zip" for p in paths]
+    return Roms(paths + [p for p in more if p.exists()]).read(IBARA_U4_SIZE, IBARAO_U4_CRC)
 
 
 def inject_grid05(iso, at, program05):
@@ -298,20 +322,21 @@ def inject_grid05(iso, at, program05):
         f.write(b"\x01" + grid_residue(program05, IBARAO_SHIFT))
 
 
-def find_tag(iso, tag):
-    """The offset of tag in the image file, or None."""
-    at, pos = None, 0
+def find_tags(iso, tags):
+    """{tag: its offset} for those of tags in the image file (the first of each)."""
+    found, pos = {}, 0
     with open(iso, "rb") as f:
-        while at is None:
-            chunk = f.read(1 << 26)
-            if not chunk:
-                break
-            k = chunk.find(tag)
-            if k >= 0:
-                at = pos + k
-            pos += len(chunk) - 16
+        while len(found) < len(tags):
             f.seek(pos)
-    return at
+            chunk = f.read(1 << 26)
+            for tag in tags:
+                k = chunk.find(tag) if tag not in found else -1
+                if k >= 0:
+                    found[tag] = pos + k
+            if len(chunk) < 1 << 26:
+                break
+            pos += len(chunk) - 16
+    return found
 
 
 def grid_residue(program, shift=0):
@@ -347,50 +372,16 @@ def grid_residue(program, shift=0):
 
 
 def inject_grid(iso, at, mask):
+    """ARCADE '06's residue from ibara_u4 after GRID_TAG, and the tag's last byte set to 1 (game_options.c offers
+    ARCADE '06 only then)."""
     with open(iso, "r+b") as f:
-        f.seek(at + len(GRID_TAG))
-        f.write(mask)
-
-
-def rom_kind(path):
-    """'ibara' or 'blk' from what the set holds (its program ROM), or None."""
-    found = _rom_files(path, {IBARA_U4_SIZE})
-    if (IBARA_U4_SIZE, IBARA_U4_CRC) in found:
-        return "ibara"
-    if (IBARA_U4_SIZE, IBARAO_U4_CRC) in found:
-        return "ibarao"
-    if (BL_SET[0][1], BL_SET[0][2]) in found:
-        return "blk"
-    return None
-
-
-def read_bl_rom(path):
-    """The whole ibarablk_u2 from a complete ibarablk set (check_bl_set)."""
-    path = Path(path)
-    check_bl_set(path)
-    if zipfile.is_zipfile(path):
-        with zipfile.ZipFile(path) as z:
-            i = next(i for i in z.infolist() if i.file_size == BL_U2_SIZE and i.CRC == BL_U2_CRC)
-            with z.open(i) as f:
-                return f.read()
-    folder = path if path.is_dir() else path.parent
-    for f in sorted(folder.iterdir()):
-        if f.is_file() and f.stat().st_size == BL_U2_SIZE:
-            data = f.read_bytes()
-            if zlib.crc32(data) == BL_U2_CRC:
-                return data
-    raise SystemExit(f"{path}: ibarablk_u2 not found")
-
-
-def read_bl_program(path):
-    """ibarablk_u4 from a complete ibarablk set (check_bl_set)."""
-    check_bl_set(path)
-    return _rom_file(path, BL_SET[0][1], BL_SET[0][2])
+        f.seek(at + len(GRID_TAG) - 1)
+        f.write(b"\x01" + mask)
 
 
 def inject_bl_rank(iso, at, rom_data, u4):
     """NOIR MODE's ranking (bl_rank.py): False if the program is not the revision its addresses are for."""
-    block = bl_rank.build_block(rom_data, u4, json.loads((HERE / "bl_rank_atlas.json").read_text()))
+    block = bl_rank.build_block(rom_data, u4, atlas("bl_rank_atlas.json"))
     if block is None:
         return False
     bl_rank.inject(iso, at, block)
@@ -399,7 +390,7 @@ def inject_bl_rank(iso, at, rom_data, u4):
 
 def inject_bl_hud(iso, at, rom_data):
     """NOIR MODE's in-game HUD (bl_hud.py): one page of Black Label's HUD sprites."""
-    bl_hud.inject(iso, at, bl_hud.build_page(rom_data, json.loads((HERE / "bl_hud_atlas.json").read_text())))
+    bl_hud.inject(iso, at, bl_hud.build_page(rom_data, atlas("bl_hud_atlas.json")))
 
 
 def inject_bl_select(iso, at, pages):
@@ -423,158 +414,126 @@ def digest(path, algo, label):
     return h.hexdigest()
 
 
+TAGS = (GRID_TAG, GRID05_TAG, BL_ART_TAG, SELECT_TAG, TITLE_TAG, bl_rank.RANK_TAG, bl_hud.HUD_TAG, bl_music.MUSIC_TAG,
+        teresa_art.TERESA_TAG)
+
+
+def add_roms(iso, roms, at):
+    """Fill the new disc's empty slots (at: find_tags' result) from the arcade ROMs that are there. Every slot is
+    independent; the game hides the choices whose slot stays empty."""
+    def slot(tag):
+        if tag not in at:
+            raise SystemExit(f"The patch has no place for {tag.rstrip(bytes(1)).decode()}")
+        return at[tag]
+    if roms.logic06:
+        inject_grid(iso, slot(GRID_TAG), grid_residue(roms.read(IBARA_U4_SIZE, IBARA_U4_CRC)))
+        print("    GAME LOGIC ARCADE '06")
+    if roms.logic05:
+        inject_grid05(iso, slot(GRID05_TAG), roms.read(IBARA_U4_SIZE, IBARAO_U4_CRC))
+        print("    GAME LOGIC ARCADE '05")
+    if roms.noir:
+        u2 = roms.read(BL_U2_SIZE, BL_U2_CRC)
+        inject_bl_art(iso, slot(BL_ART_TAG), read_bl_art(u2))
+        inject_bl_select(iso, slot(SELECT_TAG), build_select_pages(u2, atlas("bl_select_atlas.json")))
+        inject_bl_title(iso, slot(TITLE_TAG), build_title_pages(u2, atlas("bl_title_atlas.json")))
+        if not inject_bl_rank(iso, slot(bl_rank.RANK_TAG), u2, roms.read(*BL_SET[0][1:])):
+            raise SystemExit("Black Label program ROM: not the revision bl_rank.py's addresses are for")
+        inject_bl_hud(iso, slot(bl_hud.HUD_TAG), u2)
+        print("    Black Label artwork; its ship-select theme takes about a minute ...")
+        bl_music.inject_bl_music(iso, slot(bl_music.MUSIC_TAG),
+                                 bl_music.select_theme_stream(roms.read(*BL_SET[2][1:]), roms.read(*BL_SET[3][1:])))
+        print("    NOIR MODE")
+    if roms.teresa:
+        teresa_art.inject_teresa(iso, slot(teresa_art.TERESA_TAG), *roms.teresa_u2(), atlas("teresa_atlas.json"))
+        print("    TERESA ROSE ARCADE")
+
+
+def pick_files(argv):
+    """(ISO, new ISO, ROM paths) from the command line, or from the folder this file is in when it names none."""
+    old = ("--rom", "--ibara-rom", "--ibarao-rom", "--bl-rom")  # earlier versions' flags: the files say what they are
+    given = [Path(a) for a in argv if a not in old]
+    if not given:
+        folder = Path(sys.argv[0]).resolve().parent
+        given = sorted(p for p in folder.iterdir() if p.suffix.lower() == ".zip")
+        given += [p for p in sorted(folder.iterdir()) if p.suffix.lower() == ".iso" and p.name != "Ibara KURO.iso"
+                  and p.stat().st_size == SOURCE_SIZE]
+        if not any(p.suffix.lower() == ".iso" for p in given):
+            raise SystemExit(f"No 'Ibara (Japan).iso' in {folder}. Put it there, with your ROM zips, and run this again.")
+        ignore = True  # other zips in the folder are none of our business
+    else:
+        ignore = False
+    isos = [p for p in given if p.is_file() and not zipfile.is_zipfile(p) and p.stat().st_size >= 1 << 30]
+    new = [p for p in given if not p.exists()]
+    roms = [p for p in given if p not in isos and p not in new]
+    if not isos:
+        raise SystemExit("Name your 'Ibara (Japan).iso'" + (f" (not found: {', '.join(map(str, new))})" if new else ""))
+    if len(isos) > 1:
+        raise SystemExit("Two disc images: " + ", ".join(map(str, isos)) + ". Name only the retail one; the new one must "
+                         "not exist yet.")
+    for p in new:
+        if p.suffix.lower() == ".zip" or len(new) > 1:
+            raise SystemExit(f"Not found: {', '.join(map(str, new))}")
+    return isos[0], new[0] if new else isos[0].with_name("Ibara KURO.iso"), roms, ignore
+
+
+SOURCE_SIZE = 3_932_848_128
+
+
 def main(argv):
-    rom = ibara = ibarao = None
-    rest = []
-    k = 0
-    while k < len(argv):
-        if argv[k] in ("--bl-rom", "--ibara-rom", "--ibarao-rom", "--rom"):
-            if k + 1 >= len(argv):
-                print(__doc__)
-                return 2
-            flag, value = argv[k], argv[k + 1]
-            if flag == "--rom":
-                kind = rom_kind(value)
-                if kind is None:
-                    raise SystemExit(f"{value}: neither the Ibara (ibara.zip) nor the Black Label (ibarablk.zip) "
-                                     "arcade ROM set")
-                flag = {"ibara": "--ibara-rom", "ibarao": "--ibarao-rom"}.get(kind, "--bl-rom")
-            if flag == "--ibara-rom":
-                ibara = value
-            elif flag == "--ibarao-rom":
-                ibarao = value
-            else:
-                rom = value
-            k += 2
-        else:
-            rest.append(argv[k])
-            k += 1
-    argv = rest
-    if len(argv) not in (2, 3):
+    if any(a in ("-h", "--help") for a in argv):
         print(__doc__)
-        return 2
-    if not ibara:
-        raise SystemExit("Needs your own Ibara arcade ROM set: add --ibara-rom ibara.zip (MAME's ibara set). "
-                         "ARCADE MODE's arcade parity reads it.")
-    program = read_ibara_program(ibara)  # stops unless the whole ibara set is there
-    program05 = read_ibarao_program(ibarao, ibara)
-    if ibarao and program05 is None:
-        raise SystemExit(f"{ibarao}: no ibarao_u4 (CRC {IBARAO_U4_CRC:08x}) in it")
-    source = Path(argv[0])
-    output = Path(argv[1])
-    patch = Path(argv[2]) if len(argv) == 3 else HERE / ("ibara_kuro.patch" if rom else "ibara_base.patch")
-    rom_data = read_bl_rom(rom) if rom else None  # stops unless the whole ibarablk set is there
-    art = read_bl_art(rom, rom_data) if rom else None
+        return 0
+    source, output, paths, ignore = pick_files(argv)
+    roms = Roms(paths)
+    unknown = [p for p in paths if p not in roms.known]
+    if unknown and not ignore:
+        raise SystemExit(f"{', '.join(map(str, unknown))}: no Ibara, Ibara (2005) or Ibara Kuro Black Label arcade ROM in "
+                         "it, or a damaged one.")
     if output.exists():
-        raise SystemExit(f"{output} already exists; choose a new name")
-    src_size, dst_size, src_md5, dst_sha, note, records = read_patch(patch)
+        raise SystemExit(f"{output} already exists; move it away or give another name")
+    src_size, dst_size, src_md5, dst_sha, _note, records = read_patch("ibara_kuro.patch" if roms.noir else "ibara_base.patch")
     if dst_size > src_size:  # project rule: the disc image never grows
         raise SystemExit(f"patch would grow the disc ({dst_size:,} > {src_size:,} bytes); refusing")
-    print(f"Ibara KURO patch: {note}")
-    print("1/3 checking your ISO ...")
+    print(f"ISO: {source}\nOn the new disc, besides the slowdown, video and CONFIG options:")
+    for on, what, need in ((roms.noir, "NOIR MODE (Black Label)", "ibarablk.zip"),
+                           (roms.logic05, "GAME LOGIC ARCADE '05", "ibarao.zip"),
+                           (roms.logic06, "GAME LOGIC ARCADE '06", "ibara.zip"),
+                           (roms.teresa, "TERESA ROSE ARCADE", "ibara.zip or ibarablk.zip")):
+        print(f"    [{'x' if on else ' '}] {what}" + ("" if on else f"  - needs {need}"))
+    print("1/4 checking your ISO ...")
     if source.stat().st_size != src_size or digest(source, "md5", "MD5") != src_md5:
         raise SystemExit("This is not the retail Japanese 'Ibara (Japan).iso' (SLPM-66301, MD5 " + src_md5 + ").")
-    print("2/3 writing the new ISO ...")
-    shutil.copyfile(source, output)
-    art_at = sel_at = mus_at = grid_at = grid05_at = title_at = rank_at = hud_at = teresa_at = None
-    other_grid = False
-    with source.open("rb") as src, output.open("r+b") as out:
-        out.truncate(dst_size)
-        for at, length, ops in records:
-            buf = bytearray()
-            for op in ops:
-                if op[0] == 0:
-                    src.seek(op[1])
-                    buf += src.read(op[2])
-                else:
-                    buf += op[1]
-            if len(buf) != length:
-                raise SystemExit("patch is damaged (record length mismatch)")
-            out.seek(at)
-            out.write(buf)
-            k = buf.find(BL_ART_TAG)
-            if k >= 0:
-                art_at = at + k
-            k = buf.find(SELECT_TAG)
-            if k >= 0:
-                sel_at = at + k
-            k = buf.find(TITLE_TAG)
-            if k >= 0:
-                title_at = at + k
-            k = buf.find(bl_rank.RANK_TAG)
-            if k >= 0:
-                rank_at = at + k
-            k = buf.find(bl_hud.HUD_TAG)
-            if k >= 0:
-                hud_at = at + k
-            k = buf.find(bl_music.MUSIC_TAG)
-            if k >= 0:
-                mus_at = at + k
-            k = buf.find(teresa_art.TERESA_TAG)
-            if k >= 0:
-                teresa_at = at + k
-            k = buf.find(GRID05_TAG)
-            if k >= 0:
-                grid05_at = at + k
-            k = buf.find(GRID_TAG)
-            if k >= 0:
-                grid_at = at + k
-            elif buf.find(b"IBARA-GRID-") >= 0:
-                other_grid = True
-    print("3/3 verifying ...")
-    if digest(output, "sha256", "SHA-256") != dst_sha:
-        output.unlink()
-        raise SystemExit("Verification failed; the output was deleted. Re-download the patch and try again.")
-    if grid_at is None:
-        output.unlink()
-        if other_grid:
-            raise SystemExit("The patch and apply_kuro_patch.py are from different versions; the output was deleted. "
-                             "Download the whole patcher folder from one commit and try again.")
-        raise SystemExit("This patch has no place for the arcade's cover grid; the output was deleted.")
-    inject_grid(output, grid_at, grid_residue(program))
-    print("Arcade parity data read from your Ibara ROM set.")
-    if grid05_at is not None and program05 is not None:
-        inject_grid05(output, grid05_at, program05)
-        print("GAME LOGIC ARCADE '05 data read from your ibarao program ROM.")
-    elif grid05_at is not None:
-        print("Note: no ibarao program ROM (ibarao.zip); GAME LOGIC ARCADE '05 starts each game with ibara's boot "
-              "residue. Add --ibarao-rom ibarao.zip for the 2005 board's.")
-    if art and art_at is not None:
-        inject_bl_art(output, art_at, art)
-        print("Black Label RANK bar artwork copied from your ROM.")
-    if rom_data and sel_at is not None:
-        atlas = json.loads((HERE / "bl_select_atlas.json").read_text())
-        inject_bl_select(output, sel_at, build_select_pages(rom_data, atlas))
-        print("Black Label select screen artwork copied from your ROM.")
-        if title_at is not None:
-            inject_bl_title(output, title_at, build_title_pages(rom_data, json.loads((HERE / "bl_title_atlas.json").read_text())))
-            print("Black Label title screen artwork copied from your ROM.")
-        if rank_at is not None:
-            if inject_bl_rank(output, rank_at, rom_data, read_bl_program(rom)):
-                print("Black Label ranking screen and default table copied from your ROM.")
-            else:
-                print("Note: your Black Label program ROM is not the expected revision; NOIR MODE's ranking uses its "
-                      "plain screen.")
-        if hud_at is not None:
-            inject_bl_hud(output, hud_at, rom_data)
-            print("Black Label in-game HUD artwork copied from your ROM.")
-        sound = bl_music.read_sound_roms(rom)
-        if sound and mus_at is not None:
-            print("Converting Black Label's ship-select theme from your sound ROMs (about a minute) ...")
-            entry = bl_music.inject_bl_music(output, mus_at, bl_music.select_theme_stream(*sound))
-            print(f"Black Label ship-select theme added (archive entry {entry}).")
-        elif not sound:
-            print("No ship-select theme: your ROM set has no sound ROMs (u23 / u24).")
-    elif art:
-        print("Note: this patch has no place for the RANK bar artwork; it was not added.")
-    if teresa_at is not None:
-        ids = teresa_art.inject_teresa(output, teresa_at, teresa_art.read_u2(ibara))
-        print(f"Teresa Rose's arcade art copied from your Ibara ROM (archive entries {', '.join(map(str, ids))}).")
+    try:
+        print("2/4 writing the new ISO ...")
+        shutil.copyfile(source, output)
+        at = {}
+        with source.open("rb") as src, output.open("r+b") as out:
+            out.truncate(dst_size)
+            for where, length, ops in records:
+                buf = bytearray()
+                for op in ops:
+                    if op[0] == 0:
+                        src.seek(op[1])
+                        buf += src.read(op[2])
+                    else:
+                        buf += op[1]
+                if len(buf) != length:
+                    raise SystemExit("patch is damaged (record length mismatch)")
+                out.seek(where)
+                out.write(buf)
+                for tag in TAGS:
+                    k = buf.find(tag)
+                    if k >= 0:
+                        at[tag] = where + k
+        print("3/4 verifying ...")
+        if digest(output, "sha256", "SHA-256") != dst_sha:
+            raise SystemExit("Verification failed. Download the patcher again.")
+        print("4/4 adding what your arcade ROMs bring ...")
+        add_roms(output, roms, at)
+    except BaseException:  # never leave a half-made disc behind
+        output.unlink(missing_ok=True)
+        raise
     print(f"Done: {output}")
-    if not rom:
-        print("No NOIR MODE: it needs your own Ibara Kuro Black Label ROM set (--bl-rom ibarablk.zip).")
-        return 0
-    print("Boot it, press Start at the title, then choose the third row of Mode Select to enter Black Label.")
     return 0
 
 

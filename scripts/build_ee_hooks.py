@@ -1264,7 +1264,7 @@ def video_profile(name: str) -> list:
 
 
 # Black Label select-screen art pages (research/phase20): a loadable segment of zeros after a tag, filled from the
-# user's own ROM by patcher/apply_kuro_patch.py --bl-rom (the tag then reads BLSELECT-ART-ON).
+# user's own ROM by patcher_src/apply_kuro_patch.py --bl-rom (the tag then reads BLSELECT-ART-ON).
 SELECT_ART_ADDR = 0x01F1FFF0
 SELECT_ART_TAG = b"BLSELECT-ART-01\0"
 SELECT_ART_PAGES = 10
@@ -1275,7 +1275,7 @@ def select_art_segment() -> tuple[int, bytes]:
 
 
 # The Black Label title's background (ps2/hooks/bl_title.c): three 256 x 128 PSMCT16 pages after a tag, likewise
-# filled by patcher/apply_kuro_patch.py --bl-rom (the tag then reads BLTITLE-ON and a checksum). 0x01840000-0x01900000
+# filled by patcher_src/apply_kuro_patch.py --bl-rom (the tag then reads BLTITLE-ON and a checksum). 0x01840000-0x01900000
 # is above the carried low-RAM part and below the test traces; the game never writes it (research/phase47 RAM map).
 TITLE_ART_ADDR = 0x0184FFF0
 TITLE_ART_TAG = b"BLTITLE-ART-01\0\0"
@@ -1288,7 +1288,7 @@ def title_art_segment() -> tuple[int, bytes]:
 
 # NOIR MODE's ranking (ps2/hooks/bl_rank.c, research/phase58): a tag, a 0xF0-byte data block (Black Label's default
 # table and refused names, from the user's program ROM) and five 256 x 128 PSMCT16 pages, filled by
-# patcher/bl_rank.py (the tag then reads BLRANK-ON and a checksum). 0x01880000-0x018D00FF: right after the title's
+# patcher_src/bl_rank.py (the tag then reads BLRANK-ON and a checksum). 0x01880000-0x018D00FF: right after the title's
 # pixels, below the test traces (0x01900000) and the replay / card buffers (0x01D00000 on).
 RANK_ART_ADDR = 0x01880000
 RANK_ART_TAG = b"BLRANK-ART-01\0\0\0"
@@ -1298,7 +1298,7 @@ assert RANK_ART_ADDR + len(RANK_ART_TAG) + RANK_ART_SIZE <= 0x01900000
 
 
 # NOIR MODE's in-game HUD (ps2/hooks/bl_hud.c, research/phase59): a tag, one 256 x 128 PSMCT16 page of Black Label's
-# HUD sprites (filled by patcher/bl_hud.py; the tag then reads BLHUD-ON and a checksum) and 16 bytes for the word the
+# HUD sprites (filled by patcher_src/bl_hud.py; the tag then reads BLHUD-ON and a checksum) and 16 bytes for the word the
 # page's texture entry names (bl_tex.c HUD_SLOT). 0x018D0100-0x018E011F: right after the ranking's, below 0x01900000,
 # in the ranking's program header (the retail ELF's header table has room for no further segment).
 HUD_ART_ADDR = 0x018D0100

@@ -14,8 +14,8 @@ Keep this repository's tooling, research scripts and notes. They are the startin
 | EE hook toolchain (C/asm → baked image, hook stubs, runtime word tables) | `scripts/build_ee_hooks.py`, `ps2/link.ld`, `ps2/hooks/stub.S` | Build with **n32** (`-mabi=n32`, `ld -m elf32ltsmipn32`); see the lessons below |
 | Extra PT_LOAD segments in the executable (`bake_elf(..., extra)`) | `scripts/build_ee_hooks.py` | For code or data at a fixed address, loaded with the ELF |
 | Disc rebuild with a moved or enlarged executable | `scripts/build_black_label_iso.py`, `research/phase04/build_menu_probe.py` | ISO 9660 root-directory edits, same ISO size |
-| Patch format that ships no game data (COPY from the retail disc or ELF + small DATA) | `scripts/make_patch.py`, `patcher/apply_kuro_patch.py`, `.bat` | Change only the source size, MD5 and file names |
-| Optional art from the user's own arcade ROM (tagged segment, filled by the patcher after a CRC check) | `patcher/apply_kuro_patch.py` (`read_bl_rom`, tags `...-ART-01`/`-ON`) | Same pattern works for any MAME set |
+| Patch format that ships no game data (COPY from the retail disc or ELF + small DATA) | `scripts/make_patch.py`, `patcher_src/apply_kuro_patch.py`, `scripts/build_patcher.py` | Change only the source size, MD5 and file names |
+| Optional art from the user's own arcade ROM (tagged segment, filled by the patcher after a CRC check) | `patcher_src/apply_kuro_patch.py` (`Roms`, tags `...-ART-01`/`-ON`) | Same pattern works for any MAME set |
 | Repository safety check (no ISO/ELF/ROM/savestates committed) | `scripts/check_repository_safety.py` | Run before every commit |
 | PCSX2 headless driving, savestate RAM reads, PINE | `scripts/pcsx2_headless.py`, `scripts/p2s_tools.py`, `scripts/pcsx2_pine.py` | `p2s_tools.load_ee` reads eeMemory from a `.p2s`; cpuRegs and CP0 sit in "PCSX2 Internal Structures.dat" after the `cpuRegs` tag |
 | MAME Lua capture or loggers (blitter draws, uploads, kill/write taps, per-frame state) | `research/phase20/*.lua`, `tools/stage_compare/*.lua` | Cave's later boards (CV1000 / SH-3) share the blitter; Mushihimesama is CV1000 too |

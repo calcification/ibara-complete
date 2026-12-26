@@ -33,6 +33,7 @@ extern u32 vid_480p; /* video.c: SCREEN SETTING > 480p (bit 25) */
 #define PAD_CANCEL 0x20u /* Cross */
 extern u32 opt_teresa_arcade; /* game_options.c: GAME SETTING > TERESA ROSE (bit 23) */
 void teresa_apply(void);
+void gs_limit(void);
 extern u8 arr_stock, arr_bomb, arr_extend, arr_continue;
 u32 kuro_rank_flags(void);
 void kuro_apply_rank_flags(u32 flags);
@@ -102,6 +103,7 @@ static void apply_options(void)
 		dirty = left = 1;
 	}
 	opt_teresa_arcade = bits >> 23 & 1u;
+	gs_limit();
 	teresa_apply();
 	/* Loaded in Mode Select before gameplay. The rank setter flushes the code edits. */
 	kuro_apply_rank_flags(bits >> 6 & 3u);

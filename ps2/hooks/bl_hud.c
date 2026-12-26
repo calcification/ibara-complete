@@ -22,7 +22,7 @@
  * hidden while this HUD draws, and so is Arrange's stock bar (bl_rankbar.c kuro_weapon_bar). Drawing only: nothing
  * the game reads is written (the text cells are blanked after retail's per-frame HUD update has run).
  *
- * The sprites come from the user's own ibarablk ROM: patcher/bl_hud.py copies them into one 256 x 128 PSMCT16 page
+ * The sprites come from the user's own ibarablk ROM: patcher_src/bl_hud.py copies them into one 256 x 128 PSMCT16 page
  * (HUD_PIXELS, a segment of its own, zero as built; bl_hud_atlas.json: coordinates only) and replaces the tag with
  * BLHUD-ON and a checksum. Without them, NOIR MODE keeps retail's HUD. Leaf code (no s-registers).
  */

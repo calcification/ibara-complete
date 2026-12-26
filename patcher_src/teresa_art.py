@@ -20,22 +20,16 @@ positions of 849, 871 and 840 with theirs in the archive table the game keeps in
 """
 from __future__ import annotations
 
-import json
 import struct
-from pathlib import Path
 
 import bl_music
 
 TERESA_TAG = b"TERESA-ART-01\0\0\0"
-U2_SIZE, U2_CRC = 0x8400000, 0x55840976
+# Black Label's ibarablk_u2 holds the same pictures, this much lower (every rectangle past the first megabytes is
+# byte for byte the same; the blank strips before lie at the same offsets)
+BL_SHIFT, BL_SHIFT_FROM = -1966380, 0x1000000
 PANEL_ERROR = 30  # mean RGB distance (sum of three 0-255 channels) above which a panel is the PS2's repaint
 _CSM1 = [*range(8), *range(16, 24), *range(8, 16), *range(24, 32)]
-
-
-def read_u2(path):
-    import apply_kuro_patch as kp
-    kp.check_ibara_set(path)
-    return kp._rom_file(path, U2_SIZE, U2_CRC)
 
 
 def arcade_page(u2: bytes, rects, x0: int, y0: int):
@@ -125,13 +119,13 @@ def build_page(retail: bytes, arc, whole: bool, box=None) -> bytes:
     return bytes(out)
 
 
-def inject_teresa(iso, tag_at: int, u2: bytes) -> tuple[int, int, int]:
+def inject_teresa(iso, tag_at: int, u2: bytes, shift: int, atlas: dict) -> tuple[int, int, int]:
     """Add the arcade copies of 849, 871 and 840 to the disc image's archive; their indices go after TERESA_TAG."""
-    atlas = json.loads((Path(__file__).resolve().parent / "teresa_atlas.json").read_text())
+    rects = [(x, y, w, h, off + (shift if off >= BL_SHIFT_FROM else 0)) for x, y, w, h, off in atlas["rects"]]
     ids = []
     for key, whole in (("figure", True), ("panels", False), ("group", False)):
         res = atlas[key]["resource"]
-        arc = arcade_page(u2, atlas["rects"], *atlas[key]["vram"])
+        arc = arcade_page(u2, rects, *atlas[key]["vram"])
         ids.append(bl_music.inject_entry(iso, build_page(bl_music.read_entry(iso, res), arc, whole,
                                                           atlas[key].get("box"))))
     with open(iso, "r+b") as f:

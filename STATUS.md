@@ -188,11 +188,11 @@ S=/path/to/scratch; I="$S/iso/Ibara (Japan).iso"
 # hooks after any change, then the release patches (the ISO builder refuses to overwrite: delete old outputs)
 python3 scripts/build_ee_hooks.py
 python3 scripts/build_black_label_iso.py "$I" --output $S/kuro.iso                 # no ROM options
-python3 scripts/make_patch.py "$I" $S/kuro.iso --output patcher/ibara_kuro.patch
+python3 scripts/make_patch.py "$I" $S/kuro.iso --output patcher_src/ibara_kuro.patch
 python3 scripts/build_black_label_iso.py "$I" --no-noir --output $S/base.iso
-python3 scripts/make_patch.py "$I" $S/base.iso --output patcher/ibara_base.patch
-# check: apply_kuro_patch.py with --ibara-rom --bl-rom == a direct build with both ROMs (cmp); base: --ibara-rom only
-#        against a direct --no-noir --ibara-rom build. Then python3 -m pytest -q tests
+python3 scripts/make_patch.py "$I" $S/base.iso --output patcher_src/ibara_base.patch
+python3 scripts/build_patcher.py                                                  # patcher/ibara_patcher.py
+# check: ibara_patcher.py with a set of ROMs == a direct build with the same ones (cmp), with and without ibarablk. Then python3 -m pytest -q tests
 
 # trace disc (test only; afterwards: git checkout ps2/prebuilt/kuro.json && python3 scripts/build_ee_hooks.py)
 python3 research/phase53/build_trace_disc.py "$I" $S/t.iso $S/t.json --bl-rom $S/blk/ibarablk.zip \

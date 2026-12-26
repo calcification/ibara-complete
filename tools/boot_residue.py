@@ -9,7 +9,7 @@ A replay recorded on the PS2 starts from this copy (rng_arcade.c), not from what
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "patcher"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "patcher_src"))
 import apply_kuro_patch as kp  # noqa: E402
 
 

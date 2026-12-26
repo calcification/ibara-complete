@@ -1,10 +1,12 @@
 """The committed patch parses and carries no long literal runs (no game data)."""
 import sys
+import tempfile
 import unittest
+import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "patcher"))
+sys.path.insert(0, str(ROOT / "patcher_src"))
 sys.path.insert(0, str(ROOT / "scripts"))
 
 import apply_kuro_patch  # noqa: E402
@@ -16,7 +18,7 @@ class PatchTest(unittest.TestCase):
     def test_patch_is_small_and_has_no_game_data(self):
         for name in ("ibara_kuro.patch", "ibara_base.patch"):
             with self.subTest(name):
-                self._check_patch(ROOT / "patcher" / name)
+                self._check_patch(ROOT / "patcher_src" / name)
 
     def _check_patch(self, path):
         src_size, dst_size, src_md5, _sha, _note, records = apply_kuro_patch.read_patch(path)
@@ -36,7 +38,7 @@ class PatchTest(unittest.TestCase):
         # SLPM-66301, IBARAR.PDM resource 945's image data starts after a 64-byte TIM2 header.
         pixels = 0xDEB50840
         spans = list(native_menu_label.copy_spans(pixels))
-        _s, _d, _m, _sha, _note, records = apply_kuro_patch.read_patch(ROOT / "patcher/ibara_kuro.patch")
+        _s, _d, _m, _sha, _note, records = apply_kuro_patch.read_patch(ROOT / "patcher_src/ibara_kuro.patch")
         copied = []
         for at, length, ops in records:
             if at >= pixels + 65536 or at + length <= pixels:
@@ -59,7 +61,7 @@ class PatchTest(unittest.TestCase):
         pixels = 0xDEB61040  # SLPM-66301, IBARAR.PDM resource 946
         width = native_menu_label.ATLAS_WIDTH
         left, top, right, bottom = native_menu_label.HEADER_BOX
-        _s, _d, _m, _sha, _note, records = apply_kuro_patch.read_patch(ROOT / "patcher" / "ibara_kuro.patch")
+        _s, _d, _m, _sha, _note, records = apply_kuro_patch.read_patch(ROOT / "patcher_src" / "ibara_kuro.patch")
         copied = 0
         for at, length, ops in records:
             if at >= pixels + width ** 2 or at + length <= pixels:
@@ -77,7 +79,7 @@ class PatchTest(unittest.TestCase):
 
     def test_patch_has_an_empty_rank_bar_art_slot(self):
         # the art slot is in the patch's literal bytes, tag then 2,240 zero bytes (art comes from the user's ROM)
-        _s, _d, _m, _sha, _note, records = apply_kuro_patch.read_patch(ROOT / "patcher" / "ibara_kuro.patch")
+        _s, _d, _m, _sha, _note, records = apply_kuro_patch.read_patch(ROOT / "patcher_src" / "ibara_kuro.patch")
         lits = [op[1] for _a, _n, ops in records for op in ops if op[0] == 1]
         hits = [b for b in lits if apply_kuro_patch.BL_ART_TAG in b]
         self.assertEqual(len(hits), 1)
@@ -85,51 +87,87 @@ class PatchTest(unittest.TestCase):
         art = hits[0][k:k + 2 * apply_kuro_patch.BL_ART_W * apply_kuro_patch.BL_ART_H]
         self.assertTrue(len(art) < 2 * 80 * 14 or not any(art))  # zero art (or zero bytes encoded as copies)
 
-    def test_bl_rom_is_checked(self):
-        import tempfile
-        with tempfile.TemporaryDirectory() as d:
-            bad = Path(d) / "ibarablk_u2"
-            bad.write_bytes(b"\0" * 1024)
-            with self.assertRaises(SystemExit):
-                apply_kuro_patch.read_bl_art(bad)
+    def roms(self, *keys):
+        """A Roms that found the given (size, CRC) ROMs."""
+        roms = apply_kuro_patch.Roms([])
+        roms.at = {k: Path("set.zip") for k in keys}
+        return roms
 
-    def test_whole_bl_set_is_required(self):
-        import tempfile
-        import zipfile
-        with tempfile.TemporaryDirectory() as d:
-            z = Path(d) / "ibarablk.zip"
-            with zipfile.ZipFile(z, "w") as out:  # only the small files, none of them right
-                out.writestr("ibarablk_u4", b"\0" * 0x200000)
-                out.writestr("u23", b"\0" * 0x400000)
-            with self.assertRaises(SystemExit) as caught:
-                apply_kuro_patch.check_bl_set(z)
-            for name in ("ibarablk_u4", "ibarablk_u2", "u23", "u24"):
-                self.assertIn(name, str(caught.exception))
+    def test_each_rom_set_brings_its_own_part(self):
+        kp = apply_kuro_patch
+        ibara = [k[1:] for k in kp.IBARA_SET]
+        blk = [k[1:] for k in kp.BL_SET]
+        o5 = (kp.IBARA_U4_SIZE, kp.IBARAO_U4_CRC)
+        for keys, want in (([], (0, 0, 0, 0)), (ibara, (0, 0, 1, 1)), ([o5], (0, 1, 0, 0)), (blk, (1, 0, 0, 1)),
+                           (ibara + [o5], (0, 1, 1, 1)), ([o5] + ibara[1:], (0, 1, 0, 1)),
+                           (blk + [o5], (1, 1, 0, 1)), (blk + ibara + [o5], (1, 1, 1, 1))):
+            r = self.roms(*keys)
+            self.assertEqual((r.noir, r.logic05, r.logic06, r.teresa), tuple(map(bool, want)))
 
-    def test_whole_ibara_set_is_required(self):
-        import tempfile
-        import zipfile
+    def test_part_of_the_bl_set_is_refused(self):
+        r = self.roms(*[k[1:] for k in apply_kuro_patch.BL_SET[1:3]])
+        with self.assertRaises(SystemExit) as caught:
+            r.noir
+        self.assertIn("ibarablk_u4", str(caught.exception))
+        self.assertIn("u24", str(caught.exception))
+        self.assertNotIn("ibarablk_u2", str(caught.exception))
+
+    def test_a_zip_without_known_roms_is_refused(self):
         with tempfile.TemporaryDirectory() as d:
-            z = Path(d) / "ibara.zip"
-            with zipfile.ZipFile(z, "w") as out:  # wrong program, no graphics or sound
+            iso, z = Path(d) / "in.iso", Path(d) / "ibara.zip"
+            with iso.open("wb") as f:
+                f.truncate(apply_kuro_patch.SOURCE_SIZE)  # sparse
+            with zipfile.ZipFile(z, "w") as out:  # the right name and size, the wrong bytes
                 out.writestr("ibara_u4", b"\0" * 0x200000)
             with self.assertRaises(SystemExit) as caught:
-                apply_kuro_patch.check_ibara_set(z)
-            for name in ("ibara_u4", "u2", "u23", "u24"):
-                self.assertIn(name, str(caught.exception))
-            self.assertIsNone(apply_kuro_patch.rom_kind(z))
+                apply_kuro_patch.main([str(iso), str(z)])
+            self.assertIn("ibara.zip", str(caught.exception))
+            self.assertEqual(sorted(p.name for p in Path(d).iterdir()), ["ibara.zip", "in.iso"])
 
-    def test_patcher_refuses_without_ibara_set(self):
-        with self.assertRaises(SystemExit) as caught:
-            apply_kuro_patch.main(["in.iso", "out.iso"])
-        self.assertIn("--ibara-rom", str(caught.exception))
+    def test_files_are_told_apart(self):
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            iso, z = d / "Ibara (Japan).iso", d / "b.zip"
+            with iso.open("wb") as f:
+                f.truncate(apply_kuro_patch.SOURCE_SIZE)
+            with zipfile.ZipFile(z, "w") as out:
+                out.writestr("x", b"")
+            pick = apply_kuro_patch.pick_files
+            self.assertEqual(pick([str(z), str(iso)]), (iso, d / "Ibara KURO.iso", [z], False))
+            self.assertEqual(pick([str(iso), str(d / "new.iso"), "--ibara-rom", str(z)]), (iso, d / "new.iso", [z], False))
+            for bad in ([str(z)], [str(iso), str(d / "typo.zip")]):
+                with self.assertRaises(SystemExit):
+                    pick(bad)
+            argv, sys.argv = sys.argv, [str(d / "ibara_patcher.py")]
+            try:  # started without names: its own folder
+                self.assertEqual(pick([]), (iso.resolve(), iso.resolve().with_name("Ibara KURO.iso"), [z.resolve()], True))
+            finally:
+                sys.argv = argv
+
+    def test_the_one_file_patcher_is_current_and_runs(self):
+        import build_patcher
+        import subprocess
+        self.assertTrue(build_patcher.current(), "run scripts/build_patcher.py")
+        self.assertEqual(sorted(p.name for p in (ROOT / "patcher").iterdir() if p.name != "__pycache__"),
+                         ["README.md", "ibara_patcher.py"])
+        with tempfile.TemporaryDirectory() as d:  # away from the repository, where only the bundle can supply its parts
+            alone = Path(d) / "ibara_patcher.py"
+            alone.write_bytes(build_patcher.OUT.read_bytes())
+            out = subprocess.run([sys.executable, "-I", str(alone), "--help"], capture_output=True, text=True, cwd=d)
+            self.assertEqual(out.returncode, 0, out.stderr)
+            self.assertIn("Only the ISO is required", out.stdout)
+            code = ("import runpy; m = runpy.run_path('ibara_patcher.py'); k = m['load'](); import bg00_stream, amm_decode;"
+                    "print([len(k.read_patch(n)[5]) > 0 for n in ('ibara_kuro.patch', 'ibara_base.patch')],"
+                    "len(k.atlas('teresa_atlas.json')['rects']))")
+            out = subprocess.run([sys.executable, "-I", "-c", code], capture_output=True, text=True, cwd=d)
+            self.assertEqual(out.stdout.split()[:2], ["[True,", "True]"], out.stderr)
 
     def test_patches_have_an_empty_cover_grid_slot(self):
         # the tag, then zero mask bytes (literal zeros or zeros copied from the retail disc) in both patches: the mask
         # comes from the user's ibara_u4, never the patch
         tag = apply_kuro_patch.GRID_TAG.rstrip(b"\0")
         for name in ("ibara_kuro.patch", "ibara_base.patch"):
-            _s, _d, _m, _sha, _note, records = apply_kuro_patch.read_patch(ROOT / "patcher" / name)
+            _s, _d, _m, _sha, _note, records = apply_kuro_patch.read_patch(ROOT / "patcher_src" / name)
             lits = [op[1] for _a, _n, ops in records for op in ops if op[0] == 1]
             hits = [b for b in lits if tag in b]
             self.assertEqual(len(hits), 1, name)
@@ -215,8 +253,8 @@ class PatchTest(unittest.TestCase):
         import build_ee_hooks
         for site in build_ee_hooks.NOIR_ROW_SITES:
             self.assertTrue(any(p[0] == site for p in build_ee_hooks.KURO_PATCHES))
-        base = apply_kuro_patch.read_patch(ROOT / "patcher" / "ibara_base.patch")
-        kuro = apply_kuro_patch.read_patch(ROOT / "patcher" / "ibara_kuro.patch")
+        base = apply_kuro_patch.read_patch(ROOT / "patcher_src" / "ibara_base.patch")
+        kuro = apply_kuro_patch.read_patch(ROOT / "patcher_src" / "ibara_kuro.patch")
         self.assertNotEqual(base[3], kuro[3])
         self.assertLess(len(base[5]), len(kuro[5]))
 

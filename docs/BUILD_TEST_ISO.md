@@ -1,8 +1,7 @@
 # Build a testable Black Label ISO
 
-**Easiest: the patcher.** `patcher/apply_kuro_patch.py` (Python 3.8+, no extra packages) turns your
-`Ibara (Japan).iso` into `Ibara KURO.iso` in about 30 seconds; on Windows drag the ISO onto
-`patcher/apply_kuro_patch.bat`. See `patcher/README.md`. The rest of this page builds the same disc from source,
+**Easiest: the patcher.** Put `patcher/ibara_patcher.py` (Python 3.8+, no extra packages) in a folder with your
+`Ibara (Japan).iso` and arcade ROM sets and run it. See `patcher/README.md`. The rest of this page builds the same disc from source,
 with options.
 
 One command turns your own clean Japanese disc image into a separate test ISO whose Mode Select has an extra

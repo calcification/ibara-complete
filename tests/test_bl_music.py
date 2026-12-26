@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "patcher"))
+sys.path.insert(0, str(ROOT / "patcher_src"))
 
 import bg00_stream  # noqa: E402
 import bl_music  # noqa: E402

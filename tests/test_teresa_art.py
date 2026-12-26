@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "patcher"))
+sys.path.insert(0, str(ROOT / "patcher_src"))
 
 import teresa_art  # noqa: E402
 

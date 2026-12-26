@@ -57,9 +57,10 @@ def main(argv=None) -> int:
                          "Arrange's RANK gauge in Arcade (launcher and KURO); arrange: retail behaviour, no row")
     ap.add_argument("--bl-rom", type=Path, help="your own ibarablk ROM (zip or ibarablk_u2): copies the Black Label RANK "
                     "bar's artwork into the disc (research/phase19); without it KURO shows Arrange's gauge")
-    ap.add_argument("--ibara-rom", type=Path, help="your own ibara ROM set (MAME's ibara.zip): writes the arcade's "
-                    "cover-grid residue for RNG ARCADE, as the patcher does (research/phase49); without it the slot "
-                    "stays zero, as in the patch")
+    ap.add_argument("--ibara-rom", type=Path, help="your own ibara ROM set (MAME's ibara.zip): fills the slots for GAME "
+                    "LOGIC ARCADE '06 and TERESA ROSE as the patcher does; without it they stay empty, as in the patch")
+    ap.add_argument("--ibarao-rom", type=Path, help="the 2005 program (MAME's ibarao.zip) for GAME LOGIC ARCADE '05, "
+                    "when ibara.zip does not hold it")
     args = ap.parse_args(argv)
 
     if args.output.exists():
@@ -84,81 +85,15 @@ def main(argv=None) -> int:
     print("3/3 building the disc (this copies ~3.7 GB) ...")
     crc, sha = build_menu_probe.build(args.source, args.output, label=args.label, video_profile=args.video_profile,
                                       position=position, executable_hook=hook, payload=False, noir_header=True)
-    if args.bl_rom:
-        import json
-        sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "patcher"))
+    given = [p for p in (args.bl_rom, args.ibara_rom, args.ibarao_rom) if p]
+    if given:
+        sys.path.insert(0, str(ROOT / "patcher_src"))
         import apply_kuro_patch as kp
-        rom = kp.read_bl_rom(args.bl_rom)
-        found, pos = {}, 0
-        with args.output.open("rb") as f:
-            while len(found) < 6:
-                chunk = f.read(1 << 26)
-                if not chunk:
-                    break
-                for tag in (kp.BL_ART_TAG, kp.SELECT_TAG, kp.bl_music.MUSIC_TAG, kp.TITLE_TAG, kp.bl_rank.RANK_TAG,
-                            kp.bl_hud.HUD_TAG):
-                    k = chunk.find(tag)
-                    if k >= 0 and tag not in found:
-                        found[tag] = pos + k
-                pos += len(chunk) - 16
-                f.seek(pos)
-        if len(found) != 6:
-            raise ValueError("Black Label art slots not found in the built disc")
-        kp.inject_bl_art(args.output, found[kp.BL_ART_TAG], kp.read_bl_art(None, rom))
-        atlas = json.loads((Path(__file__).resolve().parent.parent / "patcher/bl_select_atlas.json").read_text())
-        kp.inject_bl_select(args.output, found[kp.SELECT_TAG], kp.build_select_pages(rom, atlas))
-        title = json.loads((Path(__file__).resolve().parent.parent / "patcher/bl_title_atlas.json").read_text())
-        kp.inject_bl_title(args.output, found[kp.TITLE_TAG], kp.build_title_pages(rom, title))
-        if not kp.inject_bl_rank(args.output, found[kp.bl_rank.RANK_TAG], rom, kp.read_bl_program(args.bl_rom)):
-            raise ValueError("Black Label program ROM: not the revision bl_rank.py's addresses are for")
-        kp.inject_bl_hud(args.output, found[kp.bl_hud.HUD_TAG], rom)
-        print(f"Black Label RANK bar, select screen, title, ranking and HUD artwork copied from {args.bl_rom}")
-        sound = kp.bl_music.read_sound_roms(args.bl_rom)
-        if sound:
-            entry = kp.bl_music.inject_bl_music(args.output, found[kp.bl_music.MUSIC_TAG],
-                                                kp.bl_music.select_theme_stream(*sound))
-            print(f"Black Label ship-select theme added (archive entry {entry})")
-        else:
-            print("No ship-select theme: no sound ROMs (u23 / u24) next to the given ROM")
-    if args.ibara_rom:
-        sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "patcher"))
-        import apply_kuro_patch as kp
-        mask = kp.grid_residue(kp.read_ibara_program(args.ibara_rom))
-        at, pos = None, 0
-        with args.output.open("rb") as f:
-            while at is None:
-                chunk = f.read(1 << 26)
-                if not chunk:
-                    break
-                k = chunk.find(kp.GRID_TAG)
-                if k >= 0:
-                    at = pos + k
-                pos += len(chunk) - 16
-                f.seek(pos)
-        if at is None:
-            raise ValueError("cover-grid slot not found in the built disc")
-        kp.inject_grid(args.output, at, mask)
-        print(f"Arcade cover-grid residue written from {args.ibara_rom}")
-        program05 = kp.read_ibarao_program(args.ibara_rom)
-        at05 = kp.find_tag(args.output, kp.GRID05_TAG)
-        if program05 is not None and at05 is not None:
-            kp.inject_grid05(args.output, at05, program05)
-            print(f"ARCADE '05 residue written from the ibarao program beside {args.ibara_rom}")
-        at, pos = None, 0
-        with args.output.open("rb") as f:
-            while at is None:
-                chunk = f.read(1 << 26)
-                if not chunk:
-                    break
-                k = chunk.find(kp.teresa_art.TERESA_TAG)
-                if k >= 0:
-                    at = pos + k
-                pos += len(chunk) - 16
-                f.seek(pos)
-        if at is None:
-            raise ValueError("Teresa art slot not found in the built disc")
-        ids = kp.teresa_art.inject_teresa(args.output, at, kp.teresa_art.read_u2(args.ibara_rom))
-        print(f"Teresa Rose's arcade art written from {args.ibara_rom} (archive entries {', '.join(map(str, ids))})")
+        roms = kp.Roms(given)
+        if roms.noir and args.no_noir:
+            raise ValueError("--no-noir builds the disc without Black Label; leave out its ROM set")
+        print("Adding what the arcade ROMs bring ...")
+        kp.add_roms(args.output, roms, kp.find_tags(args.output, kp.TAGS))
     print(f"\nCreated {args.output}")
     print(f"Launcher executable CRC {crc:08X}, SHA-256 {sha}")
     if args.no_noir:
