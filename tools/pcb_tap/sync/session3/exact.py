@@ -188,7 +188,7 @@ def save(r):
 if __name__ == '__main__':
     while m.state[2] < A.lo: step(W, HOLD)
     ck, E, LG, fixes, last_lag = {}, {}, {}, 0, 0
-    tries, seen, at, beamed = 0, set(), 0, set()
+    tries, seen, at, beamed, been = 0, set(), 0, set(), {}
     while m.state[2] < A.hi:
         r = m.state[2]
         if AUTO and r % 64 == 0 and r not in seen: seen.add(r); ahead(r)
@@ -271,6 +271,11 @@ if __name__ == '__main__':
             for q in [q for q in ck if q > now]: del ck[q]
             for q in [q for q in E if q >= now]: del E[q]; LG.pop(q, None)
             continue
+        been[s] = been.get(s, 0) + 1
+        if been[s] > 2 and s not in beamed:  # going round between two readings
+            beamed.add(s); w = beam(s, ck)
+            if w: res[0] = (0., 0, [(q, x & 0xFF) for q, x in w.items() if x != W.get(q)], 0)
+        elif been[s] > 4: say('STUCK at', s, '(going round)'); save(s); break
         tries = 0
         W, HOLD = with_(res[0][2]); SLIP += [(q, int(w)) for q, w in res[0][2] if isinstance(w, str)]
         seen -= {q for q in seen if q > base}  # read the losses again with the better words
