@@ -91,6 +91,7 @@ def ahead(r0, n=100, use=64):
     V = np.stack([cap(v0 + k)[::2, ::3] for k in range(-3, n + 3)]) if n else None
     V = (V - LEVELS[0]) / LEVELS[1] if LEVELS else V
     dv = np.abs(np.diff(V, axis=0)).mean((1, 2)); rp = {k: dv[k + 2] < .4 * np.median(dv[max(0, k - 8):k + 14][dv[max(0, k - 8):k + 14] > 2]) if (dv[max(0, k - 8):k + 14] > 2).any() else False for k in range(n)}  # shows its predecessor again
+    if (dv < 2).mean() > .6: rp = {k: False for k in rp}  # a standing picture (CONTINUE): no loss can be seen in it
     own = {k: rp[k] and dv[k + 2] < .02 for k in rp}  # the capture's own copy: a loss under it only among the board's repeats
     for k in own: own[k] = own[k] and not any(rp.get(j) and not own[j] and dv[j + 2] < .1 * np.median(dv) + .3 for j in range(k - 4, k + 5) if j != k)
     first = {}
