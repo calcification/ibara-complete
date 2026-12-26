@@ -568,8 +568,8 @@ def main(argv):
     elif art:
         print("Note: this patch has no place for the RANK bar artwork; it was not added.")
     if teresa_at is not None:
-        figure, panels = teresa_art.inject_teresa(output, teresa_at, teresa_art.read_u2(ibara))
-        print(f"Teresa Rose's arcade cut-in art copied from your Ibara ROM (archive entries {figure}, {panels}).")
+        ids = teresa_art.inject_teresa(output, teresa_at, teresa_art.read_u2(ibara))
+        print(f"Teresa Rose's arcade art copied from your Ibara ROM (archive entries {', '.join(map(str, ids))}).")
     print(f"Done: {output}")
     if not rom:
         print("No NOIR MODE: it needs your own Ibara Kuro Black Label ROM set (--bl-rom ibarablk.zip).")

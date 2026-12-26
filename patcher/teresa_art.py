@@ -1,20 +1,22 @@
 #!/usr/bin/env python3
 """Teresa Rose's arcade art for OPTION > GAME SETTING > TERESA ROSE (research/phase60). Python standard library only.
 
-The PS2 port repainted two of the Stage 6 boss's texture pages in IBARAR.PDM: resource 849 (her full figure, used by
+The PS2 port repainted Teresa Rose in three texture pages in IBARAR.PDM: resource 849 (her full figure, used by
 the defeat cut-in) and resource 871 (the cut-in's close-up panels, shared with the Stage 5 boss) cover her chest and
-torso. The arcade draws the same pictures from two 256 x 256 VRAM pages; each PS2 page is the arcade page turned a
+torso, and resource 840 (the bosses' group picture in the Stage 1 opening) has her skin tinted pale. The arcade draws
+the same pictures from 256 x 256 VRAM pages; each PS2 page is the arcade page turned a
 quarter turn (PS2 (row, col) = arcade (col, 255 - row)). From the user's own ibara u2 (teresa_atlas.json: where the
 pages' pixels are in it) this builds a copy of each PS2 page with the arcade's pixels, mapped to the page's own
 256-colour CLUT:
 
 * 849: every pixel of the figure;
 * 871: only the panels that differ from the arcade by more than the CLUT's rounding (the chest and hip close-ups);
-  the other boss's panels and Teresa's unchanged ones keep the PS2's pixels.
+  the other boss's panels and Teresa's unchanged ones keep the PS2's pixels;
+* 840: only the box around the tinted skin (teresa_atlas.json "box"); the rest is the arcade's already.
 
-Both copies are added to the archive as new entries (bl_music.inject_entry) and their indices are written after
+The copies are added to the archive as new entries (bl_music.inject_entry) and their indices are written after
 TERESA_TAG in the executable; when the option is ARCADE the hook (game_options.c teresa_apply) swaps the disc
-positions of 849 and 871 with theirs in the archive table the game keeps in RAM.
+positions of 849, 871 and 840 with theirs in the archive table the game keeps in RAM.
 """
 from __future__ import annotations
 
@@ -58,7 +60,7 @@ def _rgb15(v):
 
 def parse_tim2(blob: bytes):
     """(image offset, width, height, colours by raw index [(r, g, b, a)]) of a one-picture 8-bit TIM2 with a 32-bit
-    CSM1 CLUT, as resources 849 and 871 are."""
+    CSM1 CLUT, as resources 849, 871 and 840 are."""
     if blob[:4] != b"TIM2":
         raise SystemExit("Teresa art: the archive entry is not a TIM2 picture")
     _t, clut_size, img_size, hdr, colours, _f, _m, clut_type, img_type, w, h = struct.unpack_from("<IIIHHBBBBHH", blob, 16)
@@ -71,8 +73,9 @@ def parse_tim2(blob: bytes):
     return img, w, h, pal
 
 
-def build_page(retail: bytes, arc, whole: bool) -> bytes:
-    """A copy of the retail TIM2 with the arcade page's pixels (turned to the PS2's layout) in the CLUT's colours."""
+def build_page(retail: bytes, arc, whole: bool, box=None) -> bytes:
+    """A copy of the retail TIM2 with the arcade page's pixels (turned to the PS2's layout) in the CLUT's colours:
+    all of them (whole), those in box (PS2 row, column, height, width), or those of the pieces that differ."""
     img, w, h, pal = parse_tim2(retail)
     idx = retail[img:img + w * h]
     opaque = [i for i in range(256) if pal[i][3]]
@@ -85,8 +88,10 @@ def build_page(retail: bytes, arc, whole: bool) -> bytes:
         return abs(p[0] - q[0]) + abs(p[1] - q[1]) + abs(p[2] - q[2])
 
     take = [[False] * w for _ in range(h)]
-    if whole:
-        take = [[ps2_on[r][c] and bool(a[r][c] & 0x8000) for c in range(w)] for r in range(h)]
+    if whole or box:
+        r0, c0, bh, bw = box or (0, 0, h, w)
+        take = [[r0 <= r < r0 + bh and c0 <= c < c0 + bw and ps2_on[r][c] and bool(a[r][c] & 0x8000)
+                 for c in range(w)] for r in range(h)]
     else:  # each opaque piece of the page (4-connected) whose pixels differ from the arcade's beyond rounding
         seen = [[False] * w for _ in range(h)]
         for r0 in range(h):
@@ -120,15 +125,16 @@ def build_page(retail: bytes, arc, whole: bool) -> bytes:
     return bytes(out)
 
 
-def inject_teresa(iso, tag_at: int, u2: bytes) -> tuple[int, int]:
-    """Add the arcade copies of 849 and 871 to the disc image's archive; their indices go after TERESA_TAG."""
+def inject_teresa(iso, tag_at: int, u2: bytes) -> tuple[int, int, int]:
+    """Add the arcade copies of 849, 871 and 840 to the disc image's archive; their indices go after TERESA_TAG."""
     atlas = json.loads((Path(__file__).resolve().parent / "teresa_atlas.json").read_text())
     ids = []
-    for key, whole in (("figure", True), ("panels", False)):
+    for key, whole in (("figure", True), ("panels", False), ("group", False)):
         res = atlas[key]["resource"]
         arc = arcade_page(u2, atlas["rects"], *atlas[key]["vram"])
-        ids.append(bl_music.inject_entry(iso, build_page(bl_music.read_entry(iso, res), arc, whole)))
+        ids.append(bl_music.inject_entry(iso, build_page(bl_music.read_entry(iso, res), arc, whole,
+                                                          atlas[key].get("box"))))
     with open(iso, "r+b") as f:
         f.seek(tag_at + len(TERESA_TAG))
-        f.write(struct.pack("<II", *ids))
-    return ids[0], ids[1]
+        f.write(struct.pack("<III", *ids))
+    return ids[0], ids[1], ids[2]

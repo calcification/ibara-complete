@@ -87,3 +87,12 @@ CLUT's rounding (mean RGB error 7-15 per band, the worst 8 x 8 block 26, against
 panels). The leaf at the page's left edge has the same pixels per colour as u2's, in other colours (green on the PS2,
 purple in u2): a colour change of the whole leaf, not a repaint. So 855 needs no arcade copy and the TERESA ROSE
 option keeps to 849 and 871.
+
+## Resource 840 (the bosses' group picture in the Stage 1 opening)
+
+Found later: 840 (256 x 256, 8-bit, picture 240 x 224) also has Teresa repainted. Its rows, turned to the arcade's
+layout, were searched in u2 within a colour tolerance: the page is there as 240 rows of 256 pixels from byte offset
+110257136 (one rectangle). Over the whole picture the median RGB error is 15 (the CLUT's rounding); the only area over
+it is PS2 rows 92-113, columns 84-105, where the arcade has her skin colour and the PS2 a pale lavender. The patcher
+takes the box of rows 88-116, columns 82-106 from the arcade and keeps the rest. It is the third added entry, swapped
+with 840 by the same option.

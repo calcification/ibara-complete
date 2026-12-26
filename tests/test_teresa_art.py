@@ -63,6 +63,13 @@ class TeresaArtTest(unittest.TestCase):
         self.assertTrue(abs(out[64 + 15 * 256 + 15] - 220) <= 9)
         self.assertEqual(out[64 + 45 * 256 + 45], 100)
 
+    def test_box_takes_only_the_box(self):
+        retail = synthetic_tim2(lambda r, c: 10)
+        arc = [[grey15(200)] * 256 for _ in range(256)]
+        out = teresa_art.build_page(retail, arc, False, [88, 82, 29, 25])
+        taken = {(r, c) for r in range(256) for c in range(256) if out[64 + 256 * r + c] != 10}
+        self.assertEqual(taken, {(r, c) for r in range(88, 117) for c in range(82, 107)})
+
 
 if __name__ == "__main__":
     unittest.main()

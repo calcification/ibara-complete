@@ -55,20 +55,20 @@ u32 opt_arcade05; /* with opt_rng_arcade: 1 ARCADE '05 (ibarao), 0 ARCADE '06 (i
 u32 opt_teresa_arcade; /* TERESA ROSE: 0 PS2 (default), 1 ARCADE; settings.c bit 23 */
 u8 gs_open; /* GAME SETTING is open (read by gs_state_entry) */
 
-/* TERESA ROSE (research/phase60): the PS2 repainted the Stage 6 boss's full figure (archive entry 849) and the
- * cut-in's close-up panels (871) to cover her. The patcher (patcher/teresa_art.py) adds copies with the arcade's
- * pixels, from the user's own ibara u2, as two new archive entries and writes their indices here; without them
+/* TERESA ROSE (research/phase60): the PS2 repainted the Stage 6 boss's full figure (archive entry 849), the
+ * cut-in's close-up panels (871) and her in the bosses' group picture of the Stage 1 opening (840) to cover her. The patcher (patcher/teresa_art.py) adds copies with the arcade's
+ * pixels, from the user's own ibara u2, as three new archive entries and writes their indices here; without them
  * (0xFFFFFFFF) the option changes nothing. The game cannot draw a texture by a new index (tested: the cut-in drew
- * as a dark shape), so 849 and 871 keep their indices and their disc positions are swapped instead: the archive
+ * as a dark shape), so the three keep their indices and their disc positions are swapped instead: the archive
  * table the game keeps in RAM (IBARAR.TBL, pointer at 0x004FCA10) gives each entry a record (offset slot, length)
  * and the slot holds the entry's disc position. Loads read it when queued, so this applies from the next load. */
 struct teresa_slot {
 	char tag[16];
-	u32 figure, panels;
+	u32 figure, panels, group;
 };
-struct teresa_slot teresa_art = {"TERESA-ART-01", 0xFFFFFFFFu, 0xFFFFFFFFu};
+struct teresa_slot teresa_art = {"TERESA-ART-01", 0xFFFFFFFFu, 0xFFFFFFFFu, 0xFFFFFFFFu};
 #define ARCHIVE_TABLE 0x004FCA10u
-static u32 teresa_pos[2][2]; /* [figure, panels][PS2, ARCADE] disc positions, read once */
+static u32 teresa_pos[3][2]; /* [figure, panels, group][PS2, ARCADE] disc positions, read once */
 
 static volatile u32 *teresa_slot_of(u32 tbl, u32 index)
 {
@@ -79,17 +79,18 @@ static volatile u32 *teresa_slot_of(u32 tbl, u32 index)
 void teresa_apply(void)
 {
 	const u32 tbl = EE_RAM(u32, ARCHIVE_TABLE);
-	const u32 ids[2][2] = {{849u, teresa_art.figure}, {871u, teresa_art.panels}};
+	const u32 ids[3][2] = {{849u, teresa_art.figure}, {871u, teresa_art.panels}, {840u, teresa_art.group}};
 	u32 k;
-	if (teresa_art.figure >= 0x8000u || teresa_art.panels >= 0x8000u || tbl < 0x00100000u || tbl >= 0x02000000u ||
-	    (tbl & 3u) || EE_RAM(u32, tbl) != 0x044C4254u || (EE_RAM(u32, tbl + 8u) >> 16) <= teresa_art.panels)
+	/* the patcher adds the three in this order, so group is the highest index */
+	if (teresa_art.figure >= 0x8000u || teresa_art.panels >= 0x8000u || teresa_art.group >= 0x8000u || tbl < 0x00100000u || tbl >= 0x02000000u ||
+	    (tbl & 3u) || EE_RAM(u32, tbl) != 0x044C4254u || (EE_RAM(u32, tbl + 8u) >> 16) <= teresa_art.group)
 		return;
 	if (!teresa_pos[0][0])
-		for (k = 0; k < 2u; k++) {
+		for (k = 0; k < 3u; k++) {
 			teresa_pos[k][0] = *teresa_slot_of(tbl, ids[k][0]);
 			teresa_pos[k][1] = *teresa_slot_of(tbl, ids[k][1]);
 		}
-	for (k = 0; k < 2u; k++) {
+	for (k = 0; k < 3u; k++) {
 		*teresa_slot_of(tbl, ids[k][0]) = teresa_pos[k][opt_teresa_arcade ? 1 : 0];
 		*teresa_slot_of(tbl, ids[k][1]) = teresa_pos[k][opt_teresa_arcade ? 0 : 1];
 	}

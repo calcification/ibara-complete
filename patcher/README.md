@@ -73,9 +73,10 @@ deleted if it doesn't match. Keep it to yourself: it contains the game.
   RANK option before; replays recorded with it still play back as recorded. SLOWDOWN ARCADE slows every mode (Arcade, Noir and Arrange) where the
   original arcade slows: before each update it predicts the arcade board's CPU time from the game's objects and holds a refresh when
   that passes the arcade's 16.57 ms (research/phase51). PS2 keeps the port's behaviour.
-* **OPTION → GAME SETTING → TERESA ROSE:** PS2 (default) or ARCADE. The PS2 port repainted Teresa Rose's figure
-  and the chest and hip panels of her close-up cut-ins; ARCADE draws them as the arcade does, from your `--ibara-rom`
-  (research/phase60). Saved with the other settings; it changes only those two pictures, so replays are unaffected.
+* **OPTION → GAME SETTING → TERESA ROSE:** PS2 (default) or ARCADE. The PS2 port repainted Teresa Rose's figure,
+  the chest and hip panels of her close-up cut-ins and her skin in the group picture of the bosses at the start of
+  Stage 1; ARCADE draws them as the arcade does, from your `--ibara-rom`
+  (research/phase60). Saved with the other settings; it changes only those pictures, so replays are unaffected.
 * **RANK gauge:** Arcade defaults to OFF and KURO defaults to ON. Change either setting in its CONFIG menu.
   Attract mode suppresses the gauge. Turning it on in Arcade frees its space by hiding the stage name.
 * **HEALTH BARS.** Each mode has its own CONFIG switch. Arcade and Noir default OFF. Arrange defaults ON.
