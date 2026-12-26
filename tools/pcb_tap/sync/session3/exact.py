@@ -99,7 +99,7 @@ def ahead(r0, n=100, use=64):
         for k in range(n):  # L = how far the picture is behind, from -3; the start is free
             c = np.array([np.minimum(np.abs(V[k + 3] - U[k + 3 - L]), 80).mean() if 0 <= k + 3 - L and k + 3 - L in U else 50. for L in range(M)])
             if k == 0: best = np.where(np.arange(M) < 7, c + 2. * np.abs(np.arange(M) - zero), big); back.append(np.arange(M)); continue
-            up = np.r_[big, best[:-1]] + (.5 if rp[k] else big); down = np.r_[best[1:], big] + 1.  # down: the capture skipped one
+            up = np.r_[big, best[:-1]] + (big if not rp[k] else 6. if dv[k + 2] < .02 else .5); down = np.r_[best[1:], big] + 1.  # down: the capture skipped one
             w = np.argmin([best, up, down], 0); best = np.choose(w, [best, up, down]) + c; back.append(np.arange(M) - np.choose(w, [0, 1, -1]))
         L = [int(np.argmin(best))]
         for b in back[:0:-1]: L.append(int(b[L[-1]]))
@@ -152,7 +152,7 @@ def save(r):
 if __name__ == '__main__':
     while m.state[2] < A.lo: step(W, HOLD)
     ck, E, LG, fixes, last_lag = {}, {}, {}, 0, 0
-    tries, seen = 0, set()
+    tries, seen, at = 0, set(), 0
     while m.state[2] < A.hi:
         r = m.state[2]
         if AUTO and r % 64 == 0 and r not in seen: seen.add(r); ahead(r)
@@ -169,6 +169,8 @@ if __name__ == '__main__':
         while i > 1 and (E[last[i - 1]] > BAD or E[last[i - 2]] > BAD): i -= 1
         while E[last[i]] <= BAD: i += 1
         s = last[i]
+        if abs(s - at) > 8: tries = 0  # another place than the last one
+        at = s
         far = [q for q in LG if s - 160 < q <= s and LG[q] > LG.get(q - 1, 0)]  # a lag step not long before: maybe a hold
         base = max([q for q in ck if q <= min([s - 24] + [q - 5 for q in far])] or [min(ck)]); nm = ck[base]
         # the capture itself drops and repeats a few pictures now and then: if they agree again soon, it is only that
@@ -225,6 +227,7 @@ if __name__ == '__main__':
             continue
         tries = 0
         W, HOLD = with_(res[0][2]); SLIP += [(q, int(w)) for q, w in res[0][2] if isinstance(w, str)]
+        seen -= {q for q in seen if q > base}  # read the losses again with the better words
         fixes += 1; save(s); m.bload(nm[0]); lag = last_lag = nm[1]
         for q in [q for q in ck if q > base]: del ck[q]
         for q in [q for q in E if q >= base]: del E[q]; LG.pop(q, None)
