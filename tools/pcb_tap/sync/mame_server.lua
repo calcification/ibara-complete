@@ -68,6 +68,7 @@ local function serve(pc)
       bufs[arg] = nil; collectgarbage()  -- a state is some 80 MB, and Lua is slow to let old ones go
       bufs[arg] = machine:buffer_save(); bufpc[arg] = {pc = pc, refresh = refresh}
     elseif c == "R" then
+      collectgarbage()  -- the grabbed pictures too
       machine:buffer_load(bufs[arg]); raised = false; local s = bufpc[arg]; last = s.pc; refresh = s.refresh
       pc = ram:read_u32(SH + 0x0C286298)
       rout:write(string.format("P %d %d %d %d %d %d %d\n", pc, ram:read_u32(SH + 0x0C21F880), refresh,

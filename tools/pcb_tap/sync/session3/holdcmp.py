@@ -1,5 +1,5 @@
 """Lost refreshes (slowdown) of the board, MAME's recompiler and the PS2's SLOWDOWN ARCADE on the same played game.
-usage: holdcmp.py BOARD_TRACE DRC_TRACE PS2_SLOWDOWN [--scene 2] [--from TICK]
+usage: holdcmp.py BOARD_TRACE DRC_TRACE PS2_SLOWDOWN [--scene N] [--from TICK]
 
 BOARD_TRACE    feed.lua's trace with the board's holds forced (HOLDS=, -nodrc): the board's run, refresh by refresh
 DRC_TRACE      feed.lua's trace of the same words with the recompiler (-drc) and no holds: MAME's own
@@ -8,7 +8,7 @@ Joined by the gameplay tick. A refresh is lost when the pass counter stands; it 
 import argparse
 from collections import Counter
 ap = argparse.ArgumentParser(); ap.add_argument('board'); ap.add_argument('drc'); ap.add_argument('ps2')
-ap.add_argument('--scene', type=int, default=2); ap.add_argument('--from', dest='lo', type=int, default=326)
+ap.add_argument('--scene', type=int, help='default: all; the tick runs on through the stages'); ap.add_argument('--from', dest='lo', type=int, default=326)
 A = ap.parse_args()
 def trace(path):
     lost, seen, prev, hi = Counter(), {}, None, 0
@@ -22,7 +22,7 @@ b, seen, hb = trace(A.board); d, _, hd = trace(A.drc)
 pred = {}
 for l in open(A.ps2):
     s, t, h, c = map(int, l.split())
-    if s == A.scene: pred[t] = (h, c)  # the last one: a loader wait predicts the same update again
+    if A.scene in (None, s): pred[t] = (h, c)  # the last one: a loader wait predicts the same update again
 hi = min(hb, hd, max(pred)); T = range(A.lo, hi + 1)
 p = Counter({t: h for t, (h, c) in pred.items() if h})
 print(f'ticks {A.lo}..{hi} ({len(T)} updates), PS2 predictions for {sum(t in pred for t in T)}')
