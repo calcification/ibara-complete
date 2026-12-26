@@ -260,7 +260,8 @@ struct rpl_head {
 	u8 arrange[4];               /* stock, bomb stock, extend, continue */
 	u32 start_side, end_score2;
 	u32 auto_bomb;
-	u32 game_opts;     /* format 12: OPTION > GAME SETTING (bit 0 RNG, 1 RANK, 2 SLOWDOWN: 1 = ARCADE; format 1030: bit 4 ARCADE '05); format 64: bit 3,
+	u32 game_opts;     /* format 12: OPTION > GAME SETTING (bit 0 RNG, 1 RANK, 2 SLOWDOWN: 1 = ARCADE; format 1030: bit 4 ARCADE '05;
+			    * bits 5-6: ship_opts); format 64: bit 3,
 			    * the arcade's load timing (a replay made from an arcade run) */
 	u32 keys0[KEYS_WORDS]; /* format 52: KEY CONFIG (0x004E4FD0: P1 Arcade, P1 Arrange, P2 Arcade, P2 Arrange, 8 buttons
 				* each): a continue's ship comes from the mapped buttons held (arcade_ship.c) */
@@ -633,6 +634,9 @@ static u32 head_stage_one(const struct rpl_head *h)
 	return !(h->mode & 0x100u);
 }
 
+extern u32 ship_fixed; /* arcade_ship.c */
+static u32 ship_opts(u32 mode);
+
 static u32 stage_one_start(void)
 {
 	if (rpl_mode == RPL_PLAY)
@@ -712,7 +716,8 @@ static void game_start(void)
 		h->difficulty = EE_RAM(u8, 0x00338F0Cu); /* $gp-28132: the GAME START submenu's choice */
 		h->mode = (kuro_on ? 2u : EE_RAM(u32, 0x00338F44u) ? 1u : 0u) | (EE_RAM(u32, 0x00338FA4u) ? 0x100u : 0u);
 		h->auto_bomb = auto_bomb_enabled(h->mode & 3u);
-		h->game_opts = opt_rng_arcade | opt_rng_arcade << 1 | opt_slowdown_arcade << 2 | (opt_rng_arcade & opt_arcade05) << 4;
+		h->game_opts = opt_rng_arcade | opt_rng_arcade << 1 | opt_slowdown_arcade << 2 | (opt_rng_arcade & opt_arcade05) << 4 |
+			       ship_opts(h->mode & 3u);
 		fighters = fighter_base(h);
 		h->fighter[0] = EE_RAM(u32, fighters);
 		h->fighter[1] = EE_RAM(u32, fighters + 4u);
@@ -844,7 +849,7 @@ static __attribute__((optimize("Os"))) u32 valid_replay(u32 size)
 	       h->start_side < 2u && h->arrange[0] < 6u && h->arrange[1] < 6u && h->arrange[2] < 8u &&
 	       h->arrange[3] < 2u &&
 	       h->auto_bomb < 2u &&
-	       h->game_opts < 32u &&
+	       h->game_opts < 128u &&
 	       h->sum == adler(RPL_BUF + 8, size - 8u);
 }
 
@@ -978,11 +983,22 @@ const u8 *rpl_residue(void)
 u32 rpl_script_held; /* set while rpl_may_update holds for the loaders under GAME LOGIC ARCADE */
 /* GAME LOGIC ARCADE: the loader fade's second main-script pass only in a stage's opening (format 49) */
 u32 rank_arcade_active(void);
-/* arcade_ship.c: the buttons pick the ship outside a playback; in one of format 52, at a continue or join too (its
- * start state already has the ships) */
-u32 rpl_arcade_ship(u32 join)
+/* arcade_ship.c: 1 when the buttons pick this side's ship (CONFIG > FIGHTER TYPE's BUTTON COMBO). In a playback only a
+ * continue or join picks (its start state already has the ships), by the recording's own choice (ship_opts). */
+u32 rpl_ship_combo(u32 side, u32 join)
 {
-	return !(play_pending || cur == RPL_PLAY) || join;
+	const u32 arrange = EE_RAM(u32, 0x00338F44u) & 1u;
+	if (play_pending || cur == RPL_PLAY)
+		return join && (HEAD->game_opts >> (5u + side) & 1u) == arrange;
+	return !(ship_fixed >> (arrange * 2u + side) & 1u);
+}
+
+/* game_opts bits 5-6, one per side: set when the side's FIGHTER TYPE is not what the mode had before the choice came
+ * (Arcade BUTTON COMBO, Arrange a fixed type), so older recordings and arcade runs keep their rule */
+static u32 ship_opts(u32 mode)
+{
+	const u32 fixed = ship_fixed >> (mode * 2u) & 3u;
+	return mode > 1u ? 0u : (mode ? fixed ^ 3u : fixed) << 5;
 }
 
 u32 rpl_fade_opening(void)

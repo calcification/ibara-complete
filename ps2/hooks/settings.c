@@ -28,6 +28,7 @@ void mc_tick(void);
 
 extern u32 opt_auto_bomb_bits, opt_health_bars;
 extern u32 opt_rng_arcade, opt_slowdown_arcade, opt_arcade05; /* game_options.c: OPTION > GAME SETTING */
+extern u32 ship_fixed; /* arcade_ship.c: CONFIG > FIGHTER TYPE, a fixed type per mode and side (bits 26-29) */
 extern u32 vid_480p; /* video.c: SCREEN SETTING > 480p (bit 25) */
 #define PAD1_HELD 0x00341FA0u
 #define PAD_CANCEL 0x20u /* Cross */
@@ -70,7 +71,7 @@ static u32 current_options(void)
 	       (u32)arr_extend << 15 | (u32)arr_continue << 18 |
 	       opt_rng_arcade << 19 | opt_rng_arcade << 20 | opt_slowdown_arcade << 21 | /* bit 20 (RANK) follows GAME LOGIC */
 	       opt_teresa_arcade << 23 | (opt_rng_arcade & opt_arcade05) << 24 | /* 24: ARCADE '05 */
-	       vid_480p << 25;
+	       vid_480p << 25 | ship_fixed << 26;
 }
 
 static void apply_options(void)
@@ -82,7 +83,7 @@ static void apply_options(void)
 	}
 	const u32 stock = bits >> 9 & 7u;
 	const u32 bomb = bits >> 12 & 7u;
-	if (card_options.magic != OPTIONS_MAGIC || (bits >> 26) || stock > 5u || bomb > 5u)
+	if (card_options.magic != OPTIONS_MAGIC || (bits >> 30) || stock > 5u || bomb > 5u)
 		return;
 
 	opt_auto_bomb_bits = bits & 7u;
@@ -102,6 +103,7 @@ static void apply_options(void)
 		vid_480p = 0;
 		dirty = left = 1;
 	}
+	ship_fixed = bits >> 26 & 15u;
 	opt_teresa_arcade = bits >> 23 & 1u;
 	gs_limit();
 	teresa_apply();

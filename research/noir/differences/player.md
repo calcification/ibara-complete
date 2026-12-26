@@ -182,6 +182,12 @@ GAP:
 - Stock clearing and pod loss after the drops are unverified.
 
 ## 11. Respawn, lives, continue
+Ship pick: Black Label has no button-combo pick. The original's 0C05AFF0 sets the ship from the buttons held at Start, at a
+continue and at a join. Its counterpart here, 0C06CFF0 (from 0C06A7A0, 0C06DAB0, 0C06DF00), writes the ship word +0x04 only in
+the attract demo (random type and kind); respawn 0C06D170 only reads it for the speed [read]. In MAME, with shot, bomb or both
+held through every death and continue, the word never changed: 6 continues on player 1, 3 on player 2 [measured]. So
+Noir has no FIGHTER TYPE option; Arcade and Arrange do (ps2/hooks/arcade_ship.c).
+
 Respawn BL 0C06D170 (arcade 0C05B260, Arrange 0C7C03D4) [read]:
 - x = 0xFFD00000. Pods cleared; shot level −1; cooldown +0x262 = 6.
 - **+40 fragments on respawn**: this gives +1 bomb, or a full gauge if bombs = 4. Arcade gives +20 fragments; Arrange gives +1 bomb.

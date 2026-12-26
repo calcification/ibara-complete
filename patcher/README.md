@@ -68,6 +68,10 @@ deleted if anything is wrong. Keep it to yourself: it contains the game.
   the chest and hip panels of her close-up cut-ins and her skin in the group picture of the bosses at the start of
   Stage 1; ARCADE draws them as the arcade does, from your ROM set
   (research/phase60). Saved with the other settings; it changes only those pictures, so replays are unaffected.
+* **CONFIG → FIGHTER TYPE** (Arcade and Arrange, per player): BUTTON COMBO (default) or TYPE A–D. BUTTON COMBO is the
+  arcade's way: the buttons you hold as Stage 1 loads, or when you press Start to continue or join, pick the ship.
+  Nothing: A, shot: B, bomb: C, shot + bomb: D. TYPE A–D always gives that ship, in Practice too. Noir has no such row:
+  Black Label picks the ship on its select screen and keeps it through deaths and continues.
 * **RANK gauge:** Arcade defaults to OFF and KURO defaults to ON. Change either setting in its CONFIG menu.
   Attract mode suppresses the gauge. Turning it on in Arcade frees its space by hiding the stage name.
 * **HEALTH BARS.** Each mode has its own CONFIG switch. Arcade and Noir default OFF. Arrange defaults ON.

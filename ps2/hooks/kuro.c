@@ -350,7 +350,7 @@ void kuro_frame(void)
 	{
 		static u8 cfg_ready;
 		void cfg_layout_init(void);
-		if (!cfg_ready) { /* Arcade's CONFIG has no FIGHTER TYPE row (options.c cfg_set_noir) */
+		if (!cfg_ready) { /* the CONFIG rows' layout (options.c cfg_set_noir) */
 			cfg_ready = 1;
 			cfg_layout_init();
 		}

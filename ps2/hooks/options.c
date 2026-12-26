@@ -125,9 +125,8 @@ void opt_set(u32 on)
 
 #ifdef CONFIG_ROWS
 /* Arcade and Noir share the retail CONFIG routine (Arcade's SLOWDOWN row is out until slowdown returns as an all-modes
- * option). Neither has FIGHTER TYPE: Arcade's ship comes from the buttons held at Start (arcade_ship.c), Noir's from
- * Black Label's select screen, which starts on the side's last pick (bl_select.c). Rows: 0-5 retail, RANK GAUGE
- * (cfg_rank_enabled), KEY CONFIG, AUTO BOMB, HEALTH BARS, EXIT. The retail accept dispatcher answers FIGHTER TYPE, KEY CONFIG and EXIT by
+ * option). Rows: 0-5 retail, RANK GAUGE (cfg_rank_enabled), FIGHTER TYPE (Arcade only: BUTTON COMBO or a type,
+ * arcade_ship.c; Noir's ship comes from Black Label's select screen, bl_select.c), KEY CONFIG, AUTO BOMB, HEALTH BARS, EXIT. The retail accept dispatcher answers FIGHTER TYPE, KEY CONFIG and EXIT by
  * row number, and KEY CONFIG returns to its row: those words follow the layout. kuro_set and cfg_layout_init flush
  * these edits.
  */
@@ -138,7 +137,7 @@ void opt_set(u32 on)
  * difficulty (bl_enemy.c), EXTEND BL's extend code 0-18 (kuro.c noir_extend_load), PLAYER STOCK and CONTINUE as
  * Arcade's. In Noir the retail handlers of rows 0-5 (accept, commit) and its two-line EXTEND row are off. */
 #define CFG_BASE (kuro_on ? 5u : 6u)
-#define CFG_KEY_ROW (CFG_BASE + cfg_rank_enabled)
+#define CFG_KEY_ROW (CFG_BASE + cfg_rank_enabled + (kuro_on ? 0u : 1u)) /* after Arcade's FIGHTER TYPE */
 #define NOIR_CONTINUE 0x00338BECu
 #define NOIR_DIFFICULTY 0x00338BF4u
 #define NOIR_EXTEND 0x00338BFCu
@@ -189,7 +188,7 @@ static const u32 cfg_noir_words[][3] = {
 
 void cfg_set_noir(u32 noir)
 {
-	u32 i, base = noir ? 5u : 6u, key, auto_bomb, health_bars, exit;
+	u32 i, base = noir ? 5u : 6u, type, key, auto_bomb, health_bars, exit;
 	for (i = 0; i < sizeof(cfg_noir_words) / sizeof(*cfg_noir_words); i++)
 		EE_RAM(u32, cfg_noir_words[i][0]) = cfg_noir_words[i][noir ? 2 : 1];
 	for (i = 0; i < base; i++) {
@@ -202,7 +201,13 @@ void cfg_set_noir(u32 noir)
 		cfg_desc[base * 2u] = rank_help;
 		cfg_desc[base * 2u + 1u] = (const char *)0x00302300u;
 	}
-	key = base + cfg_rank_enabled;
+	type = base + cfg_rank_enabled;
+	if (!noir) {
+		cfg_label[type] = (const char *)0x00301CC0u;
+		cfg_desc[type * 2u] = (const char *)0x003023E0u;
+		cfg_desc[type * 2u + 1u] = (const char *)0x00302400u;
+	}
+	key = type + (noir ? 0u : 1u);
 	auto_bomb = key + 1u;
 	health_bars = auto_bomb + 1u;
 	exit = health_bars + 1u;
@@ -216,7 +221,7 @@ void cfg_set_noir(u32 noir)
 	EE_RAM(u32, 0x001CBFE4u) = 0x2A420000u | (exit + 1u); /* draw loop: slti v0,s2,rows */
 	EE_RAM(u32, 0x001CC170u) = 0x28410000u | (exit + 1u); /* cursor down: slti at,v0,rows */
 	EE_RAM(u32, 0x001CC1FCu) = 0x24020000u | exit;        /* cursor up wrap: li v0,exit */
-	EE_RAM(u32, 0x001CC270u) = 0x24020000u | 0x7FFFu;  /* FIGHTER TYPE's row: none */
+	EE_RAM(u32, 0x001CC270u) = 0x24020000u | (noir ? 0x7FFFu : type); /* FIGHTER TYPE's row (Noir: none) */
 	EE_RAM(u32, 0x001CC280u) = 0x24020000u | key;         /* KEY CONFIG's row */
 	EE_RAM(u32, 0x001CC290u) = 0x24020000u | exit;        /* EXIT's row */
 	EE_RAM(u32, 0x001CA08Cu) = 0x24020000u | key;         /* back from KEY CONFIG: li v0,row */
@@ -228,7 +233,7 @@ void cfg_set_noir(u32 noir)
 	cfg_desc[exit * 2u + 1u] = (const char *)0x00301F10u;
 }
 
-/* the first frame: Arcade's layout (the image is built with FIGHTER TYPE in) */
+/* the first frame: Arcade's layout */
 void cfg_layout_init(void)
 {
 	cfg_set_noir(kuro_on);

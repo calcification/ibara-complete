@@ -860,6 +860,44 @@ GAME_OPTION_PATCHES = [
     (0x001CD358, 0x1462FFAD, "raw", 0x00000000),
     (0x001CD410, 0x8F84926C, "j", "gs_state_entry"),
 ]
+# CONFIG > FIGHTER TYPE (frontend states 7 Arcade, 11 Arrange) with BUTTON COMBO ahead of TYPE A-D (ps2/hooks/arcade_ship.c)
+FIGHTER_TYPE_PATCHES = [
+    # the open list: 5 values, our names
+    (0x001C970C, 0x3C13002B, "hi", "ft_names"),
+    (0x001C9710, 0x24100004, "raw", 0x24100005),
+    (0x001C9714, 0x26739370, "lo", "ft_names"),
+    # help lines: [row * 16 + value * 2] in ft_help (retail: row * 8, 0x002A9380)
+    (0x001C9808, 0x3C02002B, "hi", "ft_help"),
+    (0x001C980C, 0x24429380, "lo", "ft_help"),
+    (0x001C9814, 0x000420C0, "raw", 0x00042100),
+    (0x001C9838, 0x3C02002B, "hi", "ft_help", 4),
+    (0x001C9840, 0x24429384, "lo", "ft_help", 4),
+    (0x001C9848, 0x000420C0, "raw", 0x00042100),
+    # value column: a0 = ft_value(row s1, the mode's types s7), then on to its draw at 0x001C9998
+    (0x001C9950, 0x16200007, "raw", 0x0220202D),   # move a0, s1
+    (0x001C9954, 0x0000202D, "jal", "ft_value"),
+    (0x001C9958, 0x8EE30000, "raw", 0x02E0282D),   # move a1, s7
+    (0x001C995C, 0x3C02002B, "raw", 0x1000000E),   # b 0x001C9998
+    (0x001C9960, 0x24429370, "raw", 0x0040202D),   # move a0, v0
+    # Circle on PLAYER 1 / PLAYER 2: ft_open(mode s5, row), s4 = row
+    (0x001CC6C4, 0x3C03004E, "raw", 0x0000282D),   # move a1, zero
+    (0x001CC6C8, 0x24020001, "jal", "ft_open"),
+    (0x001CC6CC, 0x001520C0, "raw", 0x02A0202D),   # move a0, s5
+    (0x001CC6D0, 0x24635050, "raw", 0x1000000A),   # b 0x001CC6FC
+    (0x001CC6D4, 0x00641821, "raw", 0x0000A02D),   # move s4, zero
+    (0x001CC704, 0x3C03004E, "raw", 0x24050001),   # li a1, 1
+    (0x001CC708, 0x0040A02D, "jal", "ft_open"),
+    (0x001CC70C, 0x001520C0, "raw", 0x02A0202D),   # move a0, s5
+    (0x001CC710, 0x24635054, "raw", 0x1000000A),   # b 0x001CC73C
+    (0x001CC714, 0x00641821, "raw", 0x24140001),   # li s4, 1
+    # Circle on a value: ft_commit(row, value, mode s5), then the retail common end at 0x001CC530
+    (0x001CC518, 0x8F85926C, "raw", 0x8F84926C),   # lw a0, -28052(gp)
+    (0x001CC51C, 0x10A0000C, "raw", 0x8F8597A0),   # lw a1, -26720(gp)
+    (0x001CC520, 0x00000000, "jal", "ft_commit"),
+    (0x001CC524, 0x24020001, "raw", 0x02A0302D),   # move a2, s5
+    (0x001CC528, 0x10A20010, "raw", 0x00000000),
+]
+FIGHTER_TYPE_SITES = {a for a, *_ in FIGHTER_TYPE_PATCHES}
 # Black Label ship kind and bombs (ps2/hooks/bl_ship.c; research/phase18), switched with KURO:
 BL_SHIP_PATCHES = [
     # CONFIG > FIGHTER TYPE (state 7): 8 values (straight A-D, spread A-D) with our labels. The edit popup's list
@@ -970,13 +1008,13 @@ HOOKS["kuro"] = {
         (a, original, kind, {0x001CCEBC: 0x2A22000A, 0x001CCFC8: 0x2841000A,
                              0x001CCFB0: 0x24020009, 0x001CD098: 0x24020009}.get(a, target), *extra)
         for a, original, kind, target, *extra in PRACTICE_MODE_PATCHES_REPLAY
-    ] + KURO_PATCHES + GAME_OPTION_PATCHES + REPLAY_MENU_PATCHES + PRACTICE_LOADOUT_PATCHES + CONFIG_POPUP_PATCHES + [
+    ] + KURO_PATCHES + GAME_OPTION_PATCHES + REPLAY_MENU_PATCHES + PRACTICE_LOADOUT_PATCHES + CONFIG_POPUP_PATCHES + FIGHTER_TYPE_PATCHES + [
         (0x001CBE3C, 0x3C17002B, "hi", "cfg_label"),
         (0x001CBE4C, 0x26F79220, "lo", "cfg_label"),
         (0x00128AE4, 0x8F828E80, "j", "arrange_health_gate"),
         (0x00128AE8, 0x04410003, "raw", 0),
         (0x00139A4C, 0x0C04EBF0, "jal", "rpl_bomb_entry"),
-        # Arcade's ship by the buttons held at Start (arcade_ship.c): the player-start code's FIGHTER TYPE load, and
+        # Arcade's and Arrange's ship by the buttons held at Start (arcade_ship.c): the player-start code's FIGHTER TYPE load, and
         # the join's (a continue or a join; its FIGHTER TYPE load runs in the delay slot, unused)
         (0x001CE70C, 0x8CA50000, "jal", "arcade_ship_start_entry"),
         (0x0012C5FC, 0x02E21021, "jal", "arcade_ship_join_entry"),
@@ -1012,7 +1050,8 @@ HOOKS["kuro"] = {
         + [(a, 0x0C04C228, "noir_item_setup") for a in (0x001302A8, 0x001303F8)],  # bl_player.c (0x001307B0: bl_roses_init)
         # the pause-menu call 0x0012E778 is a static site here (rpl_pause_menu, REPLAY_MENU_PATCHES): it runs sel_menu
         # in KURO itself, and ends a replay playback in every mode
-        "sym_patches": [x for x in BL_SYM_PATCHES + BL_SHIP_PATCHES + NOIR_MENU_PATCHES if x[0] != 0x0012E778] + [
+        "sym_patches": [x for x in BL_SYM_PATCHES + BL_SHIP_PATCHES + NOIR_MENU_PATCHES
+                        if x[0] != 0x0012E778 and not 0x001C9700 <= x[0] < 0x001C9A00] + [  # Noir has no FIGHTER TYPE screen
             # NOIR MODE's HUD drawn with Black Label's sprites (bl_hud.c): the HUD pass's call of retail's per-frame
             # HUD update, and that update's two lives-sprite calls (skipped while ours draw)
             (0x0012E450, 0x0C04B0B8, "jal", "noir_score_hud"),

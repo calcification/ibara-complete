@@ -11,9 +11,11 @@
  *   shot + bomb                                            type D
  *   Left or Right alone                                    rand_n(100): 0 D, 1-2 C, 3-6 B, 7-99 the type it had
  *
- * The ship word is side * 4 + type, as on the PS2. PS2 Arcade took the type from CONFIG > FIGHTER TYPE instead; here
- * Arcade (not Arrange, not KURO, not the attract demo) uses the arcade's rule with the player's own KEY CONFIG (the
- * mapped input carries shot 0x10 and bomb 0x20 whichever pad buttons they are on):
+ * The ship word is side * 4 + type, as on the PS2. PS2 took the type from CONFIG > FIGHTER TYPE instead. That screen is
+ * still there in Arcade and Arrange, per player, with BUTTON COMBO (the default: the arcade's rule) ahead of the fixed
+ * TYPE A-D (ship_fixed, below). Not in KURO: Black Label has a select screen and never looks at the buttons, neither
+ * at a continue or join nor after a death (research/noir/differences/player.md, 11). BUTTON COMBO uses the player's
+ * own KEY CONFIG (the mapped input carries shot 0x10 and bomb 0x20 whichever pad buttons they are on):
  *
  *   - game start: the buttons held as Stage 1 begins (its first update, rpl.c game_start: hold them while it loads).
  *     Not at the press that starts the game, as the arcade: the PS2 starts it on the Circle that chooses the
@@ -26,7 +28,8 @@
  *     code) reads the side's mapped input in its record (+0x24C) on that frame, as the arcade.
  *
  * Replays (format 52, rpl_arcade_ship): a recording's start state already holds the ship words; a continue or join in
- * playback reads the recorded input, and the header carries the recorder's KEY CONFIG, which playback swaps in. */
+ * playback reads the recorded input, and the header carries the recorder's KEY CONFIG, which playback swaps in, and
+ * its FIGHTER TYPE choice (game_opts bits 5-6). */
 #include "ibara_ps2.h"
 
 #define MODE_INDEX  0x00338F44u /* $gp-28076: 0 Arcade, 1 Arrange */
@@ -35,10 +38,19 @@
 #define MAPPED(p)   (0x003459B0u + (p) * 0x400u) /* the input mapper's history (0x00112A80): u16, [0] this frame */
 #define REC(s)      (PS2_PLAYER_BASE + (s) * PS2_PLAYER_STRIDE)
 #define REC_HELD    0x24Cu
+#define PRACTICE    0x00338FA4u /* $gp-27980: a Practice game */
+#define PLAY_DATA   0x00338FA0u /* $gp-27984: its PLAY DATA slot, -1 DEFAULT */
 #define RAND_N      0x00110FE0u /* rand(n): RNG ARCADE scales it as the arcade's rand_n */
 
+#define GAME_SOUND(a, b) GAME_CALL2(0x001370E0u, a, b) /* (95, 36): the menus' accept sound */
+
 extern u32 kuro_on;
-u32 rpl_arcade_ship(u32 join);
+u32 rpl_ship_combo(u32 side, u32 join);
+void settings_changed(void);
+
+/* CONFIG > FIGHTER TYPE: bit mode * 2 + side (mode 0 Arcade, 1 Arrange) set: the type in FIGHTER; clear: BUTTON COMBO.
+ * Saved in the settings file (settings.c bits 26-29); the retail save keeps the type alone. */
+u32 ship_fixed;
 
 /* the arcade's choice (0x0C05AFF0) for mapped buttons b; keep = the type the side had */
 static u32 arcade_type(u32 b, u32 keep)
@@ -60,14 +72,19 @@ static u32 arcade_type(u32 b, u32 keep)
 	}
 }
 
-static u32 combos(u32 join)
+static u32 combos(u32 side, u32 join)
 {
-	return !kuro_on && !EE_RAM(u32, MODE_INDEX) && !EE_RAM(u8, ATTRACT) && rpl_arcade_ship(join);
+	return !kuro_on && !EE_RAM(u8, ATTRACT) && rpl_ship_combo(side, join);
 }
 
-static u32 config_type(u32 side)
+#define CONFIG_TYPE(side) EE_RAM(u32, FIGHTER + EE_RAM(u32, MODE_INDEX) * 8u + (side) * 4u)
+
+/* The type the buttons picked, also kept as the side's configured type: the game files its PLAY DATA (Practice's
+ * slots) under that one (0x001145B0). BUTTON COMBO stays chosen. */
+static u32 picked(u32 side, u32 type)
 {
-	return EE_RAM(u32, FIGHTER + EE_RAM(u32, MODE_INDEX) * 8u + side * 4u);
+	CONFIG_TYPE(side) = type;
+	return type;
 }
 
 #define SPEEDS 0x00205F50u /* the player set-up's speed per ship word (0x0012D678) */
@@ -76,14 +93,12 @@ static u32 config_type(u32 side)
 void arcade_ship_stage_start(void)
 {
 	u32 s;
-	if (!combos(0))
-		return;
 	for (s = 0; s < 2u; s++) {
 		const u32 rec = REC(s);
 		u32 ship;
-		if (!(EE_RAM(u32, rec) >> 31))
+		if (!(EE_RAM(u32, rec) >> 31) || !combos(s, 0))
 			continue;
-		ship = s * 4u + arcade_type(EE_RAM(u16, MAPPED(s)), EE_RAM(u32, rec + 4u) & 3u);
+		ship = s * 4u + picked(s, arcade_type(EE_RAM(u16, MAPPED(s)), EE_RAM(u32, rec + 4u) & 3u));
 		EE_RAM(u32, rec + 4u) = ship;
 		EE_RAM(u32, rec + 0x18u) = EE_RAM(u32, rec + 0x1Cu) = EE_RAM(u32, SPEEDS + ship * 4u);
 	}
@@ -95,11 +110,66 @@ void arcade_ship_stage_start(void)
 u32 arcade_ship_pick(u32 join, u32 t0, u32 s3)
 {
 	const u32 side = join ? s3 : t0;
-	if (!combos(join))
-		return config_type(side);
-	if (join)
-		return arcade_type(EE_RAM(u16, REC(side) + REC_HELD), EE_RAM(u32, REC(side) + 4u) & 3u);
-	return arcade_type(EE_RAM(u16, MAPPED(side)) & EE_RAM(u16, MAPPED(side) + 2u), EE_RAM(u32, REC(side) + 4u) & 3u);
+	/* Practice from one of Arcade's PLAY DATA slots: the slot's type, which 0x00113C2C has just put in FIGHTER */
+	const u32 slot = !join && !EE_RAM(u32, MODE_INDEX) && EE_RAM(u32, PRACTICE) && EE_RAM(s32, PLAY_DATA) >= 0;
+	u32 held;
+	if (slot || !combos(side, join))
+		return CONFIG_TYPE(side);
+	held = join ? EE_RAM(u16, REC(side) + REC_HELD) : EE_RAM(u16, MAPPED(side)) & EE_RAM(u16, MAPPED(side) + 2u);
+	return picked(side, arcade_type(held, EE_RAM(u32, REC(side) + 4u) & 3u));
+}
+
+/* The FIGHTER TYPE screen (frontend states 7 Arcade / 11 Arrange; rows PLAYER 1, PLAYER 2, EXIT) with BUTTON COMBO as
+ * its first value: scripts/build_ee_hooks.py FIGHTER_TYPE_PATCHES. mode: 0 Arcade, 1 Arrange. */
+#define EDIT_ID    0x00339498u /* $gp-26712: row + 1 (the rows below make room) */
+#define EDIT_LINES 0x003394A0u /* $gp-26704: values - 1 */
+#define EDIT_VALUE 0x00339490u /* $gp-26720: the highlighted value */
+
+const char *const ft_names[5] = {
+	"BUTTON COMBO", (const char *)0x00302460u, (const char *)0x00302468u, (const char *)0x00302470u,
+	(const char *)0x00302478u, /* TYPE A-D */
+};
+static const char ft_combo_help1[] = /* 開始時に押しているボタンで */
+	"\x8a\x4a\x8e\x6e\x8e\x9e\x82\xc9\x89\x9f\x82\xb5\x82\xc4\x82\xa2\x82\xe9\x83\x7b\x83\x5e\x83\x93\x82\xc5";
+static const char ft_combo_help2[] = /* タイプが決まります。 */
+	"\x83\x5e\x83\x43\x83\x76\x82\xaa\x8c\x88\x82\xdc\x82\xe8\x82\xdc\x82\xb7\x81\x42";
+/* two lines per value, eight values' room per row: the retail lines (0x002A9380) after BUTTON COMBO's */
+#define H(a, b) (const char *)(a), (const char *)(b)
+const char *const ft_help[32] = {
+	ft_combo_help1, ft_combo_help2, H(0x00302480u, 0x003024A0u), H(0x003024C0u, 0x003024E0u),
+	H(0x00302500u, 0x00302520u), H(0x00302530u, 0x00302550u), 0, 0, 0, 0, 0, 0,
+	ft_combo_help1, ft_combo_help2, H(0x00302570u, 0x003024A0u), H(0x00302570u, 0x00302590u),
+	H(0x003025B0u, 0x003025D0u), H(0x003025B0u, 0x00302550u), 0, 0, 0, 0, 0, 0,
+};
+
+static u32 ft_get(u32 mode, u32 row)
+{
+	return ship_fixed >> (mode * 2u + row) & 1u ? (EE_RAM(u32, FIGHTER + mode * 8u + row * 4u) & 3u) + 1u : 0u;
+}
+
+/* the value column: types = the mode's two FIGHTER words */
+const char *ft_value(u32 row, u32 types)
+{
+	return row < 2u ? ft_names[ft_get((types - FIGHTER) >> 3, row)] : 0;
+}
+
+void ft_open(u32 mode, u32 row)
+{
+	EE_RAM(u32, EDIT_ID) = row + 1u;
+	EE_RAM(u32, EDIT_LINES) = 4u;
+	EE_RAM(u32, EDIT_VALUE) = ft_get(mode, row);
+	GAME_SOUND(95, 36);
+}
+
+void ft_commit(u32 row, u32 value, u32 mode)
+{
+	const u32 bit = 1u << (mode * 2u + row);
+	if (row > 1u || value > 4u)
+		return;
+	ship_fixed = value ? ship_fixed | bit : ship_fixed & ~bit;
+	if (value)
+		EE_RAM(u32, FIGHTER + mode * 8u + row * 4u) = value - 1u;
+	settings_changed();
 }
 
 /* Both entries keep every caller-saved register the game's code there may still use, 128 bits wide (the C code saves
