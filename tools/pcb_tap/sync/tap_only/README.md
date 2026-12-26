@@ -20,6 +20,7 @@ start time in the scripts are those of this one recording. Run one solver at a t
 
 - From the coin to about refresh 5500 (66 s) the pictures agree, except for a few objects drawn differently (4862-4938,
   5198-5226, debris from 5500). 57 refreshes lost by the board, 4628-4747, are identified from repeated pictures.
+- Slowdown compared over that part: `docs/HANDOFF_PCB_SLOWDOWN_2026-12-26.md` (`own.py`: the refreshes MAME loses itself).
 - Past 5500 the ship is followed further, but enemies and explosions begin to differ and the fit is less certain. Not solved.
 - Not the cause of the split at 5500: the moment of the coin, the stored pass counter, or where the lost refreshes fall.
   Clearing the boot residue in either depth grid makes the match much worse, so the board has it too.
