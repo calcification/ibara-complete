@@ -57,3 +57,9 @@ start from all its repeats as `--holds` (video frame - OFF + 1), leaving out run
 or two at a time is all `exact.py` tries. In those captures a board repeat differs by 0.1-0.7 levels, and the capture's
 own copies by 0.0. Two repeats in a row are two holds. Not every
 repeat is a lost refresh: in a stage's intro the scenery moves every other refresh in MAME too.
+
+`AUTO=1` reads the lost refreshes off the capture instead of trying them: `exact.py` plays 100 refreshes ahead, finds which
+pass's picture each video frame shows, and holds where the video repeats a picture and does not catch up. `ZERO` is the
+"steady place" its log names (give it when starting inside a slow stretch), `--slips` takes an earlier run's OUT.slips: from
+such a refresh on, every control read is one refresh older (seen after a lost refresh; the picture then runs one more
+refresh behind the controls).
